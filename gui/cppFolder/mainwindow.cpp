@@ -50,6 +50,7 @@
 #include "files.h"
 #include "gamedialog.h"
 #include "match.h"
+#include "matchResult.h"
 #include "player.h"
 #include "specialization.h"
 #include "tournament.h"
@@ -92,14 +93,14 @@ QString matchResultLabel(const Match &match)
     if (!match.getResult().isPlayed()) {
         return "—";
     }
-    const QString raw = QString::fromStdString(match.getResult().toString()).trimmed();
+    const QString raw = QString::fromStdString(match.getResult().toDetailedString()).trimmed();
     return raw.isEmpty() ? QString("Завершена") : raw;
 }
 
 QString matchStatusLabel(const Match &match)
 {
     if (match.getResult().isPlayed()) {
-        const QString rawResult = QString::fromStdString(match.getResult().toString()).trimmed();
+        const QString rawResult = QString::fromStdString(match.getResult().toDetailedString()).trimmed();
         return rawResult.isEmpty() ? QString("Сыграна") : QString("Сыграна (%1)").arg(rawResult);
     }
     return "Не сыграна";
@@ -366,13 +367,11 @@ QString MainWindow::trainingStatusLabel(int trainingId) const
 void MainWindow::buildUi()
 {
     auto *fileMenu = menuBar()->addMenu("Файл");
-    fileMenu->addAction("Сохранить", this, &MainWindow::saveState);
     fileMenu->addAction("Отчёт", this, &MainWindow::makeReport);
     fileMenu->addSeparator();
     fileMenu->addAction("Выход", this, &QWidget::close);
 
     auto *adminMenu = menuBar()->addMenu("Админ");
-    adminMenu->addAction("Открыть отчёт", this, &MainWindow::viewReport);
     adminMenu->addAction("Открыть журнал (логи)", this, &MainWindow::viewLog);
 
     _tabs = makeOwned<QTabWidget>(this);
@@ -486,7 +485,7 @@ void MainWindow::buildUi()
     {
         auto *page = buildTableTab(_matchesTab,
             {"ID", "Белые", "Чёрные", "Дата", "Статус", "Турнир"}, true);
-        applyFixedColumnWidths(_matchesTab.view, {65, 225, 225, 175, 185, 95});
+        applyFixedColumnWidths(_matchesTab.view, {65, 210, 210, 165, 235, 85});
 
         auto *play = makeOwned<QPushButton>(page, "Играть");
         auto *add = makeOwned<QPushButton>(page, "Создать");
@@ -871,7 +870,7 @@ void MainWindow::refreshMatches()
 
     _matchesTab.model->resetRows(
         {"ID", "Белые", "Чёрные", "Дата", "Статус", "Турнир"}, rows);
-    applyFixedColumnWidths(_matchesTab.view, {65, 225, 225, 175, 185, 95});
+    applyFixedColumnWidths(_matchesTab.view, {65, 210, 210, 165, 235, 85});
 }
 
 int MainWindow::selectedId(const Tab &tab) const
@@ -971,6 +970,11 @@ void MainWindow::showPlayerHistory()
             if (score >= 1.0) outcome = "победа";
             else if (score > 0.0) outcome = "ничья";
             else outcome = "поражение";
+
+            const QString reasonStr = QString::fromStdString(result.reasonToString());
+            if (!reasonStr.isEmpty()) {
+                outcome += QString(" (%1)").arg(reasonStr);
+            }
         }
 
         QString tournamentLabel;
@@ -1366,7 +1370,7 @@ void MainWindow::showTournamentInfo()
     QDialog dialog(this);
     dialog.setWindowTitle(QString("Турнир: %1")
                               .arg(QString::fromStdString(std::string(tournament->getTitle()))));
-    dialog.resize(820, 560);
+    dialog.resize(860, 560);
 
     auto *mainLayout = makeOwned<QVBoxLayout>(&dialog);
     auto *summaryLabel = makeOwned<QLabel>(&dialog);
@@ -1528,7 +1532,7 @@ void MainWindow::showTournamentInfo()
         if (totalMatches > 0 && matchesTable->currentRow() < 0) {
             matchesTable->setCurrentCell(0, 0);
         }
-        const QVector<int> tMatchWidths = {60, 165, 190, 190, 140, 115};
+        const QVector<int> tMatchWidths = {55, 155, 175, 175, 200, 100};
         for (int c = 0; c < tMatchWidths.size(); ++c) {
             matchesTable->horizontalHeader()->setSectionResizeMode(c, QHeaderView::Fixed);
             matchesTable->setColumnWidth(c, tMatchWidths[c]);
@@ -1696,9 +1700,14 @@ void MainWindow::showTournamentInfo()
         if (resDlg.exec() != QDialog::Accepted) {
             return;
         }
-        if (_club->setMatchResult(matchId, static_cast<MatchResult::Result>(resDlg.result))) {
-            logAction(QString("результат партии ID=%1 в турнире ID=%2 = %3")
-                          .arg(matchId).arg(tournamentId).arg(resDlg.result));
+        const auto resEnum = static_cast<MatchResult::Result>(resDlg.result);
+        const auto reasonEnum = static_cast<MatchResult::Reason>(resDlg.reason);
+        if (_club->setMatchResult(matchId, resEnum)) {
+            if (auto match = _club->findMatchById(matchId)) {
+                match->setResult(resEnum, reasonEnum);
+            }
+            logAction(QString("результат партии ID=%1 в турнире ID=%2 = %3 (причина %4)")
+                          .arg(matchId).arg(tournamentId).arg(resDlg.result).arg(resDlg.reason));
             autoPersist();
             refreshAll();
             reloadTournamentView();
@@ -2645,8 +2654,14 @@ void MainWindow::setMatchResult()
         return;
     }
 
-    if (_club->setMatchResult(id, static_cast<MatchResult::Result>(dialog.result))) {
-        logAction(QString("результат партии ID=%1 = %2").arg(id).arg(dialog.result));
+    const auto resEnum = static_cast<MatchResult::Result>(dialog.result);
+    const auto reasonEnum = static_cast<MatchResult::Reason>(dialog.reason);
+    if (_club->setMatchResult(id, resEnum)) {
+        if (auto match = _club->findMatchById(id)) {
+            match->setResult(resEnum, reasonEnum);
+        }
+        logAction(QString("результат партии ID=%1 = %2 (причина %3)")
+                      .arg(id).arg(dialog.result).arg(dialog.reason));
         autoPersist();
         refreshAll();
         statusBar()->showMessage("Результат записан, рейтинги пересчитаны.", 5000);
@@ -2695,18 +2710,6 @@ void MainWindow::deleteMatch()
     }
 }
 
-void MainWindow::saveState()
-{
-    try {
-        StorageManager::saveState(filePath(STATE_FILE).toStdString(), *_club);
-        StorageManager::generateReport(filePath(REPORT_FILE).toStdString(), *_club);
-        logAction("сохранение состояния и отчёта");
-        statusBar()->showMessage("Сохранено в club.txt и report.txt", 4000);
-    } catch (const ChessException &e) {
-        QMessageBox::warning(this, "Ошибка сохранения", e.what());
-    }
-}
-
 void MainWindow::makeReport()
 {
     try {
@@ -2718,11 +2721,6 @@ void MainWindow::makeReport()
     } catch (const ChessException &e) {
         QMessageBox::warning(this, "Ошибка отчёта", e.what());
     }
-}
-
-void MainWindow::viewReport()
-{
-    openTextFileDialog("Отчёт клуба (report.txt)", filePath(REPORT_FILE));
 }
 
 void MainWindow::viewLog()

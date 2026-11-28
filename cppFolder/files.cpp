@@ -98,6 +98,7 @@ void StorageManager::saveMatches(std::ofstream& ofs, const ChessClub& club) {
         ofs << PREFIX_MATCH << " " << m->getId() << " " << m->getWhitePlayer()->getId() << " "
             << m->getBlackPlayer()->getId() << " " << std::quoted(m->getDate().toString()) << " "
             << static_cast<int>(m->getResult().getResult()) << " "
+            << static_cast<int>(m->getResult().getReason()) << " "
             << m->getTournamentId() << " " << moves.size();
 
         for (const auto& uci : moves) {
@@ -280,6 +281,11 @@ int StorageManager::loadMatch(std::ifstream& ifs, ChessClub& club, bool withTour
         throw InvalidDataException("ошибка чтения полей партии ID=" + std::to_string(id) + afterInfo);
     }
 
+    int reasonInt = 0;
+    if (withMoves && !(ifs >> reasonInt)) {
+        throw InvalidDataException("ошибка чтения причины завершения партии ID=" + std::to_string(id) + afterInfo);
+    }
+
     int tournamentId = -1;
     if (withTournamentId && !(ifs >> tournamentId)) {
         throw InvalidDataException("ошибка чтения турнира партии ID=" + std::to_string(id) + afterInfo);
@@ -324,7 +330,10 @@ int StorageManager::loadMatch(std::ifstream& ifs, ChessClub& club, bool withTour
     if (!white || !black) throw RelationException("участник не является игроком (партия ID=" + std::to_string(id) + ")");
 
     auto match = std::make_shared<Match>(id, white, black, date);
-    match->setResult(static_cast<MatchResult::Result>(resultInt));
+    match->setResult(
+        static_cast<MatchResult::Result>(resultInt),
+        withMoves ? static_cast<MatchResult::Reason>(reasonInt) : MatchResult::Reason::None
+    );
     match->setTournamentId(tournamentId);
 
     if (withMoves && !moves.empty()) {

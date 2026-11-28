@@ -57,9 +57,7 @@ private slots:
     void setMatchResult();
     void deleteMatch();
 
-    void saveState();
     void makeReport();
-    void viewReport();
     void viewLog();
 
 private:

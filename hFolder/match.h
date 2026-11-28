@@ -16,13 +16,11 @@ public:
     std::shared_ptr<Player> getBlackPlayer() const;
     const DateTime& getDate() const;
     MatchResult getResult() const;
-    void setResult(MatchResult::Result newResult);
+    void setResult(MatchResult::Result newResult, MatchResult::Reason newReason = MatchResult::Reason::None);
 
-    // Турнир, в рамках которого играется партия (-1 — вне турнира).
     int getTournamentId() const;
     void setTournamentId(int tournamentId);
 
-    // Партия с ходами. nullptr — импортированный матч без истории.
     bool hasGame() const;
     std::shared_ptr<ChessGame> game() const;
     void setGame(std::shared_ptr<ChessGame> game);
@@ -32,7 +30,7 @@ private:
     std::shared_ptr<Player> _whitePlayer;
     std::shared_ptr<Player> _blackPlayer;
     DateTime _date;
-    MatchResult _result{MatchResult::Result::NotPlayed};
+    MatchResult _result{MatchResult::Result::NotPlayed, MatchResult::Reason::None};
     int _tournamentId = -1;
     std::shared_ptr<ChessGame> _game;
 };

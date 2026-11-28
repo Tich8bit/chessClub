@@ -15,7 +15,9 @@ std::shared_ptr<Player> Match::getWhitePlayer() const { return _whitePlayer; }
 std::shared_ptr<Player> Match::getBlackPlayer() const { return _blackPlayer; }
 const DateTime& Match::getDate() const { return _date; }
 MatchResult Match::getResult() const { return _result; }
-void Match::setResult(MatchResult::Result newResult) { _result.setResult(newResult); }
+void Match::setResult(MatchResult::Result newResult, MatchResult::Reason newReason) {
+    _result.setResult(newResult, newReason);
+}
 
 int Match::getTournamentId() const { return _tournamentId; }
 void Match::setTournamentId(int tournamentId) { _tournamentId = tournamentId; }
@@ -25,6 +27,7 @@ std::shared_ptr<ChessGame> Match::game() const { return _game; }
 void Match::setGame(std::shared_ptr<ChessGame> game) { _game = std::move(game); }
 
 std::ostream& operator<<(std::ostream& os, const Match& m) {
-    os << "ID: " << m._id << " | " << m._date << " | " << m._whitePlayer->getFullName() << " vs " << m._blackPlayer->getFullName() << " | " << m._result;
+    os << "ID: " << m._id << " | " << m._date << " | " << m._whitePlayer->getFullName()
+       << " vs " << m._blackPlayer->getFullName() << " | " << m._result;
     return os;
 }

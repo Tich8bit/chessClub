@@ -23,6 +23,7 @@
 #include "chessgame.h"
 #include "exceptions/exception.h"
 #include "match.h"
+#include "matchResult.h"
 
 namespace {
 
@@ -413,6 +414,9 @@ void GameDialog::onClockTick()
         const bool whiteTimedOut = (_whiteSecondsLeft <= 0);
         if (_club) {
             _club->resignMatch(_matchId, whiteTimedOut);
+            if (auto match = _club->findMatchById(_matchId)) {
+                match->setResult(match->getResult().getResult(), MatchResult::Reason::Timeout);
+            }
         }
         _editable = false;
         clearSelection();
@@ -422,8 +426,8 @@ void GameDialog::onClockTick()
             this,
             "Время вышло",
             whiteTimedOut
-                ? "У белых закончилось время. Победа чёрных по времени."
-                : "У чёрных закончилось время. Победа белых по времени.");
+                ? "У белых закончилось время. Победа чёрных (время)."
+                : "У чёрных закончилось время. Победа белых (время).");
     }
 }
 
@@ -522,11 +526,15 @@ void GameDialog::refresh()
         list->scrollToBottom();
     }
 
+    const auto match = _club ? _club->findMatchById(_matchId) : nullptr;
+    if (match && match->getResult().isPlayed()) {
+        _editable = false;
+    }
+
     if (!_editable) {
-        const auto match = _club ? _club->findMatchById(_matchId) : nullptr;
         QString result;
         if (match && match->getResult().isPlayed()) {
-            result = QString(" · результат: %1").arg(QString::fromStdString(match->getResult().toString()));
+            result = QString(" · результат: %1").arg(QString::fromStdString(match->getResult().toDetailedString()));
         }
         const QString autoTag = _autoPlaying ? " · автопросмотр" : QString();
         _status->setText(QString("Просмотр: ход %1 из %2%3%4")
@@ -535,7 +543,12 @@ void GameDialog::refresh()
                              .arg(result)
                              .arg(autoTag));
     } else if (_game->isOver()) {
-        _status->setText("Партия окончена.");
+        QString resultText = "Партия окончена.";
+        if (match && match->getResult().isPlayed()) {
+            resultText = QString("Партия окончена: %1.")
+                             .arg(QString::fromStdString(match->getResult().toDetailedString()));
+        }
+        _status->setText(resultText);
     } else {
         QString text = _game->whiteToMove() ? "Ход белых." : "Ход чёрных.";
         if (_game->inCheck()) {
@@ -643,6 +656,17 @@ void GameDialog::onSquareClicked(int square)
             try {
                 if (_club) {
                     _club->playMove(_matchId, uci.toStdString());
+                    if (_game->isOver()) {
+                        if (auto match = _club->findMatchById(_matchId)) {
+                            if (match->getResult().isPlayed()
+                                && match->getResult().getReason() == MatchResult::Reason::None) {
+                                const auto reason = _game->inCheck()
+                                    ? MatchResult::Reason::Checkmate
+                                    : MatchResult::Reason::Stalemate;
+                                match->setResult(match->getResult().getResult(), reason);
+                            }
+                        }
+                    }
                 }
             } catch (const ChessException &e) {
                 QMessageBox::warning(this, "Ход", e.what());
@@ -704,6 +728,9 @@ void GameDialog::resign()
 
     if (_club) {
         _club->resignMatch(_matchId, whiteResigns);
+        if (auto match = _club->findMatchById(_matchId)) {
+            match->setResult(match->getResult().getResult(), MatchResult::Reason::Resignation);
+        }
     }
     clearSelection();
     refresh();
@@ -725,6 +752,9 @@ void GameDialog::drawAgree()
 
     if (_club) {
         _club->agreeDraw(_matchId);
+        if (auto match = _club->findMatchById(_matchId)) {
+            match->setResult(match->getResult().getResult(), MatchResult::Reason::DrawAgreement);
+        }
     }
     clearSelection();
     refresh();

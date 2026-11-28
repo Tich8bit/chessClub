@@ -113,7 +113,11 @@ public:
     explicit ResultDialog(QWidget *parent = nullptr);
 
     int result = 0;
+    int reason = 6;
 
 private:
+    void rebuildReasons();
+
     QComboBox *m_result = nullptr;
+    QComboBox *m_reason = nullptr;
 };

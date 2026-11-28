@@ -1,18 +1,40 @@
 #pragma once
 #include <iostream>
+#include <string>
 
 class MatchResult {
 public:
     enum class Result { NotPlayed = -1, Draw = 0, WhiteWin = 1, BlackWin = 2 };
+    enum class Reason {
+        None = 0,
+        Checkmate = 1,
+        Resignation = 2,
+        Timeout = 3,
+        DrawAgreement = 4,
+        Stalemate = 5,
+        Manual = 6
+    };
+
     MatchResult();
-    explicit MatchResult(Result result);
+    explicit MatchResult(Result result, Reason reason = Reason::None);
+
     Result getResult() const;
-    void setResult(Result newResult);
+    Reason getReason() const;
+
+    void setResult(Result newResult, Reason newReason = Reason::None);
+    void setReason(Reason newReason);
+
     bool isPlayed() const;
     double getWhiteScore() const;
     double getBlackScore() const;
+
+    std::string reasonToString() const;
     std::string toString() const;
+    std::string toDetailedString() const;
+
     friend std::ostream& operator<<(std::ostream& os, const MatchResult& res);
+
 private:
     Result _result;
+    Reason _reason;
 };

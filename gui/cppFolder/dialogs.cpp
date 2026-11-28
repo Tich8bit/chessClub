@@ -13,6 +13,8 @@
 #include <memory>
 #include <utility>
 
+#include "matchResult.h"
+
 namespace {
 
 template <typename T, typename Parent, typename... Args>
@@ -236,15 +238,52 @@ ResultDialog::ResultDialog(QWidget *parent)
 {
     setWindowTitle("Результат партии");
 
+    auto *form = makeLayout<QFormLayout>();
+
     m_result = makeOwned<QComboBox>(this);
-    m_result->addItems({"Ничья", "Победа белых", "Победа чёрных"});
+    m_result->addItem("Ничья", static_cast<int>(MatchResult::Result::Draw));
+    m_result->addItem("Победа белых", static_cast<int>(MatchResult::Result::WhiteWin));
+    m_result->addItem("Победа чёрных", static_cast<int>(MatchResult::Result::BlackWin));
+
+    m_reason = makeOwned<QComboBox>(this);
+    rebuildReasons();
+
+    form->addRow("Исход:", m_result);
+    form->addRow("Причина:", m_reason);
 
     auto *layout = makeOwned<QVBoxLayout>(this);
-    layout->addWidget(m_result);
+    layout->addLayout(form);
+
+    QObject::connect(m_result, &QComboBox::currentIndexChanged, this, [this](int) {
+        rebuildReasons();
+    });
+
     auto *buttons = makeButtons(this);
     QObject::connect(buttons, &QDialogButtonBox::accepted, this, [this]() {
-        result = m_result->currentIndex();
+        result = m_result->currentData().toInt();
+        reason = m_reason->currentData().toInt();
         QDialog::accept();
     });
     layout->addWidget(buttons);
+}
+
+void ResultDialog::rebuildReasons()
+{
+    if (!m_result || !m_reason) {
+        return;
+    }
+
+    const int resVal = m_result->currentData().toInt();
+    m_reason->clear();
+
+    if (resVal == static_cast<int>(MatchResult::Result::Draw)) {
+        m_reason->addItem("Вручную", static_cast<int>(MatchResult::Reason::Manual));
+        m_reason->addItem("По соглашению", static_cast<int>(MatchResult::Reason::DrawAgreement));
+        m_reason->addItem("Пат", static_cast<int>(MatchResult::Reason::Stalemate));
+    } else {
+        m_reason->addItem("Вручную", static_cast<int>(MatchResult::Reason::Manual));
+        m_reason->addItem("Мат", static_cast<int>(MatchResult::Reason::Checkmate));
+        m_reason->addItem("Сдача", static_cast<int>(MatchResult::Reason::Resignation));
+        m_reason->addItem("Время вышло", static_cast<int>(MatchResult::Reason::Timeout));
+    }
 }
