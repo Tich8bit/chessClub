@@ -34,27 +34,24 @@ private slots:
     void deletePlayer();
 
     void addCoach();
+    void showCoachInfo();
     void deleteCoach();
 
     void addTournament();
     void finishTournament();
     void deleteTournament();
     void enrollPlayer();
-    void withdrawPlayer();
-    void showStandings();
     void showTournamentInfo();
 
     void addTraining();
     void deleteTraining();
     void enrollTrainingPlayer();
-    void withdrawTrainingPlayer();
     void finishTraining();
     void cancelTraining();
     void showTrainingDetails();
 
     void addMatch();
     void playMatch();
-    void setMatchResult();
     void deleteMatch();
 
     void makeReport();
