@@ -22,8 +22,11 @@
 #include <QMap>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMetaObject>
 #include <QPalette>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QSet>
 #include <QSortFilterProxyModel>
 #include <QSpinBox>
 #include <QStatusBar>
@@ -32,6 +35,7 @@
 #include <QTableWidgetItem>
 #include <QTableView>
 #include <QTextEdit>
+#include <QTime>
 #include <QTimeEdit>
 #include <QVBoxLayout>
 #include <QVector>
@@ -116,10 +120,15 @@ QString formattedResultWithReason(const MatchResult &res)
         }
     }
     if (reason.isEmpty()) {
-        reason = "вручную";
+        reason = "мат / по правилам игры";
     }
 
-    return QString("%1 (%2)").arg(base, reason);
+    return QString("%1 · причина: %2").arg(base, reason);
+}
+
+void ensureMatchHasReason(const std::shared_ptr<Match> &match)
+{
+    Q_UNUSED(match);
 }
 
 QString matchResultLabel(const Match &match)
@@ -139,14 +148,6 @@ bool isWeekendDate(const QDate &date)
 {
     const int dow = date.dayOfWeek();
     return dow == Qt::Saturday || dow == Qt::Sunday;
-}
-
-QStringList allowedSlotsForDate(const QDate &date)
-{
-    if (isWeekendDate(date)) {
-        return {"10:00", "12:00", "14:00", "16:00"};
-    }
-    return {"17:00", "18:30", "20:00"};
 }
 
 constexpr auto STATE_FILE  = "club.txt";
@@ -175,41 +176,321 @@ QString filePath(const char *name)
     return QDir(stateDirectory()).filePath(QString::fromUtf8(name));
 }
 
-void disableScrollBars(QAbstractScrollArea *area)
-{
-    if (!area) {
-        return;
-    }
-    area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-}
-
-void hideSpinButtonsInWidget(QWidget *root)
+void prepareSpinAndEditWidgets(QWidget *root)
 {
     if (!root) {
         return;
     }
     for (auto *spin : root->findChildren<QAbstractSpinBox *>()) {
-        spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
+        spin->setButtonSymbols(QAbstractSpinBox::UpDownArrows);
+        spin->setReadOnly(false);
+        spin->setEnabled(true);
+        spin->setFocusPolicy(Qt::StrongFocus);
+        if (auto *lineEdit = spin->findChild<QLineEdit *>()) {
+            lineEdit->setReadOnly(false);
+            lineEdit->setEnabled(true);
+        }
+    }
+    for (auto *lineEdit : root->findChildren<QLineEdit *>()) {
+        lineEdit->setReadOnly(false);
+        lineEdit->setEnabled(true);
+        lineEdit->setFocusPolicy(Qt::StrongFocus);
     }
 }
 
-void configureTableView(QTableView *view, const QVector<int> &widths, int stretchCol = -1)
+void configureFixedTableView(QTableView *view, const QVector<int> &widths)
 {
     if (!view || !view->horizontalHeader()) {
         return;
     }
-    disableScrollBars(view);
     auto *header = view->horizontalHeader();
     header->setStretchLastSection(false);
+    header->setSectionsMovable(false);
+    view->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    view->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     for (int col = 0; col < widths.size(); ++col) {
-        if (col == stretchCol) {
-            header->setSectionResizeMode(col, QHeaderView::Stretch);
+        header->setSectionResizeMode(col, QHeaderView::Fixed);
+        view->setColumnWidth(col, widths[col]);
+    }
+}
+
+void configureFixedTableWidget(QTableWidget *table, const QVector<int> &widths)
+{
+    if (!table || !table->horizontalHeader()) {
+        return;
+    }
+    auto *header = table->horizontalHeader();
+    header->setStretchLastSection(false);
+    header->setSectionsMovable(false);
+    table->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    table->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    for (int col = 0; col < widths.size(); ++col) {
+        header->setSectionResizeMode(col, QHeaderView::Fixed);
+        table->setColumnWidth(col, widths[col]);
+    }
+}
+
+bool isKnockoutTournament(const std::shared_ptr<Tournament> &tournament)
+{
+    if (!tournament || !tournament->getSystem()) {
+        return false;
+    }
+    const QString sysName = QString::fromStdString(tournament->getSystem()->getName()).toLower();
+    return sysName.contains("knockout") || sysName.contains("олимп")
+        || sysName.contains("плей-офф") || sysName.contains("выбыван");
+}
+
+bool isSwissTournament(const std::shared_ptr<Tournament> &tournament)
+{
+    if (!tournament || !tournament->getSystem()) {
+        return false;
+    }
+    const QString sysName = QString::fromStdString(tournament->getSystem()->getName()).toLower();
+    return sysName.contains("swiss") || sysName.contains("швейц");
+}
+
+QVector<QVector<std::shared_ptr<Match>>> splitTournamentStages(
+    const std::shared_ptr<Tournament> &tournament,
+    const QVector<std::shared_ptr<Match>> &validMatches)
+{
+    QVector<QVector<std::shared_ptr<Match>>> stages;
+    if (validMatches.isEmpty()) {
+        return stages;
+    }
+
+    if (isKnockoutTournament(tournament)) {
+        int expectedSize = 1;
+        if (tournament && tournament->getParticipants().size() >= 2) {
+            const int n = static_cast<int>(tournament->getParticipants().size());
+            int p = 2;
+            while (p * 2 <= n) {
+                p *= 2;
+            }
+            expectedSize = std::max(1, p / 2);
         } else {
-            header->setSectionResizeMode(col, QHeaderView::Interactive);
-            view->setColumnWidth(col, widths[col]);
+            int p = 1;
+            while (p * 2 <= validMatches.size()) {
+                p *= 2;
+            }
+            expectedSize = std::max(1, p);
+        }
+
+        int idx = 0;
+        while (idx < validMatches.size()) {
+            const int take = std::min(expectedSize, static_cast<int>(validMatches.size()) - idx);
+            QVector<std::shared_ptr<Match>> stage;
+            for (int k = 0; k < take; ++k, ++idx) {
+                stage.push_back(validMatches[idx]);
+            }
+            stages.push_back(stage);
+            expectedSize = std::max(1, expectedSize / 2);
+        }
+        return stages;
+    }
+
+    const int nPlayers = static_cast<int>(tournament ? tournament->getParticipants().size() : 0);
+    const int stageChunk = std::max(1, nPlayers / 2);
+    int idx = 0;
+    while (idx < validMatches.size()) {
+        const int take = std::min(stageChunk, static_cast<int>(validMatches.size()) - idx);
+        QVector<std::shared_ptr<Match>> stage;
+        for (int k = 0; k < take; ++k, ++idx) {
+            stage.push_back(validMatches[idx]);
+        }
+        stages.push_back(stage);
+    }
+    return stages;
+}
+
+QVector<QPair<int, int>> generateDrawPairs(const std::shared_ptr<Tournament> &tournament)
+{
+    QVector<QPair<int, int>> pairs;
+    if (!tournament) {
+        return pairs;
+    }
+
+    QVector<std::shared_ptr<Player>> players;
+    for (const auto &member : tournament->getParticipants()) {
+        auto player = std::dynamic_pointer_cast<Player>(member);
+        if (player) {
+            players.push_back(player);
         }
     }
+    if (players.size() < 2) {
+        return pairs;
+    }
+
+    QVector<std::shared_ptr<Match>> validMatches;
+    for (const auto &m : tournament->getMatches()) {
+        if (m && m->getWhitePlayer() && m->getBlackPlayer()) {
+            validMatches.push_back(m);
+        }
+    }
+
+    for (const auto &m : validMatches) {
+        if (!m->getResult().isPlayed()) {
+            return pairs;
+        }
+    }
+
+    QSet<qint64> existingUnordered;
+    QSet<qint64> existingOrdered;
+
+    auto pairKey = [](int a, int b) -> qint64 {
+        const int lo = std::min(a, b);
+        const int hi = std::max(a, b);
+        return (static_cast<qint64>(lo) << 32) | static_cast<qint64>(hi & 0xffffffff);
+    };
+    auto dirKey = [](int w, int b) -> qint64 {
+        return (static_cast<qint64>(w) << 32) | static_cast<qint64>(b & 0xffffffff);
+    };
+
+    for (const auto &m : validMatches) {
+        const int wId = m->getWhitePlayer()->getId();
+        const int bId = m->getBlackPlayer()->getId();
+        existingUnordered.insert(pairKey(wId, bId));
+        existingOrdered.insert(dirKey(wId, bId));
+    }
+
+    if (isKnockoutTournament(tournament)) {
+        QVector<std::shared_ptr<Player>> seeded = players;
+        std::sort(seeded.begin(), seeded.end(),
+                  [](const std::shared_ptr<Player> &lhs, const std::shared_ptr<Player> &rhs) {
+                      return lhs->getRatings().getClassical() > rhs->getRatings().getClassical();
+                  });
+
+        if (validMatches.isEmpty()) {
+            const int n = seeded.size();
+            const int half = n / 2;
+            for (int i = 0; i < half; ++i) {
+                pairs.push_back(qMakePair(seeded[i]->getId(), seeded[n - 1 - i]->getId()));
+            }
+            return pairs;
+        }
+
+        const auto stages = splitTournamentStages(tournament, validMatches);
+        if (stages.isEmpty()) {
+            return pairs;
+        }
+        const auto &lastStage = stages.last();
+        if (lastStage.size() < 2) {
+            return pairs;
+        }
+
+        QVector<int> winners;
+        for (const auto &m : lastStage) {
+            const int wId = m->getWhitePlayer()->getId();
+            const int bId = m->getBlackPlayer()->getId();
+            const double ws = m->getResult().getWhiteScore();
+            const double bs = m->getResult().getBlackScore();
+            if (ws > bs) {
+                winners.push_back(wId);
+            } else if (bs > ws) {
+                winners.push_back(bId);
+            } else {
+                const auto wIt = std::find_if(seeded.begin(), seeded.end(),
+                    [wId](const std::shared_ptr<Player> &p) { return p->getId() == wId; });
+                const auto bIt = std::find_if(seeded.begin(), seeded.end(),
+                    [bId](const std::shared_ptr<Player> &p) { return p->getId() == bId; });
+                const int wRating = (wIt != seeded.end()) ? (*wIt)->getRatings().getClassical() : 0;
+                const int bRating = (bIt != seeded.end()) ? (*bIt)->getRatings().getClassical() : 0;
+                winners.push_back(wRating >= bRating ? wId : bId);
+            }
+        }
+
+        if (winners.size() >= 2) {
+            for (int i = 0; i + 1 < winners.size(); i += 2) {
+                const int a = winners[i];
+                const int b = winners[i + 1];
+                if (a != b && !existingUnordered.contains(pairKey(a, b))) {
+                    pairs.push_back(qMakePair(a, b));
+                }
+            }
+        }
+        return pairs;
+    }
+
+    if (isSwissTournament(tournament)) {
+        const auto standings = tournament->getStandings(true);
+        QVector<int> orderedIds;
+        QSet<int> seenIds;
+        for (const auto &entry : standings) {
+            if (entry.player) {
+                orderedIds.push_back(entry.player->getId());
+                seenIds.insert(entry.player->getId());
+            }
+        }
+        for (const auto &p : players) {
+            if (!seenIds.contains(p->getId())) {
+                orderedIds.push_back(p->getId());
+            }
+        }
+
+        QSet<int> usedThisRound;
+        for (int i = 0; i < orderedIds.size(); ++i) {
+            const int a = orderedIds[i];
+            if (usedThisRound.contains(a)) continue;
+            for (int j = i + 1; j < orderedIds.size(); ++j) {
+                const int b = orderedIds[j];
+                if (usedThisRound.contains(b)) continue;
+                if (!existingUnordered.contains(pairKey(a, b))) {
+                    const bool swapColors = existingOrdered.contains(dirKey(a, b))
+                        && !existingOrdered.contains(dirKey(b, a));
+                    pairs.push_back(swapColors ? qMakePair(b, a) : qMakePair(a, b));
+                    usedThisRound.insert(a);
+                    usedThisRound.insert(b);
+                    break;
+                }
+            }
+        }
+        return pairs;
+    }
+
+    for (int i = 0; i < players.size(); ++i) {
+        for (int j = i + 1; j < players.size(); ++j) {
+            const int a = players[i]->getId();
+            const int b = players[j]->getId();
+            if (!existingUnordered.contains(pairKey(a, b))) {
+                const bool evenTurn = ((i + j) % 2 == 0);
+                pairs.push_back(evenTurn ? qMakePair(a, b) : qMakePair(b, a));
+            }
+        }
+    }
+
+    return pairs;
+}
+
+bool isTournamentCompleted(const std::shared_ptr<Tournament> &tournament)
+{
+    if (!tournament) {
+        return false;
+    }
+
+    QVector<std::shared_ptr<Match>> validMatches;
+    for (const auto &m : tournament->getMatches()) {
+        if (m && m->getWhitePlayer() && m->getBlackPlayer()) {
+            validMatches.push_back(m);
+        }
+    }
+
+    if (validMatches.isEmpty()) {
+        return false;
+    }
+
+    for (const auto &m : validMatches) {
+        if (!m->getResult().isPlayed()) {
+            return false;
+        }
+    }
+
+    if (isKnockoutTournament(tournament)) {
+        const auto stages = splitTournamentStages(tournament, validMatches);
+        if (!stages.isEmpty() && stages.last().size() == 1 && stages.size() > 1) {
+            return true;
+        }
+    }
+
+    return generateDrawPairs(tournament).isEmpty();
 }
 
 void createTestClub(ChessClub &club)
@@ -226,7 +507,7 @@ void createTestClub(ChessClub &club)
 
     auto system = std::make_shared<RoundRobinSystem>(1, true);
     auto tournament = std::make_shared<Tournament>(
-        1, "Чемпионат", Tournament::TimeControl::Classic, system, 12);
+        1, "Чемпионат", Tournament::TimeControl::Classic, system, 2);
     *tournament += p1;
     *tournament += p2;
     club.addEvent(tournament);
@@ -249,7 +530,7 @@ MainWindow::MainWindow(const QString &clubName, QWidget *parent)
     , _club(std::make_unique<ChessClub>(clubName.toStdString()))
 {
     setWindowTitle(clubName.isEmpty() ? QStringLiteral("chessClub") : clubName);
-    resize(1180, 680);
+    resize(1260, 700);
 
     buildUi();
     applyBlueTheme();
@@ -301,12 +582,19 @@ void MainWindow::applyStartup(int mode)
             StorageManager::loadState(filePath(STATE_FILE).toStdString(), *loaded);
             _club = std::move(loaded);
             populateTournamentParticipantsFromMatches();
+            for (const auto &m : _club->getMatches()) {
+                ensureMatchHasReason(m);
+                if (m && m->getTournamentId() > 0) {
+                    _finishedTournaments.insert(m->getTournamentId());
+                }
+            }
             autoPersist();
         } catch (const ChessException &e) {
             QMessageBox::warning(this, "Загрузка", e.what());
         }
     } else if (mode == 2) {
         createTestClub(*_club);
+        _finishedTournaments.insert(1);
         autoPersist();
     }
 
@@ -369,31 +657,12 @@ void MainWindow::autoPersist()
 
 bool MainWindow::isTournamentFinished(int tournamentId) const
 {
-    if (_finishedTournaments.contains(tournamentId)) {
-        return true;
-    }
-    if (!_club) {
-        return false;
-    }
-    auto tournament = _club->findTournamentById(tournamentId);
-    if (!tournament) {
-        return false;
-    }
-    int total = 0;
-    int played = 0;
-    for (const auto &m : tournament->getMatches()) {
-        if (!m) continue;
-        ++total;
-        if (m->getResult().isPlayed()) {
-            ++played;
-        }
-    }
-    return total > 0 && played == total;
+    return _finishedTournaments.contains(tournamentId);
 }
 
 QString MainWindow::tournamentStatusLabel(int tournamentId) const
 {
-    return isTournamentFinished(tournamentId) ? QString("Завершён") : QString("Идёт");
+    return isTournamentFinished(tournamentId) ? QString("Сформирован") : QString("Набор состава");
 }
 
 bool MainWindow::isTrainingCompleted(int trainingId) const
@@ -462,7 +731,7 @@ void MainWindow::buildUi()
     {
         auto *page = buildTableTab(_playersTab,
             {"ID", "ФИО", "Классика", "Рапид", "Блиц", "В", "Н", "П"});
-        configureTableView(_playersTab.view, {65, 250, 105, 105, 105, 65, 65, 65}, 1);
+        configureFixedTableView(_playersTab.view, {65, 280, 105, 105, 105, 65, 65, 65});
 
         auto *add = makeOwned<QPushButton>(page, "Добавить");
         auto *remove = makeOwned<QPushButton>(page, "Удалить");
@@ -479,7 +748,7 @@ void MainWindow::buildUi()
     {
         auto *page = buildTableTab(_coachesTab,
             {"ID", "ФИО", "Классика", "Рапид", "Блиц", "Стаж", "Специализация", "Квалификация"});
-        configureTableView(_coachesTab.view, {65, 230, 100, 100, 100, 80, 165, 125}, 1);
+        configureFixedTableView(_coachesTab.view, {65, 250, 100, 100, 100, 80, 195, 130});
 
         auto *add = makeOwned<QPushButton>(page, "Добавить");
         auto *remove = makeOwned<QPushButton>(page, "Удалить");
@@ -495,16 +764,14 @@ void MainWindow::buildUi()
 
     {
         auto *page = buildTableTab(_tournamentsTab,
-            {"ID", "Название", "Контроль", "Система", "Участники", "Лимит", "Партии", "Статус"});
-        configureTableView(_tournamentsTab.view, {65, 220, 110, 140, 105, 85, 85, 120}, 1);
+            {"ID", "Название", "Контроль", "Система", "Участники", "Нужно игроков", "Партии", "Статус"});
+        configureFixedTableView(_tournamentsTab.view, {65, 260, 115, 200, 105, 115, 85, 135});
 
         auto *add = makeOwned<QPushButton>(page, "Добавить");
-        auto *finish = makeOwned<QPushButton>(page, "Завершить");
         auto *remove = makeOwned<QPushButton>(page, "Удалить");
-        attachSideActions(page, _tournamentsTab.view, {add, finish, remove});
+        attachSideActions(page, _tournamentsTab.view, {add, remove});
 
         connect(add, &QPushButton::clicked, this, &MainWindow::addTournament);
-        connect(finish, &QPushButton::clicked, this, &MainWindow::finishTournament);
         connect(remove, &QPushButton::clicked, this, &MainWindow::deleteTournament);
         connect(_tournamentsTab.view, &QTableView::doubleClicked, this,
                 [this](const QModelIndex &) { showTournamentInfo(); });
@@ -515,7 +782,7 @@ void MainWindow::buildUi()
     {
         auto *page = buildTableTab(_trainingsTab,
             {"ID", "Название", "Тема и время", "Тренер", "Длительность (мин)", "Участники", "Статус"});
-        configureTableView(_trainingsTab.view, {65, 195, 250, 210, 165, 105, 145}, 2);
+        configureFixedTableView(_trainingsTab.view, {65, 220, 290, 220, 165, 105, 155});
 
         auto *add = makeOwned<QPushButton>(page, "Добавить");
         auto *finish = makeOwned<QPushButton>(page, "Завершить (+ELO)");
@@ -536,7 +803,7 @@ void MainWindow::buildUi()
     {
         auto *page = buildTableTab(_matchesTab,
             {"ID", "Белые", "Чёрные", "Дата", "Статус", "Турнир"}, true);
-        configureTableView(_matchesTab.view, {65, 200, 200, 165, 275, 85}, 4);
+        configureFixedTableView(_matchesTab.view, {65, 210, 210, 175, 340, 90});
 
         auto *play = makeOwned<QPushButton>(page, "Играть / Разбор");
         auto *add = makeOwned<QPushButton>(page, "Создать");
@@ -572,7 +839,9 @@ QWidget *MainWindow::buildTableTab(Tab &tab, const QStringList &headers, bool wi
     tab.view->setEditTriggers(QAbstractItemView::NoEditTriggers);
     tab.view->verticalHeader()->setVisible(false);
     tab.view->horizontalHeader()->setStretchLastSection(false);
-    disableScrollBars(tab.view);
+    tab.view->horizontalHeader()->setSectionsMovable(false);
+    tab.view->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    tab.view->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 
     tab.filter = makeOwned<QLineEdit>(page);
     tab.filter->setPlaceholderText("Фильтр по таблице...");
@@ -631,14 +900,13 @@ void MainWindow::openTextFileDialog(const QString &title, const QString &path)
 
     QDialog dialog(this);
     dialog.setWindowTitle(title);
-    dialog.resize(760, 520);
+    dialog.resize(780, 540);
 
     auto *layout = makeOwned<QVBoxLayout>(&dialog);
     auto *viewer = makeOwned<QTextEdit>(&dialog);
     viewer->setReadOnly(true);
     viewer->setLineWrapMode(QTextEdit::NoWrap);
     viewer->setPlainText(QString::fromUtf8(file.readAll()));
-    disableScrollBars(viewer);
     file.close();
 
     auto *buttons = makeManaged<QHBoxLayout>();
@@ -663,6 +931,32 @@ void MainWindow::openTextFileDialog(const QString &title, const QString &path)
     connect(closeBtn, &QPushButton::clicked, &dialog, &QDialog::accept);
 
     dialog.exec();
+}
+
+void MainWindow::openTournamentMatch(QWidget *parent, int tournamentId, int matchId)
+{
+    auto tournament = _club ? _club->findTournamentById(tournamentId) : nullptr;
+    auto match = _club ? _club->findMatchById(matchId) : nullptr;
+    if (!tournament || !match) {
+        QMessageBox::information(parent, "Партия", "Партия не найдена.");
+        return;
+    }
+    if (match->getWhitePlayer() && match->getBlackPlayer()
+        && match->getWhitePlayer()->getId() == match->getBlackPlayer()->getId()) {
+        QMessageBox::warning(parent, "Партия", "Некорректная партия: игрок не может играть сам с собой.");
+        return;
+    }
+    if (!match->hasGame()) {
+        QMessageBox::information(parent, "Партия",
+                                 "У этой партии нет истории ходов (она импортирована из старого формата).");
+        return;
+    }
+
+    GameDialog gameDlg(_club.get(), matchId, tournament->getTimeControl(), parent);
+    gameDlg.exec();
+    ensureMatchHasReason(match);
+    autoPersist();
+    refreshAll();
 }
 
 void MainWindow::refreshAll()
@@ -712,7 +1006,7 @@ void MainWindow::refreshPlayers()
 
     _playersTab.model->resetRows(
         {"ID", "ФИО", "Классика", "Рапид", "Блиц", "В", "Н", "П"}, rows);
-    configureTableView(_playersTab.view, {65, 250, 105, 105, 105, 65, 65, 65}, 1);
+    configureFixedTableView(_playersTab.view, {65, 280, 105, 105, 105, 65, 65, 65});
 }
 
 void MainWindow::refreshCoaches()
@@ -753,7 +1047,7 @@ void MainWindow::refreshCoaches()
 
     _coachesTab.model->resetRows(
         {"ID", "ФИО", "Классика", "Рапид", "Блиц", "Стаж", "Специализация", "Квалификация"}, rows);
-    configureTableView(_coachesTab.view, {65, 230, 100, 100, 100, 80, 165, 125}, 1);
+    configureFixedTableView(_coachesTab.view, {65, 250, 100, 100, 100, 80, 195, 130});
 }
 
 void MainWindow::refreshTournaments()
@@ -796,8 +1090,8 @@ void MainWindow::refreshTournaments()
     }
 
     _tournamentsTab.model->resetRows(
-        {"ID", "Название", "Контроль", "Система", "Участники", "Лимит", "Партии", "Статус"}, rows);
-    configureTableView(_tournamentsTab.view, {65, 220, 110, 140, 105, 85, 85, 120}, 1);
+        {"ID", "Название", "Контроль", "Система", "Участники", "Нужно игроков", "Партии", "Статус"}, rows);
+    configureFixedTableView(_tournamentsTab.view, {65, 260, 115, 200, 105, 115, 85, 135});
 }
 
 void MainWindow::refreshTrainings()
@@ -841,7 +1135,7 @@ void MainWindow::refreshTrainings()
 
     _trainingsTab.model->resetRows(
         {"ID", "Название", "Тема и время", "Тренер", "Длительность (мин)", "Участники", "Статус"}, rows);
-    configureTableView(_trainingsTab.view, {65, 195, 250, 210, 165, 105, 145}, 2);
+    configureFixedTableView(_trainingsTab.view, {65, 220, 290, 220, 165, 105, 155});
 }
 
 void MainWindow::refreshMatches()
@@ -921,7 +1215,7 @@ void MainWindow::refreshMatches()
 
     _matchesTab.model->resetRows(
         {"ID", "Белые", "Чёрные", "Дата", "Статус", "Турнир"}, rows);
-    configureTableView(_matchesTab.view, {65, 200, 200, 165, 275, 85}, 4);
+    configureFixedTableView(_matchesTab.view, {65, 210, 210, 175, 340, 90});
 }
 
 int MainWindow::selectedId(const Tab &tab) const
@@ -955,7 +1249,7 @@ void MainWindow::message(const QString &text)
 void MainWindow::addPlayer()
 {
     AddPlayerDialog dialog(this);
-    hideSpinButtonsInWidget(&dialog);
+    prepareSpinAndEditWidgets(&dialog);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
@@ -995,7 +1289,7 @@ void MainWindow::showPlayerHistory()
     QDialog dialog(this);
     dialog.setWindowTitle(QString("Игрок: %1")
                               .arg(QString::fromStdString(player->getFullName())));
-    dialog.resize(820, 500);
+    dialog.resize(860, 520);
 
     auto *mainLayout = makeOwned<QVBoxLayout>(&dialog);
     auto *summaryLabel = makeOwned<QLabel>(&dialog);
@@ -1019,13 +1313,11 @@ void MainWindow::showPlayerHistory()
     auto *historyLayout = makeOwned<QVBoxLayout>(historyPage);
     auto *matchesTable = makeOwned<QTableWidget>(historyPage);
     matchesTable->setColumnCount(5);
-    matchesTable->setHorizontalHeaderLabels({"Дата", "Цвет", "Соперник", "Результат", "Турнир"});
+    matchesTable->setHorizontalHeaderLabels({"Дата", "Цвет", "Соперник", "Результат и причина", "Турнир"});
     matchesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     matchesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     matchesTable->setSelectionMode(QAbstractItemView::SingleSelection);
     matchesTable->verticalHeader()->setVisible(false);
-    matchesTable->horizontalHeader()->setStretchLastSection(false);
-    disableScrollBars(matchesTable);
 
     matchesTable->setRowCount(static_cast<int>(matches.size()));
     for (int i = 0; i < static_cast<int>(matches.size()); ++i) {
@@ -1043,9 +1335,9 @@ void MainWindow::showPlayerHistory()
 
             QString reasonStr = QString::fromStdString(result.reasonToString()).trimmed();
             if (reasonStr.isEmpty()) {
-                reasonStr = "вручную";
+                reasonStr = "мат / по правилам игры";
             }
-            outcome += QString(" (%1)").arg(reasonStr);
+            outcome += QString(" · причина: %1").arg(reasonStr);
         }
 
         QString tournamentLabel = "—";
@@ -1064,12 +1356,7 @@ void MainWindow::showPlayerHistory()
         matchesTable->setItem(i, 4, makeTableItem(tournamentLabel));
     }
 
-    const QVector<int> widths = {155, 85, 200, 200, 140};
-    for (int c = 0; c < widths.size(); ++c) {
-        matchesTable->horizontalHeader()->setSectionResizeMode(
-            c, c == 3 ? QHeaderView::Stretch : QHeaderView::Interactive);
-        matchesTable->setColumnWidth(c, widths[c]);
-    }
+    configureFixedTableWidget(matchesTable, {155, 85, 200, 250, 140});
 
     historyLayout->addWidget(matchesTable, 1);
     subTabs->addTab(historyPage, "История матчей");
@@ -1078,7 +1365,6 @@ void MainWindow::showPlayerHistory()
     auto *profileLayout = makeOwned<QVBoxLayout>(profilePage);
     auto *profileView = makeOwned<QTextEdit>(profilePage);
     profileView->setReadOnly(true);
-    disableScrollBars(profileView);
     profileView->setPlainText(
         QString("ФИО: %1\n"
                 "ID: %2\n"
@@ -1132,7 +1418,7 @@ void MainWindow::showCoachInfo()
     QDialog dialog(this);
     dialog.setWindowTitle(QString("Тренер: %1")
                               .arg(QString::fromStdString(coach->getFullName())));
-    dialog.resize(820, 500);
+    dialog.resize(860, 520);
 
     auto *mainLayout = makeOwned<QVBoxLayout>(&dialog);
     auto *summaryLabel = makeOwned<QLabel>(&dialog);
@@ -1158,8 +1444,6 @@ void MainWindow::showCoachInfo()
     trainingsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     trainingsTable->setSelectionMode(QAbstractItemView::SingleSelection);
     trainingsTable->verticalHeader()->setVisible(false);
-    trainingsTable->horizontalHeader()->setStretchLastSection(false);
-    disableScrollBars(trainingsTable);
 
     trainingsTable->setRowCount(coachTrainings.size());
     for (int i = 0; i < coachTrainings.size(); ++i) {
@@ -1171,12 +1455,7 @@ void MainWindow::showCoachInfo()
         trainingsTable->setItem(i, 4, makeTableItem(trainingStatusLabel(tr->getId())));
     }
 
-    const QVector<int> widths = {60, 180, 260, 110, 140};
-    for (int c = 0; c < widths.size(); ++c) {
-        trainingsTable->horizontalHeader()->setSectionResizeMode(
-            c, c == 2 ? QHeaderView::Stretch : QHeaderView::Interactive);
-        trainingsTable->setColumnWidth(c, widths[c]);
-    }
+    configureFixedTableWidget(trainingsTable, {60, 190, 290, 115, 150});
 
     trainingsLayout->addWidget(trainingsTable, 1);
     subTabs->addTab(trainingsPage, "Тренировки");
@@ -1185,7 +1464,6 @@ void MainWindow::showCoachInfo()
     auto *profileLayout = makeOwned<QVBoxLayout>(profilePage);
     auto *profileView = makeOwned<QTextEdit>(profilePage);
     profileView->setReadOnly(true);
-    disableScrollBars(profileView);
     profileView->setPlainText(
         QString("ФИО: %1\n"
                 "ID: %2\n"
@@ -1243,7 +1521,7 @@ void MainWindow::deletePlayer()
 void MainWindow::addCoach()
 {
     AddCoachDialog dialog(this);
-    hideSpinButtonsInWidget(&dialog);
+    prepareSpinAndEditWidgets(&dialog);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
@@ -1293,7 +1571,7 @@ void MainWindow::deleteCoach()
 void MainWindow::addTournament()
 {
     AddTournamentDialog dialog(this);
-    hideSpinButtonsInWidget(&dialog);
+    prepareSpinAndEditWidgets(&dialog);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
@@ -1314,10 +1592,11 @@ void MainWindow::addTournament()
             static_cast<Tournament::TimeControl>(dialog.timeControl),
             system, dialog.maxPlayers));
 
-        logAction(QString("добавлен турнир ID=%1").arg(id));
+        logAction(QString("добавлен турнир ID=%1, нужно игроков=%2").arg(id).arg(dialog.maxPlayers));
         autoPersist();
         refreshAll();
-        statusBar()->showMessage(QString("Турнир добавлен, ID %1").arg(id), 4000);
+        statusBar()->showMessage(
+            QString("Турнир добавлен, ID %1 (обязательно игроков: %2)").arg(id).arg(dialog.maxPlayers), 4000);
     } catch (const ChessException &e) {
         QMessageBox::warning(this, "Ошибка", e.what());
     }
@@ -1338,26 +1617,43 @@ void MainWindow::finishTournament()
     }
 
     if (_finishedTournaments.contains(tournamentId)) {
-        message("Турнир уже имеет статус «Завершён» и защищён от изменений.");
+        message("Состав турнира уже сформирован и зафиксирован.");
+        return;
+    }
+
+    int enrolledCount = 0;
+    for (const auto &member : tournament->getParticipants()) {
+        if (member) {
+            ++enrolledCount;
+        }
+    }
+
+    const int requiredCount = tournament->getMaxPlayers();
+    if (enrolledCount != requiredCount) {
+        QMessageBox::warning(this, "Неполный состав",
+                             QString("Для формирования турнира нужно ровно %1 игроков (сейчас записано %2).")
+                                 .arg(requiredCount)
+                                 .arg(enrolledCount));
         return;
     }
 
     if (QMessageBox::question(
             this,
-            "Завершить турнир",
-            QString("Завершить турнир «%1» (ID %2)?\n"
-                    "После завершения нельзя будет менять состав участников или удалить турнир.")
+            "Сформировать турнир",
+            QString("Сформировать турнир «%1» (ID %2) с составом участников (%3/%3)?\n"
+                    "После формирования изменять состав участников нельзя.")
                 .arg(QString::fromStdString(std::string(tournament->getTitle())))
-                .arg(tournamentId))
+                .arg(tournamentId)
+                .arg(requiredCount))
         != QMessageBox::Yes) {
         return;
     }
 
     _finishedTournaments.insert(tournamentId);
-    logAction(QString("завершён турнир ID=%1").arg(tournamentId));
+    logAction(QString("сформирован состав турнира ID=%1").arg(tournamentId));
     autoPersist();
     refreshTournaments();
-    statusBar()->showMessage(QString("Турнир ID %1 завершён.").arg(tournamentId), 4000);
+    statusBar()->showMessage(QString("Турнир ID %1 сформирован.").arg(tournamentId), 4000);
 }
 
 void MainWindow::deleteTournament()
@@ -1365,11 +1661,6 @@ void MainWindow::deleteTournament()
     const int id = selectedId(_tournamentsTab);
     if (id < 0) {
         message("Выберите турнир в таблице.");
-        return;
-    }
-
-    if (isTournamentFinished(id)) {
-        message("Турнир завершён и защищён от изменений — удалить его нельзя.");
         return;
     }
 
@@ -1399,7 +1690,7 @@ void MainWindow::enrollPlayer()
     }
 
     if (isTournamentFinished(tournamentId)) {
-        message("Турнир завершён — изменять состав участников нельзя.");
+        message("Состав турнира уже сформирован — изменять участников нельзя.");
         return;
     }
 
@@ -1418,7 +1709,6 @@ void MainWindow::enrollPlayer()
     layout->addWidget(headerLabel);
 
     auto *currentList = makeOwned<QListWidget>(&dialog);
-    disableScrollBars(currentList);
     layout->addWidget(makeOwned<QLabel>(&dialog, "Записанные участники:"));
     layout->addWidget(currentList, 1);
 
@@ -1444,7 +1734,7 @@ void MainWindow::enrollPlayer()
     layout->addLayout(bottomRow);
 
     auto rebuildLists = [&]() {
-        headerLabel->setText(QString("Турнир: %1 (участников %2/%3)")
+        headerLabel->setText(QString("Турнир: %1 (записано %2 из %3 обязательных)")
                                  .arg(QString::fromStdString(std::string(tournament->getTitle())))
                                  .arg(tournament->getParticipants().size())
                                  .arg(tournament->getMaxPlayers()));
@@ -1506,7 +1796,7 @@ void MainWindow::enrollPlayer()
             statusBar()->showMessage(QString("Игрок ID %1 записан.").arg(playerId), 4000);
         } else {
             QMessageBox::warning(&dialog, "Запись на турнир",
-                                 "Не удалось: достигнут лимит участников или игрок уже записан.");
+                                 "Не удалось: достигнуто обязательное число участников или игрок уже записан.");
         }
     });
 
@@ -1545,7 +1835,7 @@ void MainWindow::showTournamentInfo()
     QDialog dialog(this);
     dialog.setWindowTitle(QString("Турнир: %1")
                               .arg(QString::fromStdString(std::string(tournament->getTitle()))));
-    dialog.resize(880, 560);
+    dialog.resize(1120, 640);
 
     auto *mainLayout = makeOwned<QVBoxLayout>(&dialog);
     auto *summaryLabel = makeOwned<QLabel>(&dialog);
@@ -1563,8 +1853,6 @@ void MainWindow::showTournamentInfo()
     standingsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     standingsTable->setSelectionMode(QAbstractItemView::SingleSelection);
     standingsTable->verticalHeader()->setVisible(false);
-    standingsTable->horizontalHeader()->setStretchLastSection(false);
-    disableScrollBars(standingsTable);
     resultsLayout->addWidget(standingsTable);
     subTabs->addTab(resultsPage, "Результаты");
 
@@ -1572,23 +1860,37 @@ void MainWindow::showTournamentInfo()
     auto *matchesLayout = makeOwned<QVBoxLayout>(matchesPage);
     auto *matchesTable = makeOwned<QTableWidget>(matchesPage);
     matchesTable->setColumnCount(6);
-    matchesTable->setHorizontalHeaderLabels({"ID", "Дата", "Белые", "Чёрные", "Результат", "Статус"});
+    matchesTable->setHorizontalHeaderLabels({"ID", "Дата", "Белые", "Чёрные", "Результат и причина", "Статус"});
     matchesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     matchesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     matchesTable->setSelectionMode(QAbstractItemView::SingleSelection);
     matchesTable->verticalHeader()->setVisible(false);
-    matchesTable->horizontalHeader()->setStretchLastSection(false);
-    disableScrollBars(matchesTable);
     matchesLayout->addWidget(matchesTable, 1);
 
     auto *matchesBtnRow = makeManaged<QHBoxLayout>();
-    auto *addMatchBtn = makeOwned<QPushButton>(matchesPage, "Добавить партию");
+    auto *drawBtn = makeOwned<QPushButton>(matchesPage, "Жеребьёвка");
     auto *playMatchBtn = makeOwned<QPushButton>(matchesPage, "Играть / Разбор");
-    matchesBtnRow->addWidget(addMatchBtn);
+    matchesBtnRow->addWidget(drawBtn);
     matchesBtnRow->addWidget(playMatchBtn);
     matchesBtnRow->addStretch();
     matchesLayout->addLayout(matchesBtnRow);
     subTabs->addTab(matchesPage, "Партии");
+
+    auto *bracketPage = makeOwned<QWidget>(subTabs);
+    auto *bracketOuter = makeOwned<QVBoxLayout>(bracketPage);
+    auto *bracketScroll = makeOwned<QScrollArea>(bracketPage);
+    bracketScroll->setWidgetResizable(true);
+    bracketScroll->setFrameShape(QFrame::NoFrame);
+    bracketScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    bracketScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+
+    auto *bracketCanvas = makeManaged<QWidget>();
+    auto *bracketColumnsLayout = makeManaged<QHBoxLayout>(bracketCanvas);
+    bracketColumnsLayout->setSpacing(22);
+    bracketColumnsLayout->setContentsMargins(10, 10, 10, 10);
+    bracketScroll->setWidget(bracketCanvas);
+    bracketOuter->addWidget(bracketScroll, 1);
+    subTabs->addTab(bracketPage, "Сетка");
 
     auto *playersPage = makeOwned<QWidget>(subTabs);
     auto *playersLayout = makeOwned<QVBoxLayout>(playersPage);
@@ -1599,33 +1901,156 @@ void MainWindow::showTournamentInfo()
     playersTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     playersTable->setSelectionMode(QAbstractItemView::SingleSelection);
     playersTable->verticalHeader()->setVisible(false);
-    playersTable->horizontalHeader()->setStretchLastSection(false);
-    disableScrollBars(playersTable);
     playersLayout->addWidget(playersTable, 1);
 
     auto *playersBtnRow = makeManaged<QHBoxLayout>();
     auto *managePlayersBtn = makeOwned<QPushButton>(playersPage, "Состав участников...");
+    auto *formRosterBtn = makeOwned<QPushButton>(playersPage, "Сформировать");
     playersBtnRow->addWidget(managePlayersBtn);
+    playersBtnRow->addWidget(formRosterBtn);
     playersBtnRow->addStretch();
     playersLayout->addLayout(playersBtnRow);
     subTabs->addTab(playersPage, "Шахматисты");
+
+    auto openTournamentRosterDialog = [&]() {
+        if (isTournamentFinished(tournamentId)) {
+            QMessageBox::information(&dialog, "Состав сформирован",
+                                     "Состав участников уже сформирован — изменять его нельзя.");
+            return;
+        }
+
+        QDialog rosterDlg(&dialog);
+        rosterDlg.setWindowTitle("Состав участников турнира");
+        rosterDlg.resize(480, 390);
+
+        auto *layout = makeOwned<QVBoxLayout>(&rosterDlg);
+        auto *headerLabel = makeOwned<QLabel>(&rosterDlg);
+        layout->addWidget(headerLabel);
+
+        auto *currentList = makeOwned<QListWidget>(&rosterDlg);
+        layout->addWidget(makeOwned<QLabel>(&rosterDlg, "Записанные участники:"));
+        layout->addWidget(currentList, 1);
+
+        auto *withdrawBtn = makeOwned<QPushButton>(&rosterDlg, "Снять выбранного");
+        auto *withdrawRow = makeManaged<QHBoxLayout>();
+        withdrawRow->addStretch();
+        withdrawRow->addWidget(withdrawBtn);
+        layout->addLayout(withdrawRow);
+
+        auto *combo = makeOwned<QComboBox>(&rosterDlg);
+        layout->addWidget(makeOwned<QLabel>(&rosterDlg, "Добавить игрока в состав:"));
+
+        auto *addRow = makeManaged<QHBoxLayout>();
+        auto *enrollBtn = makeOwned<QPushButton>(&rosterDlg, "Записать");
+        addRow->addWidget(combo, 1);
+        addRow->addWidget(enrollBtn);
+        layout->addLayout(addRow);
+
+        auto *closeBtn = makeOwned<QPushButton>(&rosterDlg, "Закрыть");
+        auto *bottomRow = makeManaged<QHBoxLayout>();
+        bottomRow->addStretch();
+        bottomRow->addWidget(closeBtn);
+        layout->addLayout(bottomRow);
+
+        auto rebuildLists = [&]() {
+            headerLabel->setText(QString("Турнир: %1 (записано %2 из %3 обязательных)")
+                                     .arg(QString::fromStdString(std::string(tournament->getTitle())))
+                                     .arg(tournament->getParticipants().size())
+                                     .arg(tournament->getMaxPlayers()));
+
+            currentList->clear();
+            for (const auto &member : tournament->getParticipants()) {
+                if (member) {
+                    auto *item = makeOwned<QListWidgetItem>(currentList,
+                                                            QString("ID %1 · %2")
+                                                                .arg(member->getId())
+                                                                .arg(QString::fromStdString(member->getFullName())));
+                    item->setData(Qt::UserRole, member->getId());
+                }
+            }
+            if (currentList->count() > 0) {
+                currentList->setCurrentRow(0);
+            }
+
+            combo->clear();
+            for (const auto &member : _club->getPlayers()) {
+                auto player = std::dynamic_pointer_cast<Player>(member);
+                if (!player) {
+                    continue;
+                }
+                bool already = false;
+                for (const auto &p : tournament->getParticipants()) {
+                    if (p && p->getId() == player->getId()) {
+                        already = true;
+                        break;
+                    }
+                }
+                if (!already) {
+                    combo->addItem(QString("ID %1 · %2 (рейтинг %3)")
+                                       .arg(player->getId())
+                                       .arg(QString::fromStdString(player->getFullName()))
+                                       .arg(player->getRatings().getClassical()),
+                                   player->getId());
+                }
+            }
+
+            const bool locked = isTournamentFinished(tournamentId);
+            const bool hasSpace = static_cast<int>(tournament->getParticipants().size()) < tournament->getMaxPlayers();
+            enrollBtn->setEnabled(!locked && combo->count() > 0 && hasSpace);
+            withdrawBtn->setEnabled(!locked && currentList->currentItem() != nullptr);
+        };
+
+        rebuildLists();
+
+        connect(enrollBtn, &QPushButton::clicked, &rosterDlg, [&]() {
+            if (isTournamentFinished(tournamentId) || combo->count() == 0) {
+                return;
+            }
+            const int playerId = combo->currentData().toInt();
+            if (_club->enrollPlayer(tournamentId, playerId)) {
+                logAction(QString("запись игрока %1 на турнир %2").arg(playerId).arg(tournamentId));
+                autoPersist();
+                refreshTournaments();
+                rebuildLists();
+                statusBar()->showMessage(QString("Игрок ID %1 записан.").arg(playerId), 4000);
+            } else {
+                QMessageBox::warning(&rosterDlg, "Запись на турнир",
+                                     "Не удалось: достигнуто обязательное число участников или игрок уже записан.");
+            }
+        });
+
+        connect(withdrawBtn, &QPushButton::clicked, &rosterDlg, [&]() {
+            if (isTournamentFinished(tournamentId) || !currentList->currentItem()) {
+                return;
+            }
+            const int playerId = currentList->currentItem()->data(Qt::UserRole).toInt();
+            if (_club->withdrawPlayer(tournamentId, playerId)) {
+                logAction(QString("снятие игрока %1 с турнира %2").arg(playerId).arg(tournamentId));
+                autoPersist();
+                refreshAll();
+                rebuildLists();
+                statusBar()->showMessage("Игрок снят.", 4000);
+            }
+        });
+
+        connect(closeBtn, &QPushButton::clicked, &rosterDlg, &QDialog::accept);
+        rosterDlg.exec();
+    };
 
     auto reloadTournamentView = [&]() {
         const auto &tMatches = tournament->getMatches();
         int totalMatches = 0;
         int playedCount = 0;
+        int unplayedCount = 0;
         for (const auto &m : tMatches) {
             if (!m) continue;
             ++totalMatches;
             if (m->getResult().isPlayed()) {
                 ++playedCount;
+            } else {
+                ++unplayedCount;
             }
         }
-
-        const bool finished = isTournamentFinished(tournamentId);
-        const QString phaseText = finished
-            ? QString("Завершён")
-            : QString("Идёт (%1/%2 партий сыграно)").arg(playedCount).arg(totalMatches);
 
         int enrolledPlayersCount = 0;
         for (const auto &member : tournament->getParticipants()) {
@@ -1634,8 +2059,20 @@ void MainWindow::showTournamentInfo()
             }
         }
 
-        managePlayersBtn->setEnabled(!finished);
-        addMatchBtn->setEnabled(!finished && enrolledPlayersCount >= 2);
+        const int requiredPlayersCount = tournament->getMaxPlayers();
+        const bool rosterComplete = (enrolledPlayersCount == requiredPlayersCount) && (requiredPlayersCount >= 2);
+        const bool formed = isTournamentFinished(tournamentId);
+        const bool completed = isTournamentCompleted(tournament);
+
+        const QString phaseText = completed
+            ? QString("Завершён (%1/%2 партий сыграно)").arg(playedCount).arg(totalMatches)
+            : (formed
+                ? QString("Сформирован (%1/%2 партий сыграно)").arg(playedCount).arg(totalMatches)
+                : QString("Набор состава (%1/%2 игроков)").arg(enrolledPlayersCount).arg(requiredPlayersCount));
+
+        managePlayersBtn->setEnabled(!formed);
+        formRosterBtn->setEnabled(!formed && rosterComplete);
+        drawBtn->setEnabled(formed && !completed && enrolledPlayersCount >= 2 && unplayedCount == 0);
         playMatchBtn->setEnabled(totalMatches > 0);
 
         summaryLabel->setText(
@@ -1644,8 +2081,8 @@ void MainWindow::showTournamentInfo()
                 .arg(tournament->getId())
                 .arg(timeControlName(tournament->getTimeControl()))
                 .arg(QString::fromStdString(tournament->getSystem()->getName()))
-                .arg(tournament->getParticipants().size())
-                .arg(tournament->getMaxPlayers())
+                .arg(enrolledPlayersCount)
+                .arg(requiredPlayersCount)
                 .arg(phaseText));
 
         const auto standings = tournament->getStandings(true);
@@ -1670,12 +2107,7 @@ void MainWindow::showTournamentInfo()
                                                   .arg(entry.draws)
                                                   .arg(entry.losses)));
         }
-        const QVector<int> standingsWidths = {80, 260, 110, 90, 120};
-        for (int c = 0; c < standingsWidths.size(); ++c) {
-            standingsTable->horizontalHeader()->setSectionResizeMode(
-                c, c == 1 ? QHeaderView::Stretch : QHeaderView::Interactive);
-            standingsTable->setColumnWidth(c, standingsWidths[c]);
-        }
+        configureFixedTableWidget(standingsTable, {80, 290, 110, 90, 120});
 
         matchesTable->setRowCount(totalMatches);
         int matchRow = 0;
@@ -1705,11 +2137,108 @@ void MainWindow::showTournamentInfo()
         if (totalMatches > 0 && matchesTable->currentRow() < 0) {
             matchesTable->setCurrentCell(0, 0);
         }
-        const QVector<int> tMatchWidths = {55, 150, 165, 165, 225, 100};
-        for (int c = 0; c < tMatchWidths.size(); ++c) {
-            matchesTable->horizontalHeader()->setSectionResizeMode(
-                c, c == 4 ? QHeaderView::Stretch : QHeaderView::Interactive);
-            matchesTable->setColumnWidth(c, tMatchWidths[c]);
+        configureFixedTableWidget(matchesTable, {55, 150, 170, 170, 275, 105});
+
+        QLayoutItem *child = nullptr;
+        while ((child = bracketColumnsLayout->takeAt(0)) != nullptr) {
+            if (child->widget()) {
+                child->widget()->deleteLater();
+            }
+            delete child;
+        }
+
+        QVector<std::shared_ptr<Match>> validMatches;
+        for (const auto &m : tMatches) {
+            if (m) {
+                validMatches.push_back(m);
+            }
+        }
+
+        if (validMatches.isEmpty()) {
+            auto *emptyLbl = makeOwned<QLabel>(bracketCanvas,
+                "Партии текущей ступени ещё не созданы. Сформируйте полный состав и нажмите «Жеребьёвка».");
+            bracketColumnsLayout->addWidget(emptyLbl);
+        } else {
+            const auto stages = splitTournamentStages(tournament, validMatches);
+
+            auto stageTitle = [&](int rIdx) -> QString {
+                if (isKnockoutTournament(tournament)) {
+                    const int n = static_cast<int>(stages[rIdx].size());
+                    if (n == 1 && stages.size() > 1) return "Финал";
+                    if (n == 2) return "1/2 финала";
+                    if (n == 4) return "1/4 финала";
+                    if (n == 8) return "1/8 финала";
+                }
+                return QString("Ступень %1").arg(rIdx + 1);
+            };
+
+            for (int rIdx = 0; rIdx < stages.size(); ++rIdx) {
+                const bool isCurrentStage = (rIdx == stages.size() - 1);
+                const QString currentStageName = stageTitle(rIdx);
+
+                auto *colWidget = makeOwned<QWidget>(bracketCanvas);
+                colWidget->setMinimumWidth(290);
+                auto *colLayout = makeOwned<QVBoxLayout>(colWidget);
+                colLayout->setSpacing(12);
+                colLayout->setContentsMargins(4, 4, 4, 4);
+
+                auto *colTitle = makeOwned<QLabel>(colWidget,
+                    QString("<span style='font-size:15px; font-weight:700; color:#f2f1f7;'>%1%2</span>")
+                        .arg(currentStageName)
+                        .arg(isCurrentStage ? QString(" · текущая") : QString()));
+                colLayout->addWidget(colTitle);
+
+                for (const auto &m : stages[rIdx]) {
+                    const int mid = m->getId();
+                    const QString wName = m->getWhitePlayer()
+                        ? QString::fromStdString(m->getWhitePlayer()->getFullName()) : QString("—");
+                    const QString bName = m->getBlackPlayer()
+                        ? QString::fromStdString(m->getBlackPlayer()->getFullName()) : QString("—");
+                    const QString dateStr = QString::fromStdString(m->getDate().toString());
+                    const bool played = m->getResult().isPlayed();
+                    const QString statusShort = played
+                        ? matchResultLabel(*m)
+                        : QString("Не сыграна · нажмите для игры");
+
+                    auto *cardBtn = makeOwned<QPushButton>(colWidget);
+                    cardBtn->setMinimumWidth(280);
+                    cardBtn->setMinimumHeight(112);
+                    cardBtn->setCursor(Qt::PointingHandCursor);
+                    cardBtn->setText(
+                        QString("#%1\nБ: %2\nЧ: %3\n%4")
+                            .arg(mid)
+                            .arg(wName, bName, statusShort));
+                    cardBtn->setToolTip(
+                        QString("<b>Партия #%1</b> (%2)<br>"
+                                "<b>Белые:</b> %3<br>"
+                                "<b>Чёрные:</b> %4<br>"
+                                "<b>Дата:</b> %5<br>"
+                                "<b>Статус:</b> %6")
+                            .arg(mid)
+                            .arg(currentStageName)
+                            .arg(wName, bName, dateStr, statusShort));
+                    cardBtn->setStyleSheet(played
+                        ? "QPushButton { background-color: #967395; color: #ffffff; border: 1px solid #b592b4; "
+                          "border-radius: 12px; padding: 10px 14px; text-align: left; font-weight: 500; }"
+                          "QPushButton:hover { background-color: #ab86aa; }"
+                        : "QPushButton { background-color: #8f6e8e; color: #f9f8fc; border: 1px solid #a988a8; "
+                          "border-radius: 12px; padding: 10px 14px; text-align: left; font-weight: 500; }"
+                          "QPushButton:hover { background-color: #a380a2; }");
+
+                    connect(cardBtn, &QPushButton::clicked, this, [this, &dialog, tournamentId, mid]() {
+                        openTournamentMatch(&dialog, tournamentId, mid);
+                        QMetaObject::invokeMethod(&dialog, [&dialog]() {
+                            dialog.update();
+                        }, Qt::QueuedConnection);
+                    });
+
+                    colLayout->addWidget(cardBtn);
+                }
+
+                colLayout->addStretch();
+                bracketColumnsLayout->addWidget(colWidget);
+            }
+            bracketColumnsLayout->addStretch();
         }
 
         playersTable->setRowCount(enrolledPlayersCount);
@@ -1729,110 +2258,78 @@ void MainWindow::showTournamentInfo()
             playersTable->setItem(playerRow, 2, makeTableItem(QString::number(rating)));
             ++playerRow;
         }
-        const QVector<int> tPlayerWidths = {75, 310, 165};
-        for (int c = 0; c < tPlayerWidths.size(); ++c) {
-            playersTable->horizontalHeader()->setSectionResizeMode(
-                c, c == 1 ? QHeaderView::Stretch : QHeaderView::Interactive);
-            playersTable->setColumnWidth(c, tPlayerWidths[c]);
-        }
+        configureFixedTableWidget(playersTable, {75, 330, 165});
     };
 
     reloadTournamentView();
 
-    connect(addMatchBtn, &QPushButton::clicked, &dialog, [&]() {
-        if (isTournamentFinished(tournamentId)) {
+    connect(drawBtn, &QPushButton::clicked, &dialog, [&]() {
+        if (!isTournamentFinished(tournamentId)) {
+            QMessageBox::information(&dialog, "Состав не сформирован",
+                                     "Сначала наберите обязательное число участников и нажмите «Сформировать».");
+            return;
+        }
+
+        if (isTournamentCompleted(tournament)) {
             QMessageBox::information(&dialog, "Турнир завершён",
-                                     "Турнир завершён — добавлять новые партии нельзя.");
+                                     "Все партии турнира уже сыграны, жеребьёвка больше не требуется.");
+            reloadTournamentView();
             return;
         }
 
-        QVector<std::shared_ptr<Player>> eligiblePlayers;
-        for (const auto &member : tournament->getParticipants()) {
-            auto player = std::dynamic_pointer_cast<Player>(member);
-            if (player) {
-                eligiblePlayers.push_back(player);
-            }
-        }
-
-        if (eligiblePlayers.size() < 2) {
-            QMessageBox::information(&dialog, "Недостаточно игроков",
-                                     "Для создания партии в турнире должно быть записано минимум 2 игрока.");
-            return;
-        }
-
-        QDialog createDlg(&dialog);
-        createDlg.setWindowTitle("Новая партия в турнире");
-        createDlg.resize(420, 250);
-
-        auto *dlgLayout = makeOwned<QVBoxLayout>(&createDlg);
-        auto *form = makeManaged<QFormLayout>();
-
-        auto *whiteCombo = makeOwned<QComboBox>(&createDlg);
-        auto *blackCombo = makeOwned<QComboBox>(&createDlg);
-        for (const auto &p : eligiblePlayers) {
-            const QString label = QString("ID %1 · %2").arg(p->getId()).arg(QString::fromStdString(p->getFullName()));
-            whiteCombo->addItem(label, p->getId());
-            blackCombo->addItem(label, p->getId());
-        }
-        if (blackCombo->count() > 1) {
-            blackCombo->setCurrentIndex(1);
-        }
-
-        auto *dateEdit = makeOwned<QDateEdit>(&createDlg, QDate::currentDate());
-        dateEdit->setCalendarPopup(true);
-        dateEdit->setDisplayFormat("dd.MM.yyyy");
-
-        auto *timeEdit = makeOwned<QTimeEdit>(&createDlg, QTime(15, 0));
-        timeEdit->setDisplayFormat("HH:mm");
-
-        hideSpinButtonsInWidget(&createDlg);
-
-        form->addRow("Белые:", whiteCombo);
-        form->addRow("Чёрные:", blackCombo);
-        form->addRow("Дата:", dateEdit);
-        form->addRow("Время:", timeEdit);
-        dlgLayout->addLayout(form);
-
-        auto *btnBox = makeOwned<QDialogButtonBox>(&createDlg, QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-        dlgLayout->addWidget(btnBox);
-        connect(btnBox, &QDialogButtonBox::accepted, &createDlg, [&]() {
-            const int wId = whiteCombo->currentData().toInt();
-            const int bId = blackCombo->currentData().toInt();
-            if (wId == bId) {
-                QMessageBox::warning(&createDlg, "Проверка игроков",
-                                     "Игрок не может сыграть партию сам с собой. Выберите разных игроков.");
+        for (const auto &m : tournament->getMatches()) {
+            if (m && !m->getResult().isPlayed()) {
+                QMessageBox::information(&dialog, "Текущая ступень не завершена",
+                                         "Сначала завершите все несыгранные партии текущей ступени.");
                 return;
             }
-            createDlg.accept();
-        });
-        connect(btnBox, &QDialogButtonBox::rejected, &createDlg, &QDialog::reject);
+        }
 
-        if (createDlg.exec() != QDialog::Accepted) {
+        const auto pairs = generateDrawPairs(tournament);
+        if (pairs.isEmpty()) {
+            QMessageBox::information(&dialog, "Жеребьёвка",
+                                     "Новых пар для следующей ступени нет (турнир завершён).");
+            reloadTournamentView();
             return;
         }
 
-        const int whiteId = whiteCombo->currentData().toInt();
-        const int blackId = blackCombo->currentData().toInt();
-        const int newMatchId = _club->nextMatchId();
-        const DateTime dt(dateEdit->date().day(), dateEdit->date().month(), dateEdit->date().year(),
-                          timeEdit->time().hour(), timeEdit->time().minute(), 0);
+        const QDate baseDate = QDate::currentDate();
+        int createdCount = 0;
 
-        try {
-            if (!_club->createMatchInTournament(newMatchId, tournamentId, whiteId, blackId, dt)) {
-                QMessageBox::warning(&dialog, "Ошибка",
-                                     "Не удалось создать партию в турнире.");
-                return;
+        for (int idx = 0; idx < pairs.size(); ++idx) {
+            const int wId = pairs[idx].first;
+            const int bId = pairs[idx].second;
+            if (wId <= 0 || bId <= 0 || wId == bId) {
+                continue;
             }
-            if (auto created = _club->findMatchById(newMatchId)) {
-                created->setTournamentId(tournamentId);
+            if (!_club->findPlayerById(wId) || !_club->findPlayerById(bId)) {
+                continue;
             }
-            logAction(QString("создана партия ID=%1 в турнире ID=%2").arg(newMatchId).arg(tournamentId));
+
+            const int newMatchId = _club->nextMatchId();
+            const DateTime dt(baseDate.day(), baseDate.month(), baseDate.year(),
+                              15 + (idx / 2), (idx % 2) * 30, 0);
+            try {
+                if (_club->createMatchInTournament(newMatchId, tournamentId, wId, bId, dt)) {
+                    if (auto created = _club->findMatchById(newMatchId)) {
+                        created->setTournamentId(tournamentId);
+                    }
+                    ++createdCount;
+                }
+            } catch (const ChessException &) {
+            }
+        }
+
+        if (createdCount > 0) {
+            logAction(QString("автожеребьёвка ступени турнира ID=%1: создано партий %2")
+                          .arg(tournamentId).arg(createdCount));
             autoPersist();
             refreshAll();
             reloadTournamentView();
-            statusBar()->showMessage(QString("Партия ID %1 добавлена в турнир.").arg(newMatchId), 4000);
-        } catch (const ChessException &e) {
-            QMessageBox::warning(&dialog, "Ошибка", e.what());
+            QMessageBox::information(&dialog, "Жеребьёвка завершена",
+                                     QString("Создано партий текущей ступени: %1").arg(createdCount));
+        } else {
+            QMessageBox::warning(&dialog, "Жеребьёвка", "Не удалось создать партии по жеребьёвке.");
         }
     });
 
@@ -1843,38 +2340,60 @@ void MainWindow::showTournamentInfo()
             return;
         }
         const int matchId = matchesTable->item(row, 0)->data(Qt::UserRole).toInt();
-        auto match = _club->findMatchById(matchId);
-        if (!match) {
-            QMessageBox::information(&dialog, "Партия", "Партия не найдена.");
-            return;
-        }
-        if (match->getWhitePlayer() && match->getBlackPlayer()
-            && match->getWhitePlayer()->getId() == match->getBlackPlayer()->getId()) {
-            QMessageBox::warning(&dialog, "Партия", "Некорректная партия: игрок не может играть сам с собой.");
-            return;
-        }
-        if (!match->hasGame()) {
-            QMessageBox::information(&dialog, "Партия",
-                                     "У этой партии нет истории ходов (она импортирована из старого формата).");
-            return;
-        }
+        openTournamentMatch(&dialog, tournamentId, matchId);
+        reloadTournamentView();
+    });
 
-        GameDialog gameDlg(_club.get(), matchId, tournament->getTimeControl(), &dialog);
-        gameDlg.exec();
-        autoPersist();
-        refreshAll();
+    connect(matchesTable, &QTableWidget::doubleClicked, &dialog, [&](const QModelIndex &index) {
+        if (!index.isValid() || !matchesTable->item(index.row(), 0)) {
+            return;
+        }
+        const int matchId = matchesTable->item(index.row(), 0)->data(Qt::UserRole).toInt();
+        openTournamentMatch(&dialog, tournamentId, matchId);
         reloadTournamentView();
     });
 
     connect(managePlayersBtn, &QPushButton::clicked, &dialog, [&]() {
+        openTournamentRosterDialog();
+        reloadTournamentView();
+    });
+
+    connect(formRosterBtn, &QPushButton::clicked, &dialog, [&]() {
         if (isTournamentFinished(tournamentId)) {
-            QMessageBox::information(&dialog, "Турнир завершён",
-                                     "Турнир завершён — изменять состав участников нельзя.");
             return;
         }
-        _tournamentsTab.view->setFocus();
-        enrollPlayer();
+        int enrolled = 0;
+        for (const auto &member : tournament->getParticipants()) {
+            if (member) {
+                ++enrolled;
+            }
+        }
+        const int required = tournament->getMaxPlayers();
+        if (enrolled != required || required < 2) {
+            QMessageBox::warning(&dialog, "Неполный состав",
+                                 QString("Для формирования турнира нужно записать ровно %1 игроков (сейчас %2).")
+                                     .arg(required)
+                                     .arg(enrolled));
+            return;
+        }
+        if (QMessageBox::question(
+                &dialog,
+                "Сформировать турнир",
+                QString("Сформировать турнир «%1» (ID %2) с составом участников (%3/%3)?\n"
+                        "После формирования изменять состав участников нельзя.")
+                    .arg(QString::fromStdString(std::string(tournament->getTitle())))
+                    .arg(tournamentId)
+                    .arg(required))
+            != QMessageBox::Yes) {
+            return;
+        }
+
+        _finishedTournaments.insert(tournamentId);
+        logAction(QString("сформирован состав турнира ID=%1").arg(tournamentId));
+        autoPersist();
+        refreshTournaments();
         reloadTournamentView();
+        statusBar()->showMessage(QString("Турнир ID %1 сформирован.").arg(tournamentId), 4000);
     });
 
     auto *closeRow = makeManaged<QHBoxLayout>();
@@ -1891,7 +2410,7 @@ void MainWindow::addTraining()
 {
     QDialog dialog(this);
     dialog.setWindowTitle("Новая тренировка");
-    dialog.resize(440, 310);
+    dialog.resize(460, 340);
 
     auto *layout = makeOwned<QVBoxLayout>(&dialog);
     auto *form = makeManaged<QFormLayout>();
@@ -1910,14 +2429,13 @@ void MainWindow::addTraining()
     }
 
     auto *dayTypeLabel = makeOwned<QLabel>(&dialog);
-    auto *slotCombo = makeOwned<QComboBox>(&dialog);
+    auto *timeEdit = makeOwned<QTimeEdit>(&dialog, QTime(17, 0));
+    timeEdit->setDisplayFormat("HH:mm");
 
     auto *durationSpin = makeOwned<QSpinBox>(&dialog);
     durationSpin->setRange(15, 360);
     durationSpin->setSingleStep(15);
     durationSpin->setValue(90);
-
-    hideSpinButtonsInWidget(&dialog);
 
     auto *coachCombo = makeOwned<QComboBox>(&dialog);
     for (const auto &member : _club->getPlayers()) {
@@ -1937,29 +2455,23 @@ void MainWindow::addTraining()
         return;
     }
 
-    auto syncSlots = [dateEdit, dayTypeLabel, slotCombo](const QDate &d) {
+    prepareSpinAndEditWidgets(&dialog);
+
+    auto syncDayHint = [dayTypeLabel](const QDate &d) {
         const bool weekend = isWeekendDate(d);
         dayTypeLabel->setText(weekend
-            ? "Выходной день (сб–вс) — слоты: 10:00, 12:00, 14:00, 16:00"
-            : "Будний день (пн–пт) — слоты: 17:00, 18:30, 20:00");
-
-        const QString prev = slotCombo->currentText();
-        slotCombo->clear();
-        slotCombo->addItems(allowedSlotsForDate(d));
-        const int idx = slotCombo->findText(prev);
-        if (idx >= 0) {
-            slotCombo->setCurrentIndex(idx);
-        }
+            ? "Выходной день (сб–вс) — ориентир: 10:00–17:00"
+            : "Будний день (пн–пт) — ориентир: 17:00–21:00");
     };
 
-    syncSlots(dateEdit->date());
-    connect(dateEdit, &QDateEdit::dateChanged, &dialog, syncSlots);
+    syncDayHint(dateEdit->date());
+    connect(dateEdit, &QDateEdit::dateChanged, &dialog, syncDayHint);
 
     form->addRow("Название:", titleEdit);
     form->addRow("Тема:", topicEdit);
     form->addRow("Дата:", dateEdit);
     form->addRow("Расписание:", dayTypeLabel);
-    form->addRow("Время тренировки:", slotCombo);
+    form->addRow("Время тренировки:", timeEdit);
     form->addRow("Длительность (мин):", durationSpin);
     form->addRow("Тренер:", coachCombo);
     layout->addLayout(form);
@@ -1988,7 +2500,7 @@ void MainWindow::addTraining()
 
     const QString scheduleTag = QString("[%1 %2 · %3]")
                                   .arg(dateEdit->date().toString("dd.MM.yyyy"))
-                                  .arg(slotCombo->currentText())
+                                  .arg(timeEdit->time().toString("HH:mm"))
                                   .arg(isWeekendDate(dateEdit->date()) ? "выходной" : "будни");
 
     const QString combinedTopic = topicEdit->text().trimmed().isEmpty()
@@ -2079,7 +2591,6 @@ void MainWindow::enrollTrainingPlayer()
     layout->addWidget(headerLabel);
 
     auto *currentList = makeOwned<QListWidget>(&dialog);
-    disableScrollBars(currentList);
     layout->addWidget(makeOwned<QLabel>(&dialog, "Записанные участники:"));
     layout->addWidget(currentList, 1);
 
@@ -2342,8 +2853,6 @@ void MainWindow::showTrainingDetails()
     playersTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     playersTable->setSelectionMode(QAbstractItemView::SingleSelection);
     playersTable->verticalHeader()->setVisible(false);
-    playersTable->horizontalHeader()->setStretchLastSection(false);
-    disableScrollBars(playersTable);
     playersLayout->addWidget(playersTable, 1);
 
     auto *playersBtnRow = makeManaged<QHBoxLayout>();
@@ -2357,7 +2866,6 @@ void MainWindow::showTrainingDetails()
     auto *detailsLayout = makeOwned<QVBoxLayout>(detailsPage);
     auto *detailsView = makeOwned<QTextEdit>(detailsPage);
     detailsView->setReadOnly(true);
-    disableScrollBars(detailsView);
     detailsLayout->addWidget(detailsView, 1);
     subTabs->addTab(detailsPage, "Детали");
 
@@ -2402,12 +2910,7 @@ void MainWindow::showTrainingDetails()
             playersTable->setItem(row, 2, makeTableItem(QString::number(rating)));
             ++row;
         }
-        const QVector<int> trPlayerWidths = {75, 290, 165};
-        for (int c = 0; c < trPlayerWidths.size(); ++c) {
-            playersTable->horizontalHeader()->setSectionResizeMode(
-                c, c == 1 ? QHeaderView::Stretch : QHeaderView::Interactive);
-            playersTable->setColumnWidth(c, trPlayerWidths[c]);
-        }
+        configureFixedTableWidget(playersTable, {75, 310, 165});
 
         QString detailsText = QString("Название: %1 (ID %2)\n"
                                        "Статус: %3\n"
@@ -2476,7 +2979,7 @@ void MainWindow::addMatch()
     tournamentCombo->addItem("Вне турнира", 0);
     for (const auto &event : _club->getEvents()) {
         auto tournament = std::dynamic_pointer_cast<Tournament>(event);
-        if (tournament && !isTournamentFinished(tournament->getId())) {
+        if (tournament) {
             tournamentCombo->addItem(QString("ID %1 · %2")
                                        .arg(tournament->getId())
                                        .arg(QString::fromStdString(std::string(tournament->getTitle()))),
@@ -2509,7 +3012,7 @@ void MainWindow::addMatch()
     auto *timeEdit = makeOwned<QTimeEdit>(&dialog, QTime(15, 0));
     timeEdit->setDisplayFormat("HH:mm");
 
-    hideSpinButtonsInWidget(&dialog);
+    prepareSpinAndEditWidgets(&dialog);
 
     form->addRow("Турнир:", tournamentCombo);
     form->addRow("Белые:", whiteCombo);
@@ -2540,8 +3043,8 @@ void MainWindow::addMatch()
     const int blackId = blackCombo->currentData().toInt();
     const int tournamentId = tournamentCombo->currentData().toInt();
 
-    if (tournamentId > 0 && isTournamentFinished(tournamentId)) {
-        message("Турнир уже завершён — добавлять в него партии нельзя.");
+    if (tournamentId > 0 && !isTournamentFinished(tournamentId)) {
+        message("Сначала сформируйте состав участников этого турнира.");
         return;
     }
 
@@ -2627,6 +3130,7 @@ void MainWindow::playMatch()
 
     GameDialog dialog(_club.get(), id, control, this);
     dialog.exec();
+    ensureMatchHasReason(match);
     autoPersist();
     refreshAll();
 }
@@ -2724,25 +3228,54 @@ QHeaderView::section {
     padding: 7px 10px;
     font-weight: 600;
 }
-QScrollBar {
-    width: 0px;
-    height: 0px;
-    max-width: 0px;
-    max-height: 0px;
-    background: transparent;
+QScrollBar:vertical {
+    background: #323542;
+    width: 11px;
+    margin: 2px;
+    border-radius: 5px;
 }
-QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
-    width: 0px;
+QScrollBar::handle:vertical {
+    background: #6a627d;
+    min-height: 24px;
+    border-radius: 5px;
+}
+QScrollBar::handle:vertical:hover {
+    background: #9f7e9e;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0px;
-    border: none;
+}
+QScrollBar:horizontal {
+    background: #323542;
+    height: 11px;
+    margin: 2px;
+    border-radius: 5px;
+}
+QScrollBar::handle:horizontal {
+    background: #6a627d;
+    min-width: 24px;
+    border-radius: 5px;
+}
+QScrollBar::handle:horizontal:hover {
+    background: #9f7e9e;
+}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0px;
 }
 QLineEdit, QSpinBox, QComboBox, QDateEdit, QTimeEdit, QListWidget {
     background-color: #383b48;
     color: #f2f1f7;
     border: 1px solid #585c70;
     border-radius: 10px;
-    padding: 7px 11px;
-    min-height: 18px;
+    padding: 6px 10px;
+    min-height: 30px;
+}
+QSpinBox QLineEdit, QDateEdit QLineEdit, QTimeEdit QLineEdit {
+    background-color: #383b48;
+    border: none;
+    padding: 2px 4px;
+    min-height: 22px;
+    color: #f2f1f7;
 }
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QDateEdit:focus, QTimeEdit:focus, QListWidget:focus {
     border-color: #c9a8c7;

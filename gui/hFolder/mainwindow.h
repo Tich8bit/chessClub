@@ -1,4 +1,5 @@
-#pragma once
+#ifndef MAINWINDOW_H
+#define MAINWINDOW_H
 
 #include <QMainWindow>
 #include <QSet>
@@ -6,6 +7,8 @@
 #include <QStringList>
 #include <memory>
 
+class ChessClub;
+class ChessTableModel;
 class QComboBox;
 class QLineEdit;
 class QSortFilterProxyModel;
@@ -13,11 +16,7 @@ class QTabWidget;
 class QTableView;
 class QWidget;
 
-class ChessClub;
-class ChessTableModel;
-
-class MainWindow : public QMainWindow
-{
+class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
@@ -67,19 +66,8 @@ private:
     };
 
     void buildUi();
-    void applyBlueTheme();
     QWidget *buildTableTab(Tab &tab, const QStringList &headers, bool withMatchStatusFilter = false);
-    void openTextFileDialog(const QString &title, const QString &path);
-
-    void populateTournamentParticipantsFromMatches();
-    void autoPersist();
-
-    bool isTournamentFinished(int tournamentId) const;
-    QString tournamentStatusLabel(int tournamentId) const;
-
-    QString trainingStatusLabel(int trainingId) const;
-    bool isTrainingCompleted(int trainingId) const;
-    bool isTrainingCancelled(int trainingId) const;
+    void applyBlueTheme();
 
     void refreshAll();
     void refreshPlayers();
@@ -91,6 +79,17 @@ private:
     int selectedId(const Tab &tab) const;
     void logAction(const QString &action);
     void message(const QString &text);
+    void autoPersist();
+    void populateTournamentParticipantsFromMatches();
+    void openTextFileDialog(const QString &title, const QString &path);
+    void openTournamentMatch(QWidget *parent, int tournamentId, int matchId);
+
+    bool isTournamentFinished(int tournamentId) const;
+    QString tournamentStatusLabel(int tournamentId) const;
+
+    bool isTrainingCompleted(int trainingId) const;
+    bool isTrainingCancelled(int trainingId) const;
+    QString trainingStatusLabel(int trainingId) const;
 
     std::unique_ptr<ChessClub> _club;
     QTabWidget *_tabs = nullptr;
@@ -104,3 +103,5 @@ private:
     QSet<int> _completedTrainings;
     QSet<int> _cancelledTrainings;
 };
+
+#endif // MAINWINDOW_H

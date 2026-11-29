@@ -39,11 +39,21 @@ QDialogButtonBox *makeButtons(QDialog *dialog)
     return buttons;
 }
 
-QSpinBox *makeRatingSpin(QWidget *parent, int value)
+QSpinBox *makeEditableIntSpin(QWidget *parent, int minVal, int maxVal, int value)
 {
     auto *spin = makeOwned<QSpinBox>(parent);
-    spin->setRange(0, 3000);
+    spin->setRange(minVal, maxVal);
     spin->setValue(value);
+    spin->setMinimumWidth(150);
+    spin->setMinimumHeight(34);
+    spin->setReadOnly(false);
+    spin->setEnabled(true);
+    spin->setFocusPolicy(Qt::StrongFocus);
+    if (auto *lineEdit = spin->findChild<QLineEdit *>()) {
+        lineEdit->setReadOnly(false);
+        lineEdit->setEnabled(true);
+        lineEdit->setClearButtonEnabled(false);
+    }
     return spin;
 }
 
@@ -53,14 +63,15 @@ AddPlayerDialog::AddPlayerDialog(QWidget *parent)
     : QDialog(parent)
 {
     setWindowTitle("Новый игрок");
+    resize(420, 320);
 
     auto *form = makeLayout<QFormLayout>();
     m_lastName = makeOwned<QLineEdit>(this);
     m_firstName = makeOwned<QLineEdit>(this);
     m_middleName = makeOwned<QLineEdit>(this);
-    m_classical = makeRatingSpin(this, 1000);
-    m_rapid = makeRatingSpin(this, 1000);
-    m_blitz = makeRatingSpin(this, 1000);
+    m_classical = makeEditableIntSpin(this, 0, 3500, 1200);
+    m_rapid = makeEditableIntSpin(this, 0, 3500, 1200);
+    m_blitz = makeEditableIntSpin(this, 0, 3500, 1200);
 
     form->addRow("Фамилия:", m_lastName);
     form->addRow("Имя:", m_firstName);
@@ -95,18 +106,17 @@ AddCoachDialog::AddCoachDialog(QWidget *parent)
     : QDialog(parent)
 {
     setWindowTitle("Новый тренер");
+    resize(440, 420);
 
     auto *form = makeLayout<QFormLayout>();
     m_lastName = makeOwned<QLineEdit>(this);
     m_firstName = makeOwned<QLineEdit>(this);
     m_middleName = makeOwned<QLineEdit>(this);
-    m_classical = makeRatingSpin(this, 1000);
-    m_rapid = makeRatingSpin(this, 1000);
-    m_blitz = makeRatingSpin(this, 1000);
-    m_experience = makeOwned<QSpinBox>(this);
-    m_experience->setRange(0, 80);
-    m_qualification = makeOwned<QSpinBox>(this);
-    m_qualification->setRange(1, 5);
+    m_classical = makeEditableIntSpin(this, 0, 3500, 1500);
+    m_rapid = makeEditableIntSpin(this, 0, 3500, 1500);
+    m_blitz = makeEditableIntSpin(this, 0, 3500, 1500);
+    m_experience = makeEditableIntSpin(this, 0, 80, 5);
+    m_qualification = makeEditableIntSpin(this, 1, 5, 3);
 
     m_specialization = makeOwned<QComboBox>(this);
     m_specialization->addItems({"Дебюты", "Миттельшпиль", "Эндшпиль", "Тактика", "Общая"});
@@ -150,9 +160,11 @@ AddTournamentDialog::AddTournamentDialog(QWidget *parent)
     : QDialog(parent)
 {
     setWindowTitle("Новый турнир");
+    resize(420, 260);
 
     auto *form = makeLayout<QFormLayout>();
     m_title = makeOwned<QLineEdit>(this);
+    m_title->setPlaceholderText("Например: Осенний кубок");
 
     m_timeControl = makeOwned<QComboBox>(this);
     m_timeControl->addItems({"Блиц", "Рапид", "Классика"});
@@ -161,9 +173,7 @@ AddTournamentDialog::AddTournamentDialog(QWidget *parent)
     m_system = makeOwned<QComboBox>(this);
     m_system->addItems({"Круговая", "Швейцарская", "Плей-офф"});
 
-    m_maxPlayers = makeOwned<QSpinBox>(this);
-    m_maxPlayers->setRange(2, 200);
-    m_maxPlayers->setValue(8);
+    m_maxPlayers = makeEditableIntSpin(this, 2, 200, 4);
 
     form->addRow("Название:", m_title);
     form->addRow("Контроль времени:", m_timeControl);
@@ -194,22 +204,24 @@ CreateMatchDialog::CreateMatchDialog(QWidget *parent)
     : QDialog(parent)
 {
     setWindowTitle("Новая партия");
+    resize(420, 260);
 
     auto *form = makeLayout<QFormLayout>();
-    m_tournamentId = makeOwned<QSpinBox>(this);
-    m_tournamentId->setRange(0, 99999);
+    m_tournamentId = makeEditableIntSpin(this, 0, 99999, 0);
     m_tournamentId->setSpecialValueText("вне турнира");
 
-    m_whiteId = makeOwned<QSpinBox>(this);
-    m_whiteId->setRange(1, 99999);
-    m_blackId = makeOwned<QSpinBox>(this);
-    m_blackId->setRange(1, 99999);
-    m_blackId->setValue(2);
+    m_whiteId = makeEditableIntSpin(this, 1, 99999, 1);
+    m_blackId = makeEditableIntSpin(this, 1, 99999, 2);
 
     m_date = makeOwned<QDateEdit>(this, QDate::currentDate());
     m_date->setDisplayFormat("dd.MM.yyyy");
+    m_date->setReadOnly(false);
+    m_date->setFocusPolicy(Qt::StrongFocus);
+
     m_time = makeOwned<QTimeEdit>(this, QTime::currentTime());
     m_time->setDisplayFormat("HH:mm");
+    m_time->setReadOnly(false);
+    m_time->setFocusPolicy(Qt::StrongFocus);
 
     form->addRow("ID турнира:", m_tournamentId);
     form->addRow("ID белого:", m_whiteId);
