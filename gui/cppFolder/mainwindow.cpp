@@ -249,6 +249,68 @@ bool isSwissTournament(const std::shared_ptr<Tournament> &tournament)
     return sysName.contains("swiss") || sysName.contains("швейц");
 }
 
+bool isRoundRobinTournament(const std::shared_ptr<Tournament> &tournament)
+{
+    if (!tournament || !tournament->getSystem()) {
+        return false;
+    }
+    return !isKnockoutTournament(tournament) && !isSwissTournament(tournament);
+}
+
+qint64 unorderedPairKey(int a, int b)
+{
+    const int lo = std::min(a, b);
+    const int hi = std::max(a, b);
+    return (static_cast<qint64>(lo) << 32) | static_cast<qint64>(hi & 0xffffffff);
+}
+
+qint64 orderedPairKey(int w, int b)
+{
+    return (static_cast<qint64>(w) << 32) | static_cast<qint64>(b & 0xffffffff);
+}
+
+QVector<QVector<QPair<int, int>>> buildRoundRobinSchedule(const QVector<int> &playerIds)
+{
+    QVector<QVector<QPair<int, int>>> rounds;
+    if (playerIds.size() < 2) {
+        return rounds;
+    }
+
+    QVector<int> ring = playerIds;
+    const bool hasBye = (ring.size() % 2 != 0);
+    if (hasBye) {
+        ring.push_back(-1);
+    }
+
+    const int n = ring.size();
+    const int numRounds = n - 1;
+    const int half = n / 2;
+
+    for (int r = 0; r < numRounds; ++r) {
+        QVector<QPair<int, int>> roundPairs;
+        for (int i = 0; i < half; ++i) {
+            const int a = ring[i];
+            const int b = ring[n - 1 - i];
+            if (a <= 0 || b <= 0 || a == b) {
+                continue;
+            }
+            const bool swapColors = (i == 0) ? ((r % 2) == 1) : (((r + i) % 2) == 1);
+            roundPairs.push_back(swapColors ? qMakePair(b, a) : qMakePair(a, b));
+        }
+        if (!roundPairs.isEmpty()) {
+            rounds.push_back(roundPairs);
+        }
+
+        const int last = ring.last();
+        for (int i = n - 1; i > 1; --i) {
+            ring[i] = ring[i - 1];
+        }
+        ring[1] = last;
+    }
+
+    return rounds;
+}
+
 QVector<QVector<std::shared_ptr<Match>>> splitTournamentStages(
     const std::shared_ptr<Tournament> &tournament,
     const QVector<std::shared_ptr<Match>> &validMatches)
@@ -284,6 +346,32 @@ QVector<QVector<std::shared_ptr<Match>>> splitTournamentStages(
             }
             stages.push_back(stage);
             expectedSize = std::max(1, expectedSize / 2);
+        }
+        return stages;
+    }
+
+    if (isRoundRobinTournament(tournament)) {
+        QVector<std::shared_ptr<Match>> currentRound;
+        QSet<int> busyPlayers;
+
+        for (const auto &m : validMatches) {
+            const int wId = (m && m->getWhitePlayer()) ? m->getWhitePlayer()->getId() : -1;
+            const int bId = (m && m->getBlackPlayer()) ? m->getBlackPlayer()->getId() : -1;
+
+            if (!currentRound.isEmpty()
+                && ((wId > 0 && busyPlayers.contains(wId)) || (bId > 0 && busyPlayers.contains(bId)))) {
+                stages.push_back(currentRound);
+                currentRound.clear();
+                busyPlayers.clear();
+            }
+
+            currentRound.push_back(m);
+            if (wId > 0) busyPlayers.insert(wId);
+            if (bId > 0) busyPlayers.insert(bId);
+        }
+
+        if (!currentRound.isEmpty()) {
+            stages.push_back(currentRound);
         }
         return stages;
     }
@@ -336,20 +424,11 @@ QVector<QPair<int, int>> generateDrawPairs(const std::shared_ptr<Tournament> &to
     QSet<qint64> existingUnordered;
     QSet<qint64> existingOrdered;
 
-    auto pairKey = [](int a, int b) -> qint64 {
-        const int lo = std::min(a, b);
-        const int hi = std::max(a, b);
-        return (static_cast<qint64>(lo) << 32) | static_cast<qint64>(hi & 0xffffffff);
-    };
-    auto dirKey = [](int w, int b) -> qint64 {
-        return (static_cast<qint64>(w) << 32) | static_cast<qint64>(b & 0xffffffff);
-    };
-
     for (const auto &m : validMatches) {
         const int wId = m->getWhitePlayer()->getId();
         const int bId = m->getBlackPlayer()->getId();
-        existingUnordered.insert(pairKey(wId, bId));
-        existingOrdered.insert(dirKey(wId, bId));
+        existingUnordered.insert(unorderedPairKey(wId, bId));
+        existingOrdered.insert(orderedPairKey(wId, bId));
     }
 
     if (isKnockoutTournament(tournament)) {
@@ -402,7 +481,7 @@ QVector<QPair<int, int>> generateDrawPairs(const std::shared_ptr<Tournament> &to
             for (int i = 0; i + 1 < winners.size(); i += 2) {
                 const int a = winners[i];
                 const int b = winners[i + 1];
-                if (a != b && !existingUnordered.contains(pairKey(a, b))) {
+                if (a != b && !existingUnordered.contains(unorderedPairKey(a, b))) {
                     pairs.push_back(qMakePair(a, b));
                 }
             }
@@ -433,9 +512,9 @@ QVector<QPair<int, int>> generateDrawPairs(const std::shared_ptr<Tournament> &to
             for (int j = i + 1; j < orderedIds.size(); ++j) {
                 const int b = orderedIds[j];
                 if (usedThisRound.contains(b)) continue;
-                if (!existingUnordered.contains(pairKey(a, b))) {
-                    const bool swapColors = existingOrdered.contains(dirKey(a, b))
-                        && !existingOrdered.contains(dirKey(b, a));
+                if (!existingUnordered.contains(unorderedPairKey(a, b))) {
+                    const bool swapColors = existingOrdered.contains(orderedPairKey(a, b))
+                        && !existingOrdered.contains(orderedPairKey(b, a));
                     pairs.push_back(swapColors ? qMakePair(b, a) : qMakePair(a, b));
                     usedThisRound.insert(a);
                     usedThisRound.insert(b);
@@ -446,14 +525,22 @@ QVector<QPair<int, int>> generateDrawPairs(const std::shared_ptr<Tournament> &to
         return pairs;
     }
 
-    for (int i = 0; i < players.size(); ++i) {
-        for (int j = i + 1; j < players.size(); ++j) {
-            const int a = players[i]->getId();
-            const int b = players[j]->getId();
-            if (!existingUnordered.contains(pairKey(a, b))) {
-                const bool evenTurn = ((i + j) % 2 == 0);
-                pairs.push_back(evenTurn ? qMakePair(a, b) : qMakePair(b, a));
+    QVector<int> playerIds;
+    playerIds.reserve(players.size());
+    for (const auto &p : players) {
+        playerIds.push_back(p->getId());
+    }
+
+    const auto rounds = buildRoundRobinSchedule(playerIds);
+    for (const auto &roundPairs : rounds) {
+        QVector<QPair<int, int>> availableInRound;
+        for (const auto &pr : roundPairs) {
+            if (!existingUnordered.contains(unorderedPairKey(pr.first, pr.second))) {
+                availableInRound.push_back(pr);
             }
+        }
+        if (!availableInRound.isEmpty()) {
+            return availableInRound;
         }
     }
 
@@ -2156,7 +2243,7 @@ void MainWindow::showTournamentInfo()
 
         if (validMatches.isEmpty()) {
             auto *emptyLbl = makeOwned<QLabel>(bracketCanvas,
-                "Партии текущей ступени ещё не созданы. Сформируйте полный состав и нажмите «Жеребьёвка».");
+                "Партии текущего тура ещё не созданы. Сформируйте полный состав и нажмите «Жеребьёвка».");
             bracketColumnsLayout->addWidget(emptyLbl);
         } else {
             const auto stages = splitTournamentStages(tournament, validMatches);
@@ -2168,6 +2255,10 @@ void MainWindow::showTournamentInfo()
                     if (n == 2) return "1/2 финала";
                     if (n == 4) return "1/4 финала";
                     if (n == 8) return "1/8 финала";
+                    return QString("Ступень %1").arg(rIdx + 1);
+                }
+                if (isRoundRobinTournament(tournament)) {
+                    return QString("Тур %1").arg(rIdx + 1);
                 }
                 return QString("Ступень %1").arg(rIdx + 1);
             };
@@ -2185,7 +2276,7 @@ void MainWindow::showTournamentInfo()
                 auto *colTitle = makeOwned<QLabel>(colWidget,
                     QString("<span style='font-size:15px; font-weight:700; color:#f2f1f7;'>%1%2</span>")
                         .arg(currentStageName)
-                        .arg(isCurrentStage ? QString(" · текущая") : QString()));
+                        .arg(isCurrentStage ? QString(" · текущий") : QString()));
                 colLayout->addWidget(colTitle);
 
                 for (const auto &m : stages[rIdx]) {
@@ -2279,8 +2370,8 @@ void MainWindow::showTournamentInfo()
 
         for (const auto &m : tournament->getMatches()) {
             if (m && !m->getResult().isPlayed()) {
-                QMessageBox::information(&dialog, "Текущая ступень не завершена",
-                                         "Сначала завершите все несыгранные партии текущей ступени.");
+                QMessageBox::information(&dialog, "Текущий тур не завершён",
+                                         "Сначала завершите все несыгранные партии текущего тура.");
                 return;
             }
         }
@@ -2288,7 +2379,7 @@ void MainWindow::showTournamentInfo()
         const auto pairs = generateDrawPairs(tournament);
         if (pairs.isEmpty()) {
             QMessageBox::information(&dialog, "Жеребьёвка",
-                                     "Новых пар для следующей ступени нет (турнир завершён).");
+                                     "Новых пар для следующего тура нет (турнир завершён).");
             reloadTournamentView();
             return;
         }
@@ -2321,13 +2412,13 @@ void MainWindow::showTournamentInfo()
         }
 
         if (createdCount > 0) {
-            logAction(QString("автожеребьёвка ступени турнира ID=%1: создано партий %2")
+            logAction(QString("автожеребьёвка тура турнира ID=%1: создано партий %2")
                           .arg(tournamentId).arg(createdCount));
             autoPersist();
             refreshAll();
             reloadTournamentView();
             QMessageBox::information(&dialog, "Жеребьёвка завершена",
-                                     QString("Создано партий текущей ступени: %1").arg(createdCount));
+                                     QString("Создано партий текущего тура: %1").arg(createdCount));
         } else {
             QMessageBox::warning(&dialog, "Жеребьёвка", "Не удалось создать партии по жеребьёвке.");
         }
