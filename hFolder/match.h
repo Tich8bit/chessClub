@@ -21,6 +21,9 @@ public:
     int getTournamentId() const;
     void setTournamentId(int tournamentId);
 
+    bool isArchived() const;
+    void setArchived(bool archived);
+
     bool hasGame() const;
     std::shared_ptr<ChessGame> game() const;
     void setGame(std::shared_ptr<ChessGame> game);
@@ -32,5 +35,6 @@ private:
     DateTime _date;
     MatchResult _result{MatchResult::Result::NotPlayed, MatchResult::Reason::None};
     int _tournamentId = -1;
+    bool _archived = false;
     std::shared_ptr<ChessGame> _game;
 };

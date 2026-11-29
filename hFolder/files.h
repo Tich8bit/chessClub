@@ -22,9 +22,9 @@ private:
 
     static void loadPlayer(std::ifstream& ifs, ChessClub& club, bool withArchive);
     static void loadCoach(std::ifstream& ifs, ChessClub& club, bool withArchive);
-    static void loadTournament(std::ifstream& ifs, ChessClub& club, bool withParticipants);
-    static void loadTraining(std::ifstream& ifs, ChessClub& club);
-    static int loadMatch(std::ifstream& ifs, ChessClub& club, bool withTournamentId, bool withMoves, int prevMatchId);
+    static void loadTournament(std::ifstream& ifs, ChessClub& club, bool withParticipants, bool withArchive);
+    static void loadTraining(std::ifstream& ifs, ChessClub& club, bool withArchive);
+    static int loadMatch(std::ifstream& ifs, ChessClub& club, bool withTournamentId, bool withMoves, bool withArchive, int prevMatchId);
 
     static void reportPlayers(std::ofstream& ofs, const ChessClub& club);
     static void reportEvents(std::ofstream& ofs, const ChessClub& club);

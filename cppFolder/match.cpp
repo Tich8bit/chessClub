@@ -22,6 +22,9 @@ void Match::setResult(MatchResult::Result newResult, MatchResult::Reason newReas
 int Match::getTournamentId() const { return _tournamentId; }
 void Match::setTournamentId(int tournamentId) { _tournamentId = tournamentId; }
 
+bool Match::isArchived() const { return _archived; }
+void Match::setArchived(bool archived) { _archived = archived; }
+
 bool Match::hasGame() const { return _game != nullptr; }
 std::shared_ptr<ChessGame> Match::game() const { return _game; }
 void Match::setGame(std::shared_ptr<ChessGame> game) { _game = std::move(game); }

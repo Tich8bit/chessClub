@@ -46,6 +46,10 @@ public:
 
     bool archivePlayer(int id) const;
     bool unarchivePlayer(int id) const;
+    bool archiveEvent(int id) const;
+    bool unarchiveEvent(int id);
+    bool archiveMatch(int id) const;
+    bool unarchiveMatch(int id);
 
     bool enrollPlayer(int tournamentId, int playerId) const;
     bool withdrawPlayer(int tournamentId, int playerId);

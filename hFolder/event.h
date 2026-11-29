@@ -9,6 +9,8 @@ public:
     virtual ~Event() = default;
     int getId() const;
     std::string_view getTitle() const;
+    bool isArchived() const;
+    void setArchived(bool archived);
     virtual std::string getType() const;
     virtual double calculateMetric() const;
     virtual std::string getMetricName() const;
@@ -17,4 +19,5 @@ public:
 protected:
     int _id;
     std::string _title;
+    bool _archived = false;
 };

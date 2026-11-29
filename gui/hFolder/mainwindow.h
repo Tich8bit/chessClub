@@ -75,7 +75,7 @@ private:
     void refreshTournaments();
     void refreshTrainings();
     void refreshMatches();
-
+    void openArchiveDialog();
     int selectedId(const Tab &tab) const;
     void logAction(const QString &action);
     void message(const QString &text);

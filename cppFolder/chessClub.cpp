@@ -10,6 +10,7 @@
 #include "elo.h"
 #include "exceptions/exception.h"
 #include "player.h"
+#include "trainingSession.h"
 
 ChessClub::ChessClub(std::string_view name)
     : _clubName(name)
@@ -84,24 +85,48 @@ std::shared_ptr<Tournament> ChessClub::findTournamentById(int id) const
 
 bool ChessClub::removePlayer(int id)
 {
-    if (!findPlayerById(id)) {
+    auto member = findPlayerById(id);
+    if (!member) {
         return false;
+    }
+
+    bool hasHistory = false;
+    for (const auto& match : _matches) {
+        if ((match->getWhitePlayer() && match->getWhitePlayer()->getId() == id)
+            || (match->getBlackPlayer() && match->getBlackPlayer()->getId() == id)) {
+            hasHistory = true;
+            break;
+        }
+    }
+
+    if (!hasHistory) {
+        for (const auto& event : _events) {
+            if (auto training = std::dynamic_pointer_cast<TrainingSession>(event)) {
+                for (const auto& p : training->getParticipants()) {
+                    if (p && p->getId() == id) {
+                        hasHistory = true;
+                        break;
+                    }
+                }
+            }
+            if (auto tournament = std::dynamic_pointer_cast<Tournament>(event)) {
+                if (tournament->hasParticipant(id)) {
+                    hasHistory = true;
+                }
+            }
+            if (hasHistory) {
+                break;
+            }
+        }
+    }
+
+    if (hasHistory) {
+        member->setArchived(true);
+        return true;
     }
 
     _players.removeIf([id](const std::shared_ptr<Member>& player) {
         return player->getId() == id;
-    });
-
-    for (const auto& event : _events) {
-        if (auto tournament = std::dynamic_pointer_cast<Tournament>(event)) {
-            tournament->removeParticipant(id);
-            tournament->removeMatchesOf(id);
-        }
-    }
-
-    _matches.removeIf([id](const std::shared_ptr<Match>& match) {
-        return match->getWhitePlayer()->getId() == id
-            || match->getBlackPlayer()->getId() == id;
     });
 
     recalculateStatistics();
@@ -116,12 +141,30 @@ bool ChessClub::removeEvent(int id)
     }
 
     if (auto tournament = std::dynamic_pointer_cast<Tournament>(event)) {
-        std::vector<int> matchIds;
+        bool hasPlayedMatches = false;
+        std::vector<int> unplayedMatchIds;
+
         for (const auto& match : tournament->getMatches()) {
-            matchIds.push_back(match->getId());
+            if (!match) {
+                continue;
+            }
+            if (match->getResult().isPlayed()) {
+                hasPlayedMatches = true;
+                match->setTournamentId(0);
+                match->setArchived(true);
+            } else {
+                unplayedMatchIds.push_back(match->getId());
+            }
         }
-        for (int matchId : matchIds) {
+
+        for (int matchId : unplayedMatchIds) {
             removeMatch(matchId);
+        }
+
+        if (hasPlayedMatches || !tournament->getMatches().empty()) {
+            tournament->setArchived(true);
+            recalculateStatistics();
+            return true;
         }
     }
 
@@ -135,12 +178,18 @@ bool ChessClub::removeEvent(int id)
 
 bool ChessClub::removeMatch(int id)
 {
-    if (!findMatchById(id)) {
+    auto match = findMatchById(id);
+    if (!match) {
         return false;
     }
 
-    _matches.removeIf([id](const std::shared_ptr<Match>& match) {
-        return match->getId() == id;
+    if (match->getResult().isPlayed()) {
+        match->setArchived(true);
+        return true;
+    }
+
+    _matches.removeIf([id](const std::shared_ptr<Match>& item) {
+        return item->getId() == id;
     });
 
     for (const auto& event : _events) {
@@ -173,10 +222,69 @@ bool ChessClub::unarchivePlayer(int id) const
     return true;
 }
 
+bool ChessClub::archiveEvent(int id) const
+{
+    auto event = findEventById(id);
+    if (!event) {
+        return false;
+    }
+    event->setArchived(true);
+    return true;
+}
+
+bool ChessClub::unarchiveEvent(int id)
+{
+    auto event = findEventById(id);
+    if (!event) {
+        return false;
+    }
+    event->setArchived(false);
+
+    if (auto tournament = std::dynamic_pointer_cast<Tournament>(event)) {
+        for (const auto& match : tournament->getMatches()) {
+            if (match && match->isArchived()) {
+                match->setArchived(false);
+            }
+        }
+        for (const auto& match : _matches) {
+            if (match && match->getTournamentId() == id && match->isArchived()) {
+                match->setArchived(false);
+            }
+        }
+    }
+
+    recalculateStatistics();
+    return true;
+}
+
+bool ChessClub::archiveMatch(int id) const
+{
+    auto match = findMatchById(id);
+    if (!match) {
+        return false;
+    }
+    match->setArchived(true);
+    return true;
+}
+
+bool ChessClub::unarchiveMatch(int id)
+{
+    auto match = findMatchById(id);
+    if (!match) {
+        return false;
+    }
+    match->setArchived(false);
+    if (match->getTournamentId() > 0 && !findTournamentById(match->getTournamentId())) {
+        match->setTournamentId(0);
+    }
+    recalculateStatistics();
+    return true;
+}
+
 bool ChessClub::enrollPlayer(int tournamentId, int playerId) const
 {
     auto tournament = findTournamentById(tournamentId);
-    if (!tournament) {
+    if (!tournament || tournament->isArchived()) {
         return false;
     }
 
@@ -209,7 +317,12 @@ bool ChessClub::withdrawPlayer(int tournamentId, int playerId)
     for (const auto& match : tournament->getMatches()) {
         if (match->getWhitePlayer()->getId() == playerId
             || match->getBlackPlayer()->getId() == playerId) {
-            matchIds.push_back(match->getId());
+            if (!match->getResult().isPlayed()) {
+                matchIds.push_back(match->getId());
+            } else {
+                match->setTournamentId(0);
+                match->setArchived(true);
+            }
         }
     }
     for (int matchId : matchIds) {
@@ -221,19 +334,22 @@ bool ChessClub::withdrawPlayer(int tournamentId, int playerId)
 
 void ChessClub::createMatch(int id, std::shared_ptr<Player> white, std::shared_ptr<Player> black, const DateTime& date)
 {
+    if (!white || !black || white->isArchived() || black->isArchived()) {
+        throw InvalidDataException("нельзя создать партию с архивным игроком");
+    }
     _matches.add(std::make_shared<Match>(id, white, black, date));
 }
 
 bool ChessClub::createMatchInTournament(int matchId, int tournamentId, int whiteId, int blackId, const DateTime& date)
 {
     auto tournament = findTournamentById(tournamentId);
-    if (!tournament) {
+    if (!tournament || tournament->isArchived()) {
         return false;
     }
 
     auto white = std::dynamic_pointer_cast<Player>(findPlayerById(whiteId));
     auto black = std::dynamic_pointer_cast<Player>(findPlayerById(blackId));
-    if (!white || !black || whiteId == blackId) {
+    if (!white || !black || whiteId == blackId || white->isArchived() || black->isArchived()) {
         return false;
     }
 
