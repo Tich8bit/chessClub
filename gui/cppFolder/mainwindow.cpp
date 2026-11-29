@@ -42,6 +42,7 @@
 #include <QWidget>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string>
 #include <utility>
@@ -257,16 +258,22 @@ bool isRoundRobinTournament(const std::shared_ptr<Tournament> &tournament)
     return !isKnockoutTournament(tournament) && !isSwissTournament(tournament);
 }
 
+int swissTargetRounds(const std::shared_ptr<Tournament> &tournament, int playerCount)
+{
+    Q_UNUSED(tournament);
+    if (playerCount < 2) {
+        return 0;
+    }
+    const int maxPossibleRounds = std::max(1, playerCount - 1);
+    const int autoRounds = std::max(1, static_cast<int>(std::ceil(std::log2(static_cast<double>(playerCount)))));
+    return std::min(autoRounds, maxPossibleRounds);
+}
+
 qint64 unorderedPairKey(int a, int b)
 {
     const int lo = std::min(a, b);
     const int hi = std::max(a, b);
     return (static_cast<qint64>(lo) << 32) | static_cast<qint64>(hi & 0xffffffff);
-}
-
-qint64 orderedPairKey(int w, int b)
-{
-    return (static_cast<qint64>(w) << 32) | static_cast<qint64>(b & 0xffffffff);
 }
 
 QVector<QVector<QPair<int, int>>> buildRoundRobinSchedule(const QVector<int> &playerIds)
@@ -350,7 +357,7 @@ QVector<QVector<std::shared_ptr<Match>>> splitTournamentStages(
         return stages;
     }
 
-    if (isRoundRobinTournament(tournament)) {
+    if (isRoundRobinTournament(tournament) || isSwissTournament(tournament)) {
         QVector<std::shared_ptr<Match>> currentRound;
         QSet<int> busyPlayers;
 
@@ -422,13 +429,17 @@ QVector<QPair<int, int>> generateDrawPairs(const std::shared_ptr<Tournament> &to
     }
 
     QSet<qint64> existingUnordered;
-    QSet<qint64> existingOrdered;
+    QMap<int, int> colorBalance; // > 0: больше белых, < 0: больше чёрных
+    for (const auto &p : players) {
+        colorBalance[p->getId()] = 0;
+    }
 
     for (const auto &m : validMatches) {
         const int wId = m->getWhitePlayer()->getId();
         const int bId = m->getBlackPlayer()->getId();
         existingUnordered.insert(unorderedPairKey(wId, bId));
-        existingOrdered.insert(orderedPairKey(wId, bId));
+        colorBalance[wId] = colorBalance.value(wId, 0) + 1;
+        colorBalance[bId] = colorBalance.value(bId, 0) - 1;
     }
 
     if (isKnockoutTournament(tournament)) {
@@ -490,38 +501,94 @@ QVector<QPair<int, int>> generateDrawPairs(const std::shared_ptr<Tournament> &to
     }
 
     if (isSwissTournament(tournament)) {
+        const int targetRounds = swissTargetRounds(tournament, static_cast<int>(players.size()));
+        const int completedRounds = static_cast<int>(splitTournamentStages(tournament, validMatches).size());
+        if (completedRounds >= targetRounds) {
+            return pairs;
+        }
+
+        struct SwissEntry {
+            int id = -1;
+            double points = 0.0;
+            int rating = 0;
+        };
+
+        QVector<SwissEntry> ranked;
+        ranked.reserve(players.size());
+        QMap<int, int> playerRating;
+        for (const auto &p : players) {
+            playerRating[p->getId()] = p->getRatings().getClassical();
+        }
+
         const auto standings = tournament->getStandings(true);
-        QVector<int> orderedIds;
         QSet<int> seenIds;
-        for (const auto &entry : standings) {
-            if (entry.player) {
-                orderedIds.push_back(entry.player->getId());
-                seenIds.insert(entry.player->getId());
+        for (const auto &st : standings) {
+            if (st.player && playerRating.contains(st.player->getId()) && !seenIds.contains(st.player->getId())) {
+                ranked.push_back({st.player->getId(), st.points, playerRating[st.player->getId()]});
+                seenIds.insert(st.player->getId());
             }
         }
         for (const auto &p : players) {
             if (!seenIds.contains(p->getId())) {
-                orderedIds.push_back(p->getId());
+                ranked.push_back({p->getId(), 0.0, p->getRatings().getClassical()});
             }
         }
 
-        QSet<int> usedThisRound;
-        for (int i = 0; i < orderedIds.size(); ++i) {
-            const int a = orderedIds[i];
-            if (usedThisRound.contains(a)) continue;
-            for (int j = i + 1; j < orderedIds.size(); ++j) {
-                const int b = orderedIds[j];
-                if (usedThisRound.contains(b)) continue;
-                if (!existingUnordered.contains(unorderedPairKey(a, b))) {
-                    const bool swapColors = existingOrdered.contains(orderedPairKey(a, b))
-                        && !existingOrdered.contains(orderedPairKey(b, a));
-                    pairs.push_back(swapColors ? qMakePair(b, a) : qMakePair(a, b));
-                    usedThisRound.insert(a);
-                    usedThisRound.insert(b);
-                    break;
+        std::stable_sort(ranked.begin(), ranked.end(),
+                         [](const SwissEntry &lhs, const SwissEntry &rhs) {
+                             if (lhs.points != rhs.points) {
+                                 return lhs.points > rhs.points;
+                             }
+                             return lhs.rating > rhs.rating;
+                         });
+
+        QSet<int> pairedIds;
+        for (int i = 0; i < ranked.size(); ++i) {
+            const int a = ranked[i].id;
+            if (pairedIds.contains(a)) {
+                continue;
+            }
+
+            int bestIdx = -1;
+            double bestScoreDiff = 1e9;
+            int bestRatingDiff = 1 << 30;
+
+            for (int j = i + 1; j < ranked.size(); ++j) {
+                const int b = ranked[j].id;
+                if (pairedIds.contains(b)) {
+                    continue;
+                }
+                if (existingUnordered.contains(unorderedPairKey(a, b))) {
+                    continue;
+                }
+                const double scoreDiff = std::abs(ranked[i].points - ranked[j].points);
+                const int ratingDiff = std::abs(ranked[i].rating - ranked[j].rating);
+                if (scoreDiff < bestScoreDiff
+                    || (scoreDiff == bestScoreDiff && ratingDiff < bestRatingDiff)) {
+                    bestScoreDiff = scoreDiff;
+                    bestRatingDiff = ratingDiff;
+                    bestIdx = j;
+                }
+            }
+
+            if (bestIdx >= 0) {
+                const int b = ranked[bestIdx].id;
+                pairedIds.insert(a);
+                pairedIds.insert(b);
+
+                const int balA = colorBalance.value(a, 0);
+                const int balB = colorBalance.value(b, 0);
+                if (balA < balB) {
+                    pairs.push_back(qMakePair(a, b));
+                } else if (balB < balA) {
+                    pairs.push_back(qMakePair(b, a));
+                } else {
+                    const bool swapByRound = ((completedRounds + static_cast<int>(pairs.size())) % 2) == 1;
+                    pairs.push_back(swapByRound ? qMakePair(b, a) : qMakePair(a, b));
                 }
             }
         }
+
         return pairs;
     }
 
@@ -573,6 +640,15 @@ bool isTournamentCompleted(const std::shared_ptr<Tournament> &tournament)
     if (isKnockoutTournament(tournament)) {
         const auto stages = splitTournamentStages(tournament, validMatches);
         if (!stages.isEmpty() && stages.last().size() == 1 && stages.size() > 1) {
+            return true;
+        }
+    }
+
+    if (isSwissTournament(tournament)) {
+        const int playerCount = static_cast<int>(tournament->getParticipants().size());
+        const int targetRounds = swissTargetRounds(tournament, playerCount);
+        const int completedRounds = static_cast<int>(splitTournamentStages(tournament, validMatches).size());
+        if (targetRounds > 0 && completedRounds >= targetRounds) {
             return true;
         }
     }
@@ -2257,7 +2333,7 @@ void MainWindow::showTournamentInfo()
                     if (n == 8) return "1/8 финала";
                     return QString("Ступень %1").arg(rIdx + 1);
                 }
-                if (isRoundRobinTournament(tournament)) {
+                if (isRoundRobinTournament(tournament) || isSwissTournament(tournament)) {
                     return QString("Тур %1").arg(rIdx + 1);
                 }
                 return QString("Ступень %1").arg(rIdx + 1);
