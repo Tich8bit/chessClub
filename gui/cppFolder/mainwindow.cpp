@@ -58,7 +58,6 @@
 #include "match.h"
 #include "matchResult.h"
 #include "player.h"
-#include "specialization.h"
 #include "tournament.h"
 #include "tournamentSystem.h"
 #include "trainingSession.h"
@@ -662,7 +661,10 @@ void createTestClub(ChessClub &club)
     auto p2 = std::make_shared<Player>(2, "Пётр", "Петров", "Петрович", Ratings(1800, 1750, 1700), 0, 0, 0);
     auto c1 = std::make_shared<Coach>(3, "Тимофей", "Тренеров", "Тимофеевич",
                                       Ratings(2000, 1950, 1900), 0, 0, 0, 25,
-                                      Specialization(Specialization::Type::Openings), 4);
+                                      std::vector<Coach::Discipline>{
+                                          Coach::Discipline::Classical,
+                                          Coach::Discipline::Rapid
+                                      });
 
     club.addPlayer(p1);
     club.addPlayer(p2);
@@ -911,8 +913,8 @@ void MainWindow::buildUi()
 
     {
         auto *page = buildTableTab(_coachesTab,
-            {"ID", "ФИО", "Классика", "Рапид", "Блиц", "Стаж", "Специализация", "Квалификация"});
-        configureFixedTableView(_coachesTab.view, {65, 250, 100, 100, 100, 80, 195, 130});
+            {"ID", "ФИО", "Классика", "Рапид", "Блиц", "Стаж", "Специализации"});
+        configureFixedTableView(_coachesTab.view, {65, 250, 100, 100, 100, 80, 260});
 
         auto *add = makeOwned<QPushButton>(page, "Добавить");
         auto *remove = makeOwned<QPushButton>(page, "Удалить");
@@ -1377,6 +1379,8 @@ void MainWindow::refreshCoaches()
             continue;
         }
 
+        const QString specs = QString::fromStdString(coach->specializationsToString());
+
         ChessTableModel::Row row;
         row.id = coach->getId();
         row.muted = false;
@@ -1387,8 +1391,7 @@ void MainWindow::refreshCoaches()
             QString::number(coach->getRatings().getRapid()),
             QString::number(coach->getRatings().getBlitz()),
             QString::number(coach->getExperienceYears()),
-            QString::fromStdString(coach->getSpecialization().toString()),
-            QString::number(coach->getQualificationLevel())
+            specs
         };
         row.values = {
             coach->getId(),
@@ -1397,15 +1400,14 @@ void MainWindow::refreshCoaches()
             coach->getRatings().getRapid(),
             coach->getRatings().getBlitz(),
             coach->getExperienceYears(),
-            QString::fromStdString(coach->getSpecialization().toString()),
-            coach->getQualificationLevel()
+            specs
         };
         rows.push_back(row);
     }
 
     _coachesTab.model->resetRows(
-        {"ID", "ФИО", "Классика", "Рапид", "Блиц", "Стаж", "Специализация", "Квалификация"}, rows);
-    configureFixedTableView(_coachesTab.view, {65, 250, 100, 100, 100, 80, 195, 130});
+        {"ID", "ФИО", "Классика", "Рапид", "Блиц", "Стаж", "Специализации"}, rows);
+    configureFixedTableView(_coachesTab.view, {65, 250, 100, 100, 100, 80, 260});
 }
 
 void MainWindow::refreshTournaments()
@@ -1773,6 +1775,8 @@ void MainWindow::showCoachInfo()
         }
     }
 
+    const QString specs = QString::fromStdString(coach->specializationsToString());
+
     QDialog dialog(this);
     dialog.setWindowTitle(QString("Тренер: %1")
                               .arg(QString::fromStdString(coach->getFullName())));
@@ -1781,12 +1785,11 @@ void MainWindow::showCoachInfo()
     auto *mainLayout = makeOwned<QVBoxLayout>(&dialog);
     auto *summaryLabel = makeOwned<QLabel>(&dialog);
     summaryLabel->setText(
-        QString("<b>%1</b> (ID %2) · Стаж: <b>%3 лет</b> · Специализация: <b>%4</b> · Квалификация: <b>%5</b> · Тренировок: %6")
+        QString("<b>%1</b> (ID %2) · Стаж: <b>%3 лет</b> · Специализации: <b>%4</b> · Тренировок: %5")
             .arg(QString::fromStdString(coach->getFullName()))
             .arg(id)
             .arg(coach->getExperienceYears())
-            .arg(QString::fromStdString(coach->getSpecialization().toString()))
-            .arg(coach->getQualificationLevel())
+            .arg(specs)
             .arg(coachTrainings.size()));
     mainLayout->addWidget(summaryLabel);
 
@@ -1826,15 +1829,13 @@ void MainWindow::showCoachInfo()
         QString("ФИО: %1\n"
                 "ID: %2\n"
                 "Стаж: %3 лет\n"
-                "Специализация: %4\n"
-                "Уровень квалификации: %5\n"
-                "Рейтинги (классика / рапид / блиц): %6 / %7 / %8\n"
-                "Проведено / запланировано тренировок: %9")
+                "Специализации: %4\n"
+                "Рейтинги (классика / рапид / блиц): %5 / %6 / %7\n"
+                "Проведено / запланировано тренировок: %8")
             .arg(QString::fromStdString(coach->getFullName()))
             .arg(id)
             .arg(coach->getExperienceYears())
-            .arg(QString::fromStdString(coach->getSpecialization().toString()))
-            .arg(coach->getQualificationLevel())
+            .arg(specs)
             .arg(coach->getRatings().getClassical())
             .arg(coach->getRatings().getRapid())
             .arg(coach->getRatings().getBlitz())
@@ -1888,15 +1889,20 @@ void MainWindow::addCoach()
         return;
     }
 
+    std::vector<Coach::Discipline> specs;
+    for (int code : dialog.specializations) {
+        if (code == 0) specs.push_back(Coach::Discipline::Classical);
+        else if (code == 1) specs.push_back(Coach::Discipline::Rapid);
+        else if (code == 2) specs.push_back(Coach::Discipline::Blitz);
+    }
+
     try {
         const int id = _club->nextPlayerId();
         _club->addPlayer(std::make_shared<Coach>(
             id, dialog.firstName.toStdString(), dialog.lastName.toStdString(),
             dialog.middleName.toStdString(),
             Ratings(dialog.classical, dialog.rapid, dialog.blitz), 0, 0, 0,
-            dialog.experience,
-            Specialization(Specialization::intToType(dialog.specialization)),
-            dialog.qualification));
+            dialog.experience, specs));
 
         logAction(QString("добавлен тренер ID=%1").arg(id));
         autoPersist();
@@ -2680,11 +2686,10 @@ void MainWindow::addTraining()
     for (const auto &member : _club->getPlayers()) {
         auto coach = std::dynamic_pointer_cast<Coach>(member);
         if (coach && !coach->isArchived()) {
-            coachCombo->addItem(QString("ID %1 · %2 (%3, кв. %4)")
+            coachCombo->addItem(QString("ID %1 · %2 [%3]")
                                     .arg(coach->getId())
                                     .arg(QString::fromStdString(coach->getFullName()))
-                                    .arg(QString::fromStdString(coach->getSpecialization().toString()))
-                                    .arg(coach->getQualificationLevel()),
+                                    .arg(QString::fromStdString(coach->specializationsToString())),
                                 coach->getId());
         }
     }
@@ -2979,8 +2984,8 @@ void MainWindow::finishTraining()
         return;
     }
 
-    const int qual = training->getCoach() ? training->getCoach()->getQualificationLevel() : 3;
-    const int bonusElo = std::clamp(10 + (training->getDurationMinutes() / 45) * 3 + std::max(0, qual - 3) * 2,
+    const int exp = training->getCoach() ? training->getCoach()->getExperienceYears() : 0;
+    const int bonusElo = std::clamp(10 + (training->getDurationMinutes() / 45) * 3 + std::max(0, exp / 5) * 2,
                                     10, 25);
 
     int updatedCount = 0;
@@ -3117,8 +3122,11 @@ void MainWindow::showTrainingDetails()
         const QString coachName = training->getCoach()
             ? QString::fromStdString(training->getCoach()->getFullName())
             : QString("не назначен");
-        const int qual = training->getCoach() ? training->getCoach()->getQualificationLevel() : 3;
-        const int bonusElo = std::clamp(10 + (training->getDurationMinutes() / 45) * 3 + std::max(0, qual - 3) * 2,
+        const QString specs = training->getCoach()
+            ? QString::fromStdString(training->getCoach()->specializationsToString())
+            : QString("—");
+        const int exp = training->getCoach() ? training->getCoach()->getExperienceYears() : 0;
+        const int bonusElo = std::clamp(10 + (training->getDurationMinutes() / 45) * 3 + std::max(0, exp / 5) * 2,
                                         10, 25);
 
         managePlayersBtn->setEnabled(!locked);
@@ -3158,14 +3166,16 @@ void MainWindow::showTrainingDetails()
                                        "Статус: %3\n"
                                        "Тема и расписание: %4\n"
                                        "Тренер: %5\n"
-                                       "Длительность: %6 мин\n"
-                                       "Бонус при завершении: +%7 ELO\n"
-                                       "Количество участников: %8")
+                                       "Специализации тренера: %6\n"
+                                       "Длительность: %7 мин\n"
+                                       "Бонус при завершении: +%8 ELO\n"
+                                       "Количество участников: %9")
                                   .arg(QString::fromStdString(std::string(training->getTitle())))
                                   .arg(trainingId)
                                   .arg(statusText)
                                   .arg(QString::fromStdString(std::string(training->getTopic())))
                                   .arg(coachName)
+                                  .arg(specs)
                                   .arg(training->getDurationMinutes())
                                   .arg(bonusElo)
                                   .arg(enrolledCount);

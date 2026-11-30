@@ -5,6 +5,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "baseFunction.h"
 #include "chessClub.h"
@@ -15,7 +16,6 @@
 #include "match.h"
 #include "player.h"
 #include "ratings.h"
-#include "specialization.h"
 #include "tournament.h"
 #include "trainingSession.h"
 
@@ -106,8 +106,9 @@ void createTestSystem(ChessClub &club) {
 
     auto p1 = make_shared<Player>(1, "Иван", "Иванов", "Иванович", Ratings(1200, 1250, 1300), 5, 2, 3);
     auto p2 = make_shared<Player>(2, "Пётр", "Петров", "Петрович", Ratings(1800, 1750, 1700), 10, 4, 6);
+    vector<Coach::Discipline> specs = {Coach::Discipline::Classical, Coach::Discipline::Rapid};
     auto c1 = make_shared<Coach>(3, "Тимофей", "Тренеров", "Тимофеевич", Ratings(2000, 1950, 1900),
-                                 15, 5, 10, 25, Specialization(Specialization::Type::Openings), 4);
+                                 15, 5, 10, 25, specs);
 
     club += p1;
     club += p2;
@@ -159,12 +160,30 @@ void demoAddCoach(ChessClub &club) {
     int bl = inputNumber<int>("Блиц: ", 0, 3000);
     int exp = inputNumber<int>("Стаж: ", 0, 80);
 
-    cout << "1.Дебюты 2.Миттельшпиль 3.Эндшпиль 4.Тактика 5.Общая\n";
-    int sc = inputNumber<int>("Спец: ", 1, 5);
-    int q = inputNumber<int>("Квалификация: ", 1, 5);
+    cout << "Дисциплины (0-Классика, 1-Рапид, 2-Блиц):\n";
+    vector<Coach::Discipline> specs;
+    while (true) {
+        string raw = inputString("Введите номера через пробел (например, 0 1): ");
+        stringstream ss(raw);
+        int code = -1;
+        bool valid = true;
+        specs.clear();
 
-    club += make_shared<Coach>(id, fn, ln, mn, Ratings(cl, rp, bl), 0, 0, 0,
-                               exp, Specialization(Specialization::intToType(sc)), q);
+        while (ss >> code) {
+            if (code >= 0 && code <= 2) {
+                specs.push_back(static_cast<Coach::Discipline>(code));
+            } else {
+                valid = false;
+                break;
+            }
+        }
+        if (valid && ss.eof() && !specs.empty()) {
+            break;
+        }
+        cout << "Ошибка: укажите от одной до трёх цифр (0, 1 или 2).\n";
+    }
+
+    club += make_shared<Coach>(id, fn, ln, mn, Ratings(cl, rp, bl), 0, 0, 0, exp, specs);
     logAction("добавлен тренер ID=" + to_string(id) + " " + ln + " " + fn);
     cout << "Тренер добавлен.\n";
 }

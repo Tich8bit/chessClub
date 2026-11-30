@@ -16,7 +16,6 @@
 #include "exceptions/exception.h"
 #include "matchResult.h"
 #include "player.h"
-#include "specialization.h"
 #include "tournament.h"
 #include "tournamentSystem.h"
 #include "trainingSession.h"
@@ -41,14 +40,17 @@ void StorageManager::savePlayers(std::ofstream& ofs, const ChessClub& club) {
         auto middleName = std::string(p->getMiddleName());
 
         if (auto coach = std::dynamic_pointer_cast<Coach>(p)) {
-            int specInt = static_cast<int>(coach->getSpecialization().getType());
+            const auto& specs = coach->getSpecializations();
             ofs << PREFIX_COACH << " " << coach->getId() << " " << std::quoted(lastName) << " "
                 << std::quoted(firstName) << " " << std::quoted(middleName) << " "
                 << p->getRatings().getClassical() << " " << p->getRatings().getRapid() << " "
                 << p->getRatings().getBlitz() << " " << p->getWins() << " " << p->getDraws() << " "
                 << p->getLosses() << " " << coach->getExperienceYears() << " "
-                << specInt << " " << coach->getQualificationLevel() << " "
-                << (p->isArchived() ? 1 : 0) << "\n";
+                << specs.size();
+            for (Coach::Discipline d : specs) {
+                ofs << " " << static_cast<int>(d);
+            }
+            ofs << " " << (p->isArchived() ? 1 : 0) << "\n";
         } else {
             ofs << PREFIX_PLAYER << " " << p->getId() << " " << std::quoted(lastName) << " "
                 << std::quoted(firstName) << " " << std::quoted(middleName) << " "
@@ -151,7 +153,7 @@ void StorageManager::loadState(const std::string& filename, ChessClub& club) {
         lastMatchId = loadMatch(ifs, club, withExtras, withMoves, withArchive, lastMatchId);
     }
 
-    if (!ifs) throw InvalidDataException("файл повреждён: неожиданный конец данных");
+    if (ifs.bad()) throw InvalidDataException("файл повреждён: ошибка чтения файла");
 
     club.renumberIds();
     club.recalculateStatistics();
@@ -178,13 +180,30 @@ void StorageManager::loadPlayer(std::ifstream& ifs, ChessClub& club, bool withAr
 }
 
 void StorageManager::loadCoach(std::ifstream& ifs, ChessClub& club, bool withArchive) {
-    int id, classical, rapid, blitz, wins, draws, losses, experienceYears, specInt, qualificationLevel;
+    int id, classical, rapid, blitz, wins, draws, losses, experienceYears;
     std::string lastName, firstName, middleName;
 
     if (!(ifs >> id >> std::quoted(lastName) >> std::quoted(firstName) >> std::quoted(middleName)
               >> classical >> rapid >> blitz >> wins >> draws >> losses
-              >> experienceYears >> specInt >> qualificationLevel)) {
+              >> experienceYears)) {
         throw InvalidDataException("ошибка чтения данных тренера");
+    }
+
+    size_t specCount = 0;
+    if (!(ifs >> specCount)) {
+        throw InvalidDataException("ошибка чтения числа специализаций тренера");
+    }
+
+    std::vector<Coach::Discipline> specs;
+    specs.reserve(specCount);
+    for (size_t i = 0; i < specCount; ++i) {
+        int code = 0;
+        if (!(ifs >> code)) {
+            throw InvalidDataException("ошибка чтения специализации тренера");
+        }
+        if (code >= 0 && code <= 2) {
+            specs.push_back(static_cast<Coach::Discipline>(code));
+        }
     }
 
     int archived = 0;
@@ -194,7 +213,7 @@ void StorageManager::loadCoach(std::ifstream& ifs, ChessClub& club, bool withArc
 
     auto coach = std::make_shared<Coach>(id, firstName, lastName, middleName,
         Ratings(classical, rapid, blitz), wins, draws, losses,
-        experienceYears, Specialization(static_cast<Specialization::Type>(specInt)), qualificationLevel);
+        experienceYears, specs);
     coach->setArchived(archived != 0);
     club.addPlayer(coach);
 }

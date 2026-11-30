@@ -1,6 +1,7 @@
 #include "player.h"
 
-Player::Player(int id, std::string_view firstName, std::string_view lastName, std::string_view middleName, const Ratings& ratings, int wins, int draws, int losses)
+Player::Player(int id, std::string_view firstName, std::string_view lastName, std::string_view middleName,
+               const Ratings& ratings, int wins, int draws, int losses)
     : Member(id, firstName, lastName, middleName, ratings, wins, draws, losses) {}
 
 std::string Player::getRole() const { return "Игрок"; }
@@ -11,12 +12,18 @@ void Player::printInfo(std::ostream& os) const {
     os << "\n  Рейтинги: " << _ratings << "\n  В/Н/П: " << _wins << "/" << _draws << "/" << _losses << "\n  Очки: " << getScore();
 }
 
-void Player::applyTrainingEffect(const Specialization& spec) {
-    using enum Specialization::RatingType;
-    auto target = spec.getTargetRating();
-    const int boost = 10;
-    if (target == Classical) _ratings = Ratings(_ratings.getClassical() + boost, _ratings.getRapid(), _ratings.getBlitz());
-    else if (target == Rapid) _ratings = Ratings(_ratings.getClassical(), _ratings.getRapid() + boost, _ratings.getBlitz());
-    else if (target == Blitz) _ratings = Ratings(_ratings.getClassical(), _ratings.getRapid(), _ratings.getBlitz() + boost);
-    else if (target == All) _ratings = Ratings(_ratings.getClassical() + boost/2, _ratings.getRapid() + boost/2, _ratings.getBlitz() + boost/2);
+void Player::applyTrainingBonus(const std::vector<Coach::Discipline>& disciplines, int boost) {
+    int classical = _ratings.getClassical();
+    int rapid = _ratings.getRapid();
+    int blitz = _ratings.getBlitz();
+
+    for (Coach::Discipline d : disciplines) {
+        switch (d) {
+        case Coach::Discipline::Classical: classical += boost; break;
+        case Coach::Discipline::Rapid:     rapid += boost; break;
+        case Coach::Discipline::Blitz:     blitz += boost; break;
+        }
+    }
+
+    _ratings = Ratings(classical, rapid, blitz);
 }

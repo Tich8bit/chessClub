@@ -1,4 +1,5 @@
 #include "trainingSession.h"
+#include <algorithm>
 #include "player.h"
 
 TrainingSession::TrainingSession(int id, std::string_view title, std::string_view topic, int durationMinutes, std::shared_ptr<Coach> coach)
@@ -20,10 +21,28 @@ void TrainingSession::printInfo(std::ostream& os) const {
 
 TrainingSession& TrainingSession::operator+=(std::shared_ptr<Member> player) {
     _participants.add(player);
-    if (_coach) {
-        if (auto p = std::dynamic_pointer_cast<Player>(player)) {
-            p->applyTrainingEffect(_coach->getSpecialization());
+    return *this;
+}
+
+int TrainingSession::completeTraining(int baseBoost) {
+    if (!_coach) {
+        return 0;
+    }
+
+    const auto& specs = _coach->getSpecializations();
+    if (specs.empty()) {
+        return 0;
+    }
+
+    const int bonus = std::max(1, baseBoost + (_durationMinutes / 60) * 2);
+    int updatedPlayers = 0;
+
+    for (const auto& member : _participants) {
+        if (auto player = std::dynamic_pointer_cast<Player>(member)) {
+            player->applyTrainingBonus(specs, bonus);
+            ++updatedPlayers;
         }
     }
-    return *this;
+
+    return bonus * updatedPlayers;
 }

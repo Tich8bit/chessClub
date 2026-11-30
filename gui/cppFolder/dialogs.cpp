@@ -1,9 +1,11 @@
 #include "dialogs.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDateEdit>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QSpinBox>
@@ -106,7 +108,7 @@ AddCoachDialog::AddCoachDialog(QWidget *parent)
     : QDialog(parent)
 {
     setWindowTitle("Новый тренер");
-    resize(440, 420);
+    resize(440, 390);
 
     auto *form = makeLayout<QFormLayout>();
     m_lastName = makeOwned<QLineEdit>(this);
@@ -116,10 +118,16 @@ AddCoachDialog::AddCoachDialog(QWidget *parent)
     m_rapid = makeEditableIntSpin(this, 0, 3500, 1500);
     m_blitz = makeEditableIntSpin(this, 0, 3500, 1500);
     m_experience = makeEditableIntSpin(this, 0, 80, 5);
-    m_qualification = makeEditableIntSpin(this, 1, 5, 3);
 
-    m_specialization = makeOwned<QComboBox>(this);
-    m_specialization->addItems({"Дебюты", "Миттельшпиль", "Эндшпиль", "Тактика", "Общая"});
+    auto *specRow = makeLayout<QHBoxLayout>();
+    m_classicalSpec = makeOwned<QCheckBox>(this, "Классика");
+    m_classicalSpec->setChecked(true);
+    m_rapidSpec = makeOwned<QCheckBox>(this, "Рапид");
+    m_blitzSpec = makeOwned<QCheckBox>(this, "Блиц");
+    specRow->addWidget(m_classicalSpec);
+    specRow->addWidget(m_rapidSpec);
+    specRow->addWidget(m_blitzSpec);
+    specRow->addStretch();
 
     form->addRow("Фамилия:", m_lastName);
     form->addRow("Имя:", m_firstName);
@@ -128,8 +136,7 @@ AddCoachDialog::AddCoachDialog(QWidget *parent)
     form->addRow("Рейтинг (рапид):", m_rapid);
     form->addRow("Рейтинг (блиц):", m_blitz);
     form->addRow("Стаж (лет):", m_experience);
-    form->addRow("Специализация:", m_specialization);
-    form->addRow("Квалификация:", m_qualification);
+    form->addRow("Специализации:", specRow);
 
     auto *layout = makeOwned<QVBoxLayout>(this);
     layout->addLayout(form);
@@ -143,6 +150,16 @@ void AddCoachDialog::accept()
         return;
     }
 
+    specializations.clear();
+    if (m_classicalSpec->isChecked()) specializations.push_back(0);
+    if (m_rapidSpec->isChecked())     specializations.push_back(1);
+    if (m_blitzSpec->isChecked())     specializations.push_back(2);
+
+    if (specializations.isEmpty()) {
+        QMessageBox::warning(this, "Проверка", "Выберите хотя бы одну дисциплину специализации.");
+        return;
+    }
+
     lastName = m_lastName->text().trimmed();
     firstName = m_firstName->text().trimmed();
     middleName = m_middleName->text().trimmed();
@@ -150,8 +167,6 @@ void AddCoachDialog::accept()
     rapid = m_rapid->value();
     blitz = m_blitz->value();
     experience = m_experience->value();
-    specialization = m_specialization->currentIndex() + 1;
-    qualification = m_qualification->value();
 
     QDialog::accept();
 }

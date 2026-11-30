@@ -4,7 +4,9 @@
 #include <QDialog>
 #include <QString>
 #include <QTime>
+#include <QVector>
 
+class QCheckBox;
 class QComboBox;
 class QDateEdit;
 class QLineEdit;
@@ -47,8 +49,8 @@ public:
     int rapid = 1000;
     int blitz = 1000;
     int experience = 0;
-    int specialization = 1;
-    int qualification = 1;
+    // Коды дисциплин: 0 — Классика, 1 — Рапид, 2 — Блиц
+    QVector<int> specializations;
 
 protected:
     void accept() override;
@@ -61,8 +63,9 @@ private:
     QSpinBox *m_rapid = nullptr;
     QSpinBox *m_blitz = nullptr;
     QSpinBox *m_experience = nullptr;
-    QComboBox *m_specialization = nullptr;
-    QSpinBox *m_qualification = nullptr;
+    QCheckBox *m_classicalSpec = nullptr;
+    QCheckBox *m_rapidSpec = nullptr;
+    QCheckBox *m_blitzSpec = nullptr;
 };
 
 class AddTournamentDialog : public QDialog
