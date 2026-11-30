@@ -1,6 +1,7 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include <QDate>
 #include <QMainWindow>
 #include <QSet>
 #include <QString>
@@ -11,6 +12,7 @@ class ChessClub;
 class ChessTableModel;
 class QComboBox;
 class QLineEdit;
+class QScrollArea;
 class QSortFilterProxyModel;
 class QTabWidget;
 class QTableView;
@@ -67,6 +69,7 @@ private:
 
     void buildUi();
     QWidget *buildTableTab(Tab &tab, const QStringList &headers, bool withMatchStatusFilter = false);
+    QWidget *buildCalendarTab();
     void applyBlueTheme();
 
     void refreshAll();
@@ -75,6 +78,9 @@ private:
     void refreshTournaments();
     void refreshTrainings();
     void refreshMatches();
+    void refreshCalendar();
+    void validateNoTimeConflictsInClubOrCrash() const;
+
     void openArchiveDialog();
     int selectedId(const Tab &tab) const;
     void logAction(const QString &action);
@@ -98,6 +104,10 @@ private:
     Tab _tournamentsTab;
     Tab _trainingsTab;
     Tab _matchesTab;
+
+    QWidget *_calendarPage = nullptr;
+    QScrollArea *_calendarScroll = nullptr;
+    QDate _calendarWeekStart;
 
     QSet<int> _finishedTournaments;
     QSet<int> _completedTrainings;

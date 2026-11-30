@@ -1,6 +1,8 @@
 #include "chessClub.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <ctime>
 #include <iostream>
 #include <map>
 #include <stdexcept>
@@ -11,6 +13,74 @@
 #include "exceptions/exception.h"
 #include "player.h"
 #include "trainingSession.h"
+
+namespace {
+
+std::time_t makeLocalTimeT(int year, int month, int day, int hour, int minute, int second)
+{
+    std::tm tmVal{};
+    tmVal.tm_year = year - 1900;
+    tmVal.tm_mon = month - 1;
+    tmVal.tm_mday = day;
+    tmVal.tm_hour = hour;
+    tmVal.tm_min = minute;
+    tmVal.tm_sec = second;
+    tmVal.tm_isdst = -1;
+    return std::mktime(&tmVal);
+}
+
+std::time_t dateTimeToTimeT(const DateTime& dt)
+{
+    const std::string s = dt.toString();
+    int day = 0, month = 0, year = 0, hour = 0, minute = 0, second = 0;
+    if (std::sscanf(s.c_str(), "%d.%d.%d %d:%d:%d", &day, &month, &year, &hour, &minute, &second) >= 5) {
+        return makeLocalTimeT(year, month, day, hour, minute, second);
+    }
+    if (std::sscanf(s.c_str(), "%d.%d.%d", &day, &month, &year) == 3) {
+        return makeLocalTimeT(year, month, day, 0, 0, 0);
+    }
+    return makeLocalTimeT(2026, 1, 1, 12, 0, 0);
+}
+
+int matchDurationMinutes(Tournament::TimeControl control)
+{
+    switch (control) {
+    case Tournament::TimeControl::Blitz:   return 15;
+    case Tournament::TimeControl::Rapid:   return 30;
+    case Tournament::TimeControl::Classic: return 90;
+    }
+    return 30;
+}
+
+bool parseTrainingStartTime(const TrainingSession& training, std::time_t& outStart)
+{
+    const std::string topic(training.getTopic());
+    const auto openPos = topic.find('[');
+    if (openPos == std::string::npos) {
+        return false;
+    }
+    const auto closePos = topic.find(']', openPos + 1);
+    if (closePos == std::string::npos) {
+        return false;
+    }
+    const std::string inside = topic.substr(openPos + 1, closePos - openPos - 1);
+    int day = 0, month = 0, year = 0, hour = 0, minute = 0;
+    if (std::sscanf(inside.c_str(), "%d.%d.%d %d:%d", &day, &month, &year, &hour, &minute) == 5) {
+        outStart = makeLocalTimeT(year, month, day, hour, minute, 0);
+        return true;
+    }
+    return false;
+}
+
+bool intervalsOverlap(std::time_t aStart, std::time_t aEnd, std::time_t bStart, std::time_t bEnd)
+{
+    if (aEnd <= aStart || bEnd <= bStart) {
+        return false;
+    }
+    return (aStart < bEnd) && (bStart < aEnd);
+}
+
+} // namespace
 
 ChessClub::ChessClub(std::string_view name)
     : _clubName(name)
@@ -81,6 +151,94 @@ std::shared_ptr<Match> ChessClub::findMatchById(int id) const
 std::shared_ptr<Tournament> ChessClub::findTournamentById(int id) const
 {
     return std::dynamic_pointer_cast<Tournament>(findEventById(id));
+}
+
+std::string ChessClub::findTimeConflict(int memberId, std::time_t startTime, std::time_t endTime,
+                                        bool ignoreMatch, int ignoreMatchId,
+                                        bool ignoreTraining, int ignoreTrainingId) const
+{
+    if (memberId <= 0) {
+        return {};
+    }
+
+    auto member = findPlayerById(memberId);
+    const std::string memberLabel = member ? member->getFullName() : ("ID " + std::to_string(memberId));
+
+    for (const auto& match : _matches) {
+        if (!match || match->isArchived() || match->getResult().isPlayed()) {
+            continue;
+        }
+        if (ignoreMatch && match->getId() == ignoreMatchId) {
+            continue;
+        }
+
+        const bool involved = (match->getWhitePlayer() && match->getWhitePlayer()->getId() == memberId)
+            || (match->getBlackPlayer() && match->getBlackPlayer()->getId() == memberId);
+        if (!involved) {
+            continue;
+        }
+
+        Tournament::TimeControl ctrl = Tournament::TimeControl::Rapid;
+        if (match->getTournamentId() > 0) {
+            if (auto t = findTournamentById(match->getTournamentId())) {
+                ctrl = t->getTimeControl();
+            }
+        }
+
+        const std::time_t mStart = dateTimeToTimeT(match->getDate());
+        const std::time_t mEnd = mStart + static_cast<std::time_t>(matchDurationMinutes(ctrl)) * 60;
+        if (intervalsOverlap(startTime, endTime, mStart, mEnd)) {
+            return memberLabel + " уже занят в партии #" + std::to_string(match->getId())
+                + " (" + match->getDate().toString() + ")";
+        }
+    }
+
+    for (const auto& ev : _events) {
+        auto tr = std::dynamic_pointer_cast<TrainingSession>(ev);
+        if (!tr || tr->isArchived()) {
+            continue;
+        }
+        if (ignoreTraining && tr->getId() == ignoreTrainingId) {
+            continue;
+        }
+
+        bool involved = (tr->getCoach() && tr->getCoach()->getId() == memberId);
+        if (!involved) {
+            for (const auto& p : tr->getParticipants()) {
+                if (p && p->getId() == memberId) {
+                    involved = true;
+                    break;
+                }
+            }
+        }
+        if (!involved) {
+            continue;
+        }
+
+        std::time_t tStart = 0;
+        if (!parseTrainingStartTime(*tr, tStart)) {
+            continue;
+        }
+        const std::time_t tEnd = tStart + static_cast<std::time_t>(std::max(15, tr->getDurationMinutes())) * 60;
+        if (intervalsOverlap(startTime, endTime, tStart, tEnd)) {
+            return memberLabel + " уже занят на тренировке «" + std::string(tr->getTitle()) + "»";
+        }
+    }
+
+    return {};
+}
+
+std::string ChessClub::findMatchConflict(int whiteId, int blackId, const DateTime& date,
+                                       Tournament::TimeControl control, int ignoreMatchId) const
+{
+    const std::time_t start = dateTimeToTimeT(date);
+    const std::time_t end = start + static_cast<std::time_t>(matchDurationMinutes(control)) * 60;
+
+    std::string c1 = findTimeConflict(whiteId, start, end, true, ignoreMatchId, false, -1);
+    if (!c1.empty()) {
+        return c1;
+    }
+    return findTimeConflict(blackId, start, end, true, ignoreMatchId, false, -1);
 }
 
 bool ChessClub::removePlayer(int id)
@@ -332,11 +490,47 @@ bool ChessClub::withdrawPlayer(int tournamentId, int playerId)
     return tournament->removeParticipant(playerId);
 }
 
+bool ChessClub::enrollInTraining(int trainingId, int memberId, std::string* conflictReason)
+{
+    auto tr = std::dynamic_pointer_cast<TrainingSession>(findEventById(trainingId));
+    auto member = findPlayerById(memberId);
+    if (!tr || tr->isArchived() || !member || member->isArchived()) {
+        return false;
+    }
+
+    for (const auto& p : tr->getParticipants()) {
+        if (p && p->getId() == memberId) {
+            return false;
+        }
+    }
+
+    std::time_t start = 0;
+    if (parseTrainingStartTime(*tr, start)) {
+        const std::time_t end = start + static_cast<std::time_t>(std::max(15, tr->getDurationMinutes())) * 60;
+        const std::string conflict = findTimeConflict(memberId, start, end, false, -1, true, trainingId);
+        if (!conflict.empty()) {
+            if (conflictReason) {
+                *conflictReason = conflict;
+            }
+            return false;
+        }
+    }
+
+    *tr += member;
+    return true;
+}
+
 void ChessClub::createMatch(int id, std::shared_ptr<Player> white, std::shared_ptr<Player> black, const DateTime& date)
 {
     if (!white || !black || white->isArchived() || black->isArchived()) {
         throw InvalidDataException("нельзя создать партию с архивным игроком");
     }
+
+    const std::string conflict = findMatchConflict(white->getId(), black->getId(), date, Tournament::TimeControl::Rapid);
+    if (!conflict.empty()) {
+        throw InvalidDataException(conflict);
+    }
+
     _matches.add(std::make_shared<Match>(id, white, black, date));
 }
 
@@ -354,6 +548,10 @@ bool ChessClub::createMatchInTournament(int matchId, int tournamentId, int white
     }
 
     if (!tournament->hasParticipant(whiteId) || !tournament->hasParticipant(blackId)) {
+        return false;
+    }
+
+    if (!findMatchConflict(whiteId, blackId, date, tournament->getTimeControl()).empty()) {
         return false;
     }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <ctime>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -54,6 +55,8 @@ public:
     bool enrollPlayer(int tournamentId, int playerId) const;
     bool withdrawPlayer(int tournamentId, int playerId);
 
+    bool enrollInTraining(int trainingId, int memberId, std::string* conflictReason = nullptr);
+
     void createMatch(int id, std::shared_ptr<Player> white, std::shared_ptr<Player> black, const DateTime& date);
 
     bool createMatchInTournament(int matchId, int tournamentId, int whiteId, int blackId, const DateTime& date);
@@ -82,6 +85,12 @@ public:
     ChessClub& operator+=(std::shared_ptr<Match> match);
 
 private:
+    std::string findTimeConflict(int memberId, std::time_t startTime, std::time_t endTime,
+                                 bool ignoreMatch, int ignoreMatchId,
+                                 bool ignoreTraining, int ignoreTrainingId) const;
+    std::string findMatchConflict(int whiteId, int blackId, const DateTime& date,
+                                  Tournament::TimeControl control, int ignoreMatchId = -1) const;
+
     void applyElo(Match& match, int kOverride = 0);
     void applyGameResult(Match& match);
 
