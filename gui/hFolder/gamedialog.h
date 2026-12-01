@@ -2,6 +2,7 @@
 
 #include <QDialog>
 #include <QSet>
+#include <QString>
 
 #include <memory>
 
@@ -47,7 +48,7 @@ private slots:
     void toEnd();
     void toggleAutoPlay();
     void onAutoPlayTick();
-    void onAutoIntervalChanged(int index);
+    void onAutoIntervalChanged([[maybe_unused]] int index);
 
     void onMoveActivated(int row);
     void setWhiteBottomMode();
@@ -67,6 +68,10 @@ private:
     void clearSelection();
     QString askPromotion() const;
     void updateNavigation();
+    QString resolveMoveUci(int fromSquare, int toSquare) const;
+    void updateMatchEndReason();
+    void tryExecuteMove(int targetSquare);
+    void selectPieceSquare(int square);
 
     ChessClub *_club = nullptr;
     int _matchId = -1;

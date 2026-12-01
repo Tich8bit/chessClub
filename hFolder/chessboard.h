@@ -55,9 +55,31 @@ private:
     int _enPassantSquare = -1;
     std::vector<UndoRecord> _history;
 
+    bool isAttackedByPawn(int file, int rank, PieceColor byColor) const;
+    template <std::size_t N>
+    bool isAttackedByOffsets(int file,
+                             int rank,
+                             PieceColor byColor,
+                             PieceType pieceType,
+                             const std::array<int, N>& dFile,
+                             const std::array<int, N>& dRank) const;
+    template <std::size_t N>
+    bool isAttackedBySliding(int file,
+                             int rank,
+                             PieceColor byColor,
+                             PieceType firstType,
+                             PieceType secondType,
+                             const std::array<int, N>& dFile,
+                             const std::array<int, N>& dRank) const;
+
     void generatePawnMoves(int sq, std::vector<ChessMove>& out) const;
     void generateKnightMoves(int sq, std::vector<ChessMove>& out) const;
-    void generateSlidingMoves(int sq, const int* dFile, const int* dRank, int dirs, std::vector<ChessMove>& out) const;
+    template <std::size_t N>
+    void generateSlidingMoves(int sq,
+                              const std::array<int, N>& dFile,
+                              const std::array<int, N>& dRank,
+                              std::vector<ChessMove>& out) const;
+    void addCastlingMoves(int sq, PieceColor color, PieceColor enemy, std::vector<ChessMove>& out) const;
     void generateKingMoves(int sq, std::vector<ChessMove>& out) const;
     void applyMoveRaw(const ChessMove& move);
 };
