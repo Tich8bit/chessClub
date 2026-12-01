@@ -23,14 +23,63 @@ QString glyphFor(char piece)
 {
     const bool white = piece >= 'A' && piece <= 'Z';
     switch (piece >= 'a' ? piece : static_cast<char>(piece - 'A' + 'a')) {
-    case 'k': return white ? QString::fromUtf8("\u2654") : QString::fromUtf8("\u265A");
-    case 'q': return white ? QString::fromUtf8("\u2655") : QString::fromUtf8("\u265B");
-    case 'r': return white ? QString::fromUtf8("\u2656") : QString::fromUtf8("\u265C");
-    case 'b': return white ? QString::fromUtf8("\u2657") : QString::fromUtf8("\u265D");
-    case 'n': return white ? QString::fromUtf8("\u2658") : QString::fromUtf8("\u265E");
-    case 'p': return white ? QString::fromUtf8("\u2659") : QString::fromUtf8("\u265F");
+    case 'k': return white ? QString::fromUtf8("\u{2654}") : QString::fromUtf8("\u{265A}");
+    case 'q': return white ? QString::fromUtf8("\u{2655}") : QString::fromUtf8("\u{265B}");
+    case 'r': return white ? QString::fromUtf8("\u{2656}") : QString::fromUtf8("\u{265C}");
+    case 'b': return white ? QString::fromUtf8("\u{2657}") : QString::fromUtf8("\u{265D}");
+    case 'n': return white ? QString::fromUtf8("\u{2658}") : QString::fromUtf8("\u{265E}");
+    case 'p': return white ? QString::fromUtf8("\u{2659}") : QString::fromUtf8("\u{265F}");
     default:  return QString();
     }
+}
+
+void drawCoordinates(QPainter &painter, int cell, int offsetX, int offsetY, bool flipped)
+{
+    QFont coordFont = painter.font();
+    coordFont.setPixelSize(std::max(9, cell / 4));
+    coordFont.setBold(true);
+    painter.setFont(coordFont);
+
+    const int bottomRank = flipped ? 7 : 0;
+    for (int column = 0; column < 8; ++column) {
+        const QRect rect(offsetX + column * cell, offsetY + 7 * cell, cell, cell);
+        const int file = flipped ? 7 - column : column;
+        const bool isLight = (file + bottomRank) % 2 == 1;
+        painter.setPen(isLight ? DARK_SQUARE : LIGHT_SQUARE);
+        painter.drawText(rect.adjusted(4, 0, -4, -2), Qt::AlignRight | Qt::AlignBottom,
+                         QString(QChar('a' + file)));
+    }
+
+    for (int row = 0; row < 8; ++row) {
+        const QRect rect(offsetX, offsetY + row * cell, cell, cell);
+        const int rank = flipped ? row : 7 - row;
+        const bool isLight = rank % 2 == 1;
+        painter.setPen(isLight ? LIGHT_SQUARE : DARK_SQUARE);
+        painter.drawText(rect.adjusted(4, 2, -4, 0), Qt::AlignLeft | Qt::AlignTop,
+                         QString::number(rank + 1));
+    }
+}
+
+void drawPieceAt(QPainter &painter, const QRect &rect, int cell, const QFont &pieceFont,
+                 char piece, const QString &glyph)
+{
+    const bool white = piece >= 'A' && piece <= 'Z';
+
+    QPainterPath path;
+    path.addText(0, 0, pieceFont, glyph);
+
+    const QRectF bounds = path.boundingRect();
+    const qreal maxSide = std::max(bounds.width(), bounds.height());
+    const qreal scale = maxSide > 0.0 ? std::min<qreal>(1.0, (cell * 0.84) / maxSide) : 1.0;
+
+    QTransform transform;
+    transform.translate(rect.center().x(), rect.center().y());
+    transform.scale(scale, scale);
+    transform.translate(-bounds.center().x(), -bounds.center().y());
+
+    painter.setPen(QPen(white ? QColor(35, 35, 35) : QColor(240, 240, 240), 1.4));
+    painter.setBrush(white ? QColor(252, 252, 252) : QColor(28, 28, 28));
+    painter.drawPath(transform.map(path));
 }
 
 } // namespace
@@ -156,57 +205,23 @@ void ChessBoardWidget::paintEvent(QPaintEvent *)
     const int offsetY = (height() - cell * 8) / 2;
 
     for (int square = 0; square < 64; ++square) {
-        const QRect rect = cellRect(square);
-        const int file = square % 8;
-        const int rank = square / 8;
-        const bool light = (file + rank) % 2 == 1;
-        painter.fillRect(rect, light ? LIGHT_SQUARE : DARK_SQUARE);
+        const bool light = ((square % 8) + (square / 8)) % 2 == 1;
+        painter.fillRect(cellRect(square), light ? LIGHT_SQUARE : DARK_SQUARE);
     }
 
-    if (_lastFrom >= 0) {
-        painter.fillRect(cellRect(_lastFrom), LAST_MOVE);
-    }
-    if (_lastTo >= 0) {
-        painter.fillRect(cellRect(_lastTo), LAST_MOVE);
-    }
-    if (_check >= 0) {
-        painter.fillRect(cellRect(_check), CHECK);
-    }
-    if (_selected >= 0) {
-        painter.fillRect(cellRect(_selected), SELECTED);
-    }
+    if (_lastFrom >= 0) painter.fillRect(cellRect(_lastFrom), LAST_MOVE);
+    if (_lastTo >= 0) painter.fillRect(cellRect(_lastTo), LAST_MOVE);
+    if (_check >= 0) painter.fillRect(cellRect(_check), CHECK);
+    if (_selected >= 0) painter.fillRect(cellRect(_selected), SELECTED);
 
     painter.setPen(Qt::NoPen);
     painter.setBrush(TARGET);
     for (int square : _targets) {
-        const QRect rect = cellRect(square);
-        painter.drawEllipse(rect.center(), cell / 7, cell / 7);
+        painter.drawEllipse(cellRect(square).center(), cell / 7, cell / 7);
     }
     painter.setBrush(Qt::NoBrush);
 
-    // Координаты — внутри крайних клеток, чтобы доска не съезжала.
-    QFont coordFont = painter.font();
-    coordFont.setPixelSize(std::max(9, cell / 4));
-    coordFont.setBold(true);
-    painter.setFont(coordFont);
-
-    for (int column = 0; column < 8; ++column) {
-        const QRect rect(offsetX + column * cell, offsetY + 7 * cell, cell, cell);
-        const int file = _flipped ? 7 - column : column;
-        const QColor color = (file + ( _flipped ? 7 : 0)) % 2 == 1 ? DARK_SQUARE : LIGHT_SQUARE;
-        painter.setPen(color);
-        painter.drawText(rect.adjusted(4, 0, -4, -2), Qt::AlignRight | Qt::AlignBottom,
-                         QString(QChar('a' + file)));
-    }
-
-    for (int row = 0; row < 8; ++row) {
-        const QRect rect(offsetX, offsetY + row * cell, cell, cell);
-        const int rank = _flipped ? row : 7 - row;
-        const QColor color = (rank + 0) % 2 == 1 ? LIGHT_SQUARE : DARK_SQUARE;
-        painter.setPen(color);
-        painter.drawText(rect.adjusted(4, 2, -4, 0), Qt::AlignLeft | Qt::AlignTop,
-                         QString::number(rank + 1));
-    }
+    drawCoordinates(painter, cell, offsetX, offsetY, _flipped);
 
     if (!_game) {
         return;
@@ -221,31 +236,9 @@ void ChessBoardWidget::paintEvent(QPaintEvent *)
         if (piece == '.') {
             continue;
         }
-
         const QString glyph = glyphFor(piece);
-        if (glyph.isEmpty()) {
-            continue;
+        if (!glyph.isEmpty()) {
+            drawPieceAt(painter, cellRect(square), cell, pieceFont, piece, glyph);
         }
-
-        const bool white = piece >= 'A' && piece <= 'Z';
-        const QRect rect = cellRect(square);
-
-        // Центрируем глиф по его реальным границам, а не по метрикам шрифта:
-        // иначе фигуры выглядят смещёнными внутри клетки.
-        QPainterPath path;
-        path.addText(0, 0, pieceFont, glyph);
-
-        const QRectF bounds = path.boundingRect();
-        const qreal maxSide = std::max(bounds.width(), bounds.height());
-        const qreal scale = maxSide > 0.0 ? std::min<qreal>(1.0, (cell * 0.84) / maxSide) : 1.0;
-
-        QTransform transform;
-        transform.translate(rect.center().x(), rect.center().y());
-        transform.scale(scale, scale);
-        transform.translate(-bounds.center().x(), -bounds.center().y());
-
-        painter.setPen(QPen(white ? QColor(35, 35, 35) : QColor(240, 240, 240), 1.4));
-        painter.setBrush(white ? QColor(252, 252, 252) : QColor(28, 28, 28));
-        painter.drawPath(transform.map(path));
     }
 }

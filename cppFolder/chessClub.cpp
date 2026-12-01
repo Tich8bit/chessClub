@@ -1,11 +1,13 @@
 #include "chessClub.h"
 
 #include <algorithm>
-#include <cstdio>
-#include <ctime>
+#include <charconv>
+#include <chrono>
+#include <format>
 #include <iostream>
 #include <map>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 #include "chessgame.h"
@@ -16,29 +18,107 @@
 
 namespace {
 
+int parseIntView(std::string_view sv, bool& ok)
+{
+    int value = 0;
+    const auto* begin = sv.data();
+    const auto* end = begin + sv.size();
+    const auto [ptr, ec] = std::from_chars(begin, end, value);
+    if (ec != std::errc{} || ptr != end) {
+        ok = false;
+        return 0;
+    }
+    ok = true;
+    return value;
+}
+
 std::time_t makeLocalTimeT(int year, int month, int day, int hour, int minute, int second)
 {
-    std::tm tmVal{};
-    tmVal.tm_year = year - 1900;
-    tmVal.tm_mon = month - 1;
-    tmVal.tm_mday = day;
-    tmVal.tm_hour = hour;
-    tmVal.tm_min = minute;
-    tmVal.tm_sec = second;
-    tmVal.tm_isdst = -1;
-    return std::mktime(&tmVal);
+    namespace chr = std::chrono;
+    const auto ymd = chr::year{year} / month / day;
+    if (!ymd.ok()) {
+        return 0;
+    }
+    const auto localTp = chr::local_days{ymd}
+        + chr::hours{hour}
+        + chr::minutes{minute}
+        + chr::seconds{second};
+    try {
+        const auto sysTp = chr::current_zone()->to_sys(localTp);
+        return chr::system_clock::to_time_t(sysTp);
+    } catch (...) {
+        return 0;
+    }
+}
+
+bool parseDatePart(std::string_view part, int& day, int& month, int& year)
+{
+    const auto d1 = part.find('.');
+    if (d1 == std::string_view::npos) {
+        return false;
+    }
+    const auto d2 = part.find('.', d1 + 1);
+    if (d2 == std::string_view::npos) {
+        return false;
+    }
+    bool ok1 = false;
+    bool ok2 = false;
+    bool ok3 = false;
+    day = parseIntView(part.substr(0, d1), ok1);
+    month = parseIntView(part.substr(d1 + 1, d2 - d1 - 1), ok2);
+    year = parseIntView(part.substr(d2 + 1), ok3);
+    return ok1 && ok2 && ok3;
+}
+
+bool parseTimePart(std::string_view part, int& hour, int& minute, int& second)
+{
+    hour = 0;
+    minute = 0;
+    second = 0;
+
+    const auto c1 = part.find(':');
+    if (c1 == std::string_view::npos) {
+        return false;
+    }
+    const auto c2 = part.find(':', c1 + 1);
+    bool okH = false;
+    bool okM = false;
+    bool okS = true;
+    hour = parseIntView(part.substr(0, c1), okH);
+    if (c2 == std::string_view::npos) {
+        minute = parseIntView(part.substr(c1 + 1), okM);
+    } else {
+        minute = parseIntView(part.substr(c1 + 1, c2 - c1 - 1), okM);
+        second = parseIntView(part.substr(c2 + 1), okS);
+    }
+    return okH && okM && okS;
 }
 
 std::time_t dateTimeToTimeT(const DateTime& dt)
 {
     const std::string s = dt.toString();
-    int day = 0, month = 0, year = 0, hour = 0, minute = 0, second = 0;
-    if (std::sscanf(s.c_str(), "%d.%d.%d %d:%d:%d", &day, &month, &year, &hour, &minute, &second) >= 5) {
+    const std::string_view sv(s);
+    const auto spacePos = sv.find(' ');
+
+    int day = 0;
+    int month = 0;
+    int year = 0;
+    int hour = 0;
+    int minute = 0;
+    int second = 0;
+
+    if (spacePos == std::string_view::npos) {
+        if (parseDatePart(sv, day, month, year)) {
+            return makeLocalTimeT(year, month, day, 0, 0, 0);
+        }
+        return makeLocalTimeT(2026, 1, 1, 12, 0, 0);
+    }
+
+    if (parseDatePart(sv.substr(0, spacePos), day, month, year)
+        && parseTimePart(sv.substr(spacePos + 1), hour, minute, second)) {
         return makeLocalTimeT(year, month, day, hour, minute, second);
     }
-    if (std::sscanf(s.c_str(), "%d.%d.%d", &day, &month, &year) == 3) {
-        return makeLocalTimeT(year, month, day, 0, 0, 0);
-    }
+
     return makeLocalTimeT(2026, 1, 1, 12, 0, 0);
 }
 
@@ -63,9 +143,22 @@ bool parseTrainingStartTime(const TrainingSession& training, std::time_t& outSta
     if (closePos == std::string::npos) {
         return false;
     }
+
     const std::string inside = topic.substr(openPos + 1, closePos - openPos - 1);
-    int day = 0, month = 0, year = 0, hour = 0, minute = 0;
-    if (std::sscanf(inside.c_str(), "%d.%d.%d %d:%d", &day, &month, &year, &hour, &minute) == 5) {
+    const std::string_view sv(inside);
+    const auto spacePos = sv.find(' ');
+    if (spacePos == std::string_view::npos) {
+        return false;
+    }
+
+    int day = 0;
+    int month = 0;
+    int year = 0;
+    int hour = 0;
+    int minute = 0;
+    int second = 0;
+    if (parseDatePart(sv.substr(0, spacePos), day, month, year)
+        && parseTimePart(sv.substr(spacePos + 1), hour, minute, second)) {
         outStart = makeLocalTimeT(year, month, day, hour, minute, 0);
         return true;
     }
@@ -78,6 +171,47 @@ bool intervalsOverlap(std::time_t aStart, std::time_t aEnd, std::time_t bStart, 
         return false;
     }
     return (aStart < bEnd) && (bStart < aEnd);
+}
+
+bool isMemberInTraining(const TrainingSession& tr, int memberId)
+{
+    if (tr.getCoach() && tr.getCoach()->getId() == memberId) {
+        return true;
+    }
+    return std::any_of(tr.getParticipants().begin(), tr.getParticipants().end(),
+                       [memberId](const auto& p) { return p && p->getId() == memberId; });
+}
+
+bool isMemberInMatch(const Match& match, int memberId)
+{
+    const bool inWhite = match.getWhitePlayer() && match.getWhitePlayer()->getId() == memberId;
+    const bool inBlack = match.getBlackPlayer() && match.getBlackPlayer()->getId() == memberId;
+    return inWhite || inBlack;
+}
+
+bool hasPlayerHistoryInCollection(const Collection<Match>& matches,
+                                  const Collection<Event>& events,
+                                  int playerId)
+{
+    const bool inMatches = std::any_of(matches.begin(), matches.end(),
+                                       [playerId](const auto& m) { return m && isMemberInMatch(*m, playerId); });
+    if (inMatches) {
+        return true;
+    }
+
+    for (const auto& event : events) {
+        if (auto training = std::dynamic_pointer_cast<TrainingSession>(event)) {
+            if (isMemberInTraining(*training, playerId)) {
+                return true;
+            }
+        }
+        if (auto tournament = std::dynamic_pointer_cast<Tournament>(event)) {
+            if (tournament->hasParticipant(playerId)) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 } // namespace
@@ -162,7 +296,7 @@ std::string ChessClub::findTimeConflict(int memberId, std::time_t startTime, std
     }
 
     auto member = findPlayerById(memberId);
-    const std::string memberLabel = member ? member->getFullName() : ("ID " + std::to_string(memberId));
+    const std::string memberLabel = member ? member->getFullName() : std::format("ID {}", memberId);
 
     for (const auto& match : _matches) {
         if (!match || match->isArchived() || match->getResult().isPlayed()) {
@@ -171,10 +305,7 @@ std::string ChessClub::findTimeConflict(int memberId, std::time_t startTime, std
         if (ignoreMatch && match->getId() == ignoreMatchId) {
             continue;
         }
-
-        const bool involved = (match->getWhitePlayer() && match->getWhitePlayer()->getId() == memberId)
-            || (match->getBlackPlayer() && match->getBlackPlayer()->getId() == memberId);
-        if (!involved) {
+        if (!isMemberInMatch(*match, memberId)) {
             continue;
         }
 
@@ -188,8 +319,8 @@ std::string ChessClub::findTimeConflict(int memberId, std::time_t startTime, std
         const std::time_t mStart = dateTimeToTimeT(match->getDate());
         const std::time_t mEnd = mStart + static_cast<std::time_t>(matchDurationMinutes(ctrl)) * 60;
         if (intervalsOverlap(startTime, endTime, mStart, mEnd)) {
-            return memberLabel + " уже занят в партии #" + std::to_string(match->getId())
-                + " (" + match->getDate().toString() + ")";
+            return std::format("{} уже занят в партии #{} ({})",
+                               memberLabel, match->getId(), match->getDate().toString());
         }
     }
 
@@ -201,17 +332,7 @@ std::string ChessClub::findTimeConflict(int memberId, std::time_t startTime, std
         if (ignoreTraining && tr->getId() == ignoreTrainingId) {
             continue;
         }
-
-        bool involved = (tr->getCoach() && tr->getCoach()->getId() == memberId);
-        if (!involved) {
-            for (const auto& p : tr->getParticipants()) {
-                if (p && p->getId() == memberId) {
-                    involved = true;
-                    break;
-                }
-            }
-        }
-        if (!involved) {
+        if (!isMemberInTraining(*tr, memberId)) {
             continue;
         }
 
@@ -221,7 +342,8 @@ std::string ChessClub::findTimeConflict(int memberId, std::time_t startTime, std
         }
         const std::time_t tEnd = tStart + static_cast<std::time_t>(std::max(15, tr->getDurationMinutes())) * 60;
         if (intervalsOverlap(startTime, endTime, tStart, tEnd)) {
-            return memberLabel + " уже занят на тренировке «" + std::string(tr->getTitle()) + "»";
+            return std::format("{} уже занят на тренировке «{}»",
+                               memberLabel, std::string_view(tr->getTitle()));
         }
     }
 
@@ -234,8 +356,7 @@ std::string ChessClub::findMatchConflict(int whiteId, int blackId, const DateTim
     const std::time_t start = dateTimeToTimeT(date);
     const std::time_t end = start + static_cast<std::time_t>(matchDurationMinutes(control)) * 60;
 
-    std::string c1 = findTimeConflict(whiteId, start, end, true, ignoreMatchId, false, -1);
-    if (!c1.empty()) {
+    if (const std::string c1 = findTimeConflict(whiteId, start, end, true, ignoreMatchId, false, -1); !c1.empty()) {
         return c1;
     }
     return findTimeConflict(blackId, start, end, true, ignoreMatchId, false, -1);
@@ -248,37 +369,7 @@ bool ChessClub::removePlayer(int id)
         return false;
     }
 
-    bool hasHistory = false;
-    for (const auto& match : _matches) {
-        if ((match->getWhitePlayer() && match->getWhitePlayer()->getId() == id)
-            || (match->getBlackPlayer() && match->getBlackPlayer()->getId() == id)) {
-            hasHistory = true;
-            break;
-        }
-    }
-
-    if (!hasHistory) {
-        for (const auto& event : _events) {
-            if (auto training = std::dynamic_pointer_cast<TrainingSession>(event)) {
-                for (const auto& p : training->getParticipants()) {
-                    if (p && p->getId() == id) {
-                        hasHistory = true;
-                        break;
-                    }
-                }
-            }
-            if (auto tournament = std::dynamic_pointer_cast<Tournament>(event)) {
-                if (tournament->hasParticipant(id)) {
-                    hasHistory = true;
-                }
-            }
-            if (hasHistory) {
-                break;
-            }
-        }
-    }
-
-    if (hasHistory) {
+    if (hasPlayerHistoryInCollection(_matches, _events, id)) {
         member->setArchived(true);
         return true;
     }
@@ -490,7 +581,7 @@ bool ChessClub::withdrawPlayer(int tournamentId, int playerId)
     return tournament->removeParticipant(playerId);
 }
 
-bool ChessClub::enrollInTraining(int trainingId, int memberId, std::string* conflictReason)
+bool ChessClub::enrollInTraining(int trainingId, int memberId, std::string* conflictReason) const
 {
     auto tr = std::dynamic_pointer_cast<TrainingSession>(findEventById(trainingId));
     auto member = findPlayerById(memberId);
@@ -504,11 +595,10 @@ bool ChessClub::enrollInTraining(int trainingId, int memberId, std::string* conf
         }
     }
 
-    std::time_t start = 0;
-    if (parseTrainingStartTime(*tr, start)) {
+    if (std::time_t start = 0; parseTrainingStartTime(*tr, start)) {
         const std::time_t end = start + static_cast<std::time_t>(std::max(15, tr->getDurationMinutes())) * 60;
-        const std::string conflict = findTimeConflict(memberId, start, end, false, -1, true, trainingId);
-        if (!conflict.empty()) {
+        if (const std::string conflict = findTimeConflict(memberId, start, end, false, -1, true, trainingId);
+            !conflict.empty()) {
             if (conflictReason) {
                 *conflictReason = conflict;
             }
@@ -526,8 +616,8 @@ void ChessClub::createMatch(int id, std::shared_ptr<Player> white, std::shared_p
         throw InvalidDataException("нельзя создать партию с архивным игроком");
     }
 
-    const std::string conflict = findMatchConflict(white->getId(), black->getId(), date, Tournament::TimeControl::Rapid);
-    if (!conflict.empty()) {
+    if (const std::string conflict = findMatchConflict(white->getId(), black->getId(), date, Tournament::TimeControl::Rapid);
+        !conflict.empty()) {
         throw InvalidDataException(conflict);
     }
 
@@ -580,7 +670,7 @@ bool ChessClub::setMatchResult(int matchId, MatchResult::Result result, int kOve
     return true;
 }
 
-void ChessClub::applyElo(Match& match, int kOverride)
+void ChessClub::applyElo(const Match& match, int kOverride)
 {
     int k = 20;
     Elo::Discipline discipline = Elo::Discipline::Classical;
@@ -604,7 +694,7 @@ void ChessClub::applyElo(Match& match, int kOverride)
         k = kOverride;
     }
 
-    Elo::applyMatch(match, k, discipline);
+    Elo::applyMatch(const_cast<Match&>(match), k, discipline);
     recalculateStatistics();
 }
 

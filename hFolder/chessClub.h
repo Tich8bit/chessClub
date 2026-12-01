@@ -55,7 +55,7 @@ public:
     bool enrollPlayer(int tournamentId, int playerId) const;
     bool withdrawPlayer(int tournamentId, int playerId);
 
-    bool enrollInTraining(int trainingId, int memberId, std::string* conflictReason = nullptr);
+    bool enrollInTraining(int trainingId, int memberId, std::string* conflictReason = nullptr) const;
 
     void createMatch(int id, std::shared_ptr<Player> white, std::shared_ptr<Player> black, const DateTime& date);
 
@@ -91,7 +91,7 @@ private:
     std::string findMatchConflict(int whiteId, int blackId, const DateTime& date,
                                   Tournament::TimeControl control, int ignoreMatchId = -1) const;
 
-    void applyElo(Match& match, int kOverride = 0);
+    void applyElo(const Match& match, int kOverride = 0);
     void applyGameResult(Match& match);
 
     std::string _clubName;
