@@ -19,62 +19,6 @@
 
 namespace {
 
-std::time_t toLocalEpoch(int y, int m, int d, int hh, int mm, int ss = 0)
-{
-    std::tm tmVal{};
-    tmVal.tm_year = y - 1900;
-    tmVal.tm_mon = m - 1;
-    tmVal.tm_mday = d;
-    tmVal.tm_hour = hh;
-    tmVal.tm_min = mm;
-    tmVal.tm_sec = ss;
-    tmVal.tm_isdst = -1;
-    return std::mktime(&tmVal);
-}
-
-bool parseDateTimeString(const std::string &s, std::time_t &outStart, QDate &outDate, QTime &outTime)
-{
-    int d = 0, mo = 0, y = 0, hh = 0, mm = 0, ss = 0;
-    if (std::sscanf(s.c_str(), "%d.%d.%d %d:%d:%d", &d, &mo, &y, &hh, &mm, &ss) >= 5) {
-        outStart = toLocalEpoch(y, mo, d, hh, mm, 0);
-        outDate = QDate(y, mo, d);
-        outTime = QTime(hh, mm);
-        return outDate.isValid() && outTime.isValid();
-    }
-    return false;
-}
-
-bool parseTrainingSchedule(const TrainingSession &tr, std::time_t &outStart, std::time_t &outEnd)
-{
-    const QString topic = QString::fromStdString(std::string(tr.getTopic()));
-    const int openIdx = topic.indexOf('[');
-    const int closeIdx = openIdx >= 0 ? topic.indexOf(']', openIdx + 1) : -1;
-    if (openIdx < 0 || closeIdx < 0) {
-        return false;
-    }
-
-    const std::string inside = topic.mid(openIdx + 1, closeIdx - openIdx - 1).toStdString();
-    QDate d;
-    QTime t;
-    if (!parseDateTimeString(inside + ":00", outStart, d, t)) {
-        return false;
-    }
-
-    const int durMin = std::max(15, tr.getDurationMinutes());
-    outEnd = outStart + static_cast<std::time_t>(durMin) * 60;
-    return true;
-}
-
-int estimatedMatchDurationMin(Tournament::TimeControl ctrl)
-{
-    switch (ctrl) {
-    case Tournament::TimeControl::Blitz:   return 15;
-    case Tournament::TimeControl::Rapid:   return 30;
-    case Tournament::TimeControl::Classic: return 90;
-    }
-    return 30;
-}
-
 QString resolveMemberName(const ChessClub &club, int memberId)
 {
     if (auto member = club.findPlayerById(memberId)) {
@@ -114,6 +58,68 @@ bool slotsShareMember(const QVector<int> &a, const QVector<int> &b, int &outShar
 }
 
 } // namespace
+
+std::time_t ScheduleValidator::toLocalEpoch(int y, int m, int d, int hh, int mm, int ss)
+{
+    std::tm tmVal{};
+    tmVal.tm_year = y - 1900;
+    tmVal.tm_mon = m - 1;
+    tmVal.tm_mday = d;
+    tmVal.tm_hour = hh;
+    tmVal.tm_min = mm;
+    tmVal.tm_sec = ss;
+    tmVal.tm_isdst = -1;
+    return std::mktime(&tmVal);
+}
+
+bool ScheduleValidator::parseDateTimeString(const std::string &s, std::time_t &outStart, QDate &outDate, QTime &outTime)
+{
+    int d = 0, mo = 0, y = 0, hh = 0, mm = 0, ss = 0;
+    if (std::sscanf(s.c_str(), "%d.%d.%d %d:%d:%d", &d, &mo, &y, &hh, &mm, &ss) >= 5) {
+        outStart = toLocalEpoch(y, mo, d, hh, mm, 0);
+        outDate = QDate(y, mo, d);
+        outTime = QTime(hh, mm);
+        return outDate.isValid() && outTime.isValid();
+    }
+    return false;
+}
+
+bool ScheduleValidator::parseTrainingSchedule(const TrainingSession &tr, std::time_t &outStart, std::time_t &outEnd,
+                                              QDate *outDate, QTime *outStartTime, QTime *outEndTime)
+{
+    const QString topic = QString::fromStdString(std::string(tr.getTopic()));
+    const int openIdx = topic.indexOf('[');
+    const int closeIdx = openIdx >= 0 ? topic.indexOf(']', openIdx + 1) : -1;
+    if (openIdx < 0 || closeIdx < 0) {
+        return false;
+    }
+
+    const std::string inside = topic.mid(openIdx + 1, closeIdx - openIdx - 1).toStdString();
+    QDate d;
+    QTime st;
+    if (!parseDateTimeString(inside + ":00", outStart, d, st)) {
+        return false;
+    }
+
+    const int durMin = std::max(15, tr.getDurationMinutes());
+    outEnd = outStart + static_cast<std::time_t>(durMin) * 60;
+    const QTime et = st.addSecs(durMin * 60);
+
+    if (outDate) *outDate = d;
+    if (outStartTime) *outStartTime = st;
+    if (outEndTime) *outEndTime = et;
+    return true;
+}
+
+int ScheduleValidator::estimatedMatchDurationMin(Tournament::TimeControl ctrl)
+{
+    switch (ctrl) {
+    case Tournament::TimeControl::Blitz:   return 15;
+    case Tournament::TimeControl::Rapid:   return 30;
+    case Tournament::TimeControl::Classic: return 90;
+    }
+    return 30;
+}
 
 bool ScheduleValidator::intervalsOverlap(std::time_t aStart, std::time_t aEnd,
                                            std::time_t bStart, std::time_t bEnd)

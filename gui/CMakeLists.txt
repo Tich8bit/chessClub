@@ -38,6 +38,7 @@ set(GUI_SOURCES
     "${GUI_DIR}/cppFolder/gamedialog.cpp"
     "${GUI_DIR}/cppFolder/chessboardwidget.cpp"
     "${GUI_DIR}/cppFolder/schedulevalidator.cpp"
+    "${GUI_DIR}/cppFolder/mainWindowUiHelpers.cpp"
 )
 
 set(GUI_HEADERS
@@ -47,6 +48,7 @@ set(GUI_HEADERS
     "${GUI_DIR}/hFolder/chestablemodel.h"
     "${GUI_DIR}/hFolder/dialogs.h"
     "${GUI_DIR}/hFolder/schedulevalidator.h"
+    "${GUI_DIR}/hFolder/mainWindowUiHelpers.h"
 )
 
 qt_add_executable(chessClubGui

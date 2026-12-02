@@ -1,13 +1,18 @@
 #ifndef SCHEDULEVALIDATOR_H
 #define SCHEDULEVALIDATOR_H
 
+#include <QDate>
 #include <QString>
+#include <QTime>
 #include <QVector>
 #include <ctime>
 #include <memory>
 #include <string>
 
+#include "tournament.h"
+
 class ChessClub;
+class TrainingSession;
 
 enum class ScheduleEventKind {
     Match,
@@ -35,6 +40,12 @@ struct ScheduleConflict {
 
 class ScheduleValidator {
 public:
+    static std::time_t toLocalEpoch(int y, int m, int d, int hh, int mm, int ss = 0);
+    static bool parseDateTimeString(const std::string &s, std::time_t &outStart, QDate &outDate, QTime &outTime);
+    static bool parseTrainingSchedule(const TrainingSession &tr, std::time_t &outStart, std::time_t &outEnd,
+                                      QDate *outDate = nullptr, QTime *outStartTime = nullptr, QTime *outEndTime = nullptr);
+    static int estimatedMatchDurationMin(Tournament::TimeControl ctrl);
+
     static bool intervalsOverlap(std::time_t aStart, std::time_t aEnd,
                                 std::time_t bStart, std::time_t bEnd);
 

@@ -1,0 +1,53 @@
+#pragma once
+
+#include <QHeaderView>
+#include <QString>
+#include <QTableWidgetItem>
+#include <QVector>
+#include <QWidget>
+#include <memory>
+#include <string_view>
+#include <utility>
+
+class Member;
+
+namespace main_window_ui {
+
+template <typename T, typename Parent, typename... Args>
+T *makeOwned(Parent *parent, Args &&...args)
+{
+    auto ptr = std::make_unique<T>(std::forward<Args>(args)..., parent);
+    return ptr.release();
+}
+
+template <typename T, typename... Args>
+T *makeManaged(Args &&...args)
+{
+    auto ptr = std::make_unique<T>(std::forward<Args>(args)...);
+    return ptr.release();
+}
+
+QTableWidgetItem *makeTableItem(const QString &text);
+QString toQString(std::string_view sv);
+QString memberNameOrDash(const std::shared_ptr<Member> &member);
+void prepareSpinAndEditWidgets(QWidget *root);
+void applyBlueTheme();
+
+template <typename TableLike>
+void configureFixedTable(TableLike *table, const QVector<int> &widths)
+{
+    if (!table || !table->horizontalHeader()) {
+        return;
+    }
+    auto *header = table->horizontalHeader();
+    header->setStretchLastSection(false);
+    header->setSectionsMovable(false);
+    table->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    table->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    for (int col = 0; col < widths.size(); ++col) {
+        header->setSectionResizeMode(col, QHeaderView::Fixed);
+        table->setColumnWidth(col, widths[col]);
+    }
+}
+
+} // namespace main_window_ui
