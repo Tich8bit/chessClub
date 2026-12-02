@@ -40,6 +40,7 @@ set(GUI_SOURCES
     "${GUI_DIR}/cppFolder/schedulevalidator.cpp"
     "${GUI_DIR}/cppFolder/mainWindowUiHelpers.cpp"
     "${GUI_DIR}/cppFolder/tournamentDraw.cpp"
+    "${GUI_DIR}/cppFolder/mainWindowCalendar.cpp"
 )
 
 set(GUI_HEADERS
@@ -51,6 +52,7 @@ set(GUI_HEADERS
     "${GUI_DIR}/hFolder/schedulevalidator.h"
     "${GUI_DIR}/hFolder/mainWindowUiHelpers.h"
     "${GUI_DIR}/hFolder/tournamentDraw.h"
+    "${GUI_DIR}/hFolder/mainWindowCalendar.h"
 )
 
 qt_add_executable(chessClubGui

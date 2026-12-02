@@ -1,12 +1,13 @@
-#ifndef MAINWINDOW_H
-#define MAINWINDOW_H
+#pragma once
 
 #include <QDate>
 #include <QMainWindow>
-#include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QSet>
 #include <memory>
+
+#include "tournament.h"
 
 class ChessClub;
 class ChessTableModel;
@@ -14,8 +15,8 @@ class QComboBox;
 class QLineEdit;
 class QScrollArea;
 class QSortFilterProxyModel;
-class QTabWidget;
 class QTableView;
+class QTabWidget;
 class QWidget;
 
 class MainWindow : public QMainWindow {
@@ -29,13 +30,21 @@ public:
     static int startupChoice();
     void applyStartup(int mode);
 
+    void openTournamentMatch(QWidget *parent, int tournamentId, int matchId);
+    void openStandaloneMatch(int matchId, Tournament::TimeControl control);
+    void openTrainingDetailsById(int trainingId);
+    bool isTrainingMuted(int trainingId) const;
+    void logAction(const QString &action);
+    void autoPersist();
+    void refreshAll();
+
 private slots:
     void addPlayer();
     void showPlayerHistory();
+    void showCoachInfo();
     void deletePlayer();
 
     void addCoach();
-    void showCoachInfo();
     void deleteCoach();
 
     void addTournament();
@@ -57,12 +66,13 @@ private slots:
 
     void makeReport();
     void viewLog();
+    void openArchiveDialog();
 
 private:
     struct Tab {
+        QTableView *view = nullptr;
         ChessTableModel *model = nullptr;
         QSortFilterProxyModel *proxy = nullptr;
-        QTableView *view = nullptr;
         QLineEdit *filter = nullptr;
         QComboBox *statusFilter = nullptr;
     };
@@ -70,29 +80,22 @@ private:
     void buildUi();
     QWidget *buildTableTab(Tab &tab, const QStringList &headers, bool withMatchStatusFilter = false);
     QWidget *buildCalendarTab();
-    void applyBlueTheme();
+    void refreshCalendar();
 
-    void refreshAll();
     void refreshPlayers();
     void refreshCoaches();
     void refreshTournaments();
     void refreshTrainings();
     void refreshMatches();
-    void refreshCalendar();
-    void validateNoTimeConflictsInClubOrCrash() const;
 
-    void openArchiveDialog();
     int selectedId(const Tab &tab) const;
-    void logAction(const QString &action);
     void message(const QString &text);
-    void autoPersist();
-    void populateTournamentParticipantsFromMatches();
     void openTextFileDialog(const QString &title, const QString &path);
-    void openTournamentMatch(QWidget *parent, int tournamentId, int matchId);
+    void validateNoTimeConflictsInClubOrCrash() const;
+    void populateTournamentParticipantsFromMatches();
 
     bool isTournamentFinished(int tournamentId) const;
     QString tournamentStatusLabel(int tournamentId) const;
-
     bool isTrainingCompleted(int trainingId) const;
     bool isTrainingCancelled(int trainingId) const;
     QString trainingStatusLabel(int trainingId) const;
@@ -113,5 +116,3 @@ private:
     QSet<int> _completedTrainings;
     QSet<int> _cancelledTrainings;
 };
-
-#endif // MAINWINDOW_H

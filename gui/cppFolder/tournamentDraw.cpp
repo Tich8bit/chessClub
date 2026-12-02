@@ -13,6 +13,12 @@
 
 namespace {
 
+struct SwissEntry {
+    int id = -1;
+    double points = 0.0;
+    int rating = 0;
+};
+
 Elo::Discipline disciplineForControl(Tournament::TimeControl control)
 {
     switch (control) {
@@ -97,12 +103,6 @@ qint64 unorderedPairKey(int a, int b)
     const int hi = std::max(a, b);
     return (static_cast<qint64>(lo) << 32) | static_cast<qint64>(hi & 0xffffffff);
 }
-
-struct SwissEntry {
-    int id = -1;
-    double points = 0.0;
-    int rating = 0;
-};
 
 int selectSwissOpponent(const QVector<SwissEntry> &ranked, int startIdx,
                         const QSet<int> &pairedIds, const QSet<qint64> &existingUnordered)
