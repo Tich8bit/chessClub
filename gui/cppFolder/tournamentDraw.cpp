@@ -258,8 +258,7 @@ QVector<std::shared_ptr<Player>> activeTournamentPlayers(const std::shared_ptr<T
     if (!tournament) {
         return players;
     }
-    for (const auto &member : tournament->getParticipants()) {
-        auto player = std::dynamic_pointer_cast<Player>(member);
+    for (const auto &player : tournament->getParticipants()) {
         if (player && !player->isArchived()) {
             players.push_back(player);
         }
@@ -557,8 +556,7 @@ void applyTournamentEloIfCompleted(const std::shared_ptr<Tournament> &tournament
     const Elo::Discipline disc = disciplineForControl(tournament->getTimeControl());
     const int k = Elo::kFactor(static_cast<int>(tournament->getTimeControl()));
 
-    for (const auto &member : tournament->getParticipants()) {
-        auto player = std::dynamic_pointer_cast<Player>(member);
+    for (const auto &player : tournament->getParticipants()) {
         if (!player) {
             continue;
         }

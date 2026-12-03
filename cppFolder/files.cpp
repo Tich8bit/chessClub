@@ -1,26 +1,21 @@
 #include "files.h"
 
-#include <algorithm>
-#include <array>
 #include <chrono>
 #include <format>
+#include <fstream>
 #include <iomanip>
-#include <iostream>
 #include <memory>
 #include <sstream>
 #include <string>
 #include <type_traits>
-#include <utility>
 #include <vector>
 
 #include "chessgame.h"
-#include "coach.h"
 #include "exceptions/exception.h"
 #include "matchResult.h"
 #include "player.h"
 #include "tournament.h"
 #include "tournamentSystem.h"
-#include "trainingSession.h"
 
 namespace {
 
@@ -113,25 +108,11 @@ void StorageManager::savePlayers(std::ofstream& ofs, const ChessClub& club) {
         auto lastName = std::string(p->getLastName());
         auto middleName = std::string(p->getMiddleName());
 
-        if (auto coach = std::dynamic_pointer_cast<Coach>(p)) {
-            const auto& specs = coach->getSpecializations();
-            ofs << PREFIX_COACH << " " << coach->getId() << " " << std::quoted(lastName) << " "
-                << std::quoted(firstName) << " " << std::quoted(middleName) << " "
-                << p->getRatings().getClassical() << " " << p->getRatings().getRapid() << " "
-                << p->getRatings().getBlitz() << " " << p->getWins() << " " << p->getDraws() << " "
-                << p->getLosses() << " " << coach->getExperienceYears() << " "
-                << specs.size();
-            for (Coach::Discipline d : specs) {
-                ofs << " " << toUnderlying(d);
-            }
-            ofs << " " << (p->isArchived() ? 1 : 0) << "\n";
-        } else {
-            ofs << PREFIX_PLAYER << " " << p->getId() << " " << std::quoted(lastName) << " "
-                << std::quoted(firstName) << " " << std::quoted(middleName) << " "
-                << p->getRatings().getClassical() << " " << p->getRatings().getRapid() << " "
-                << p->getRatings().getBlitz() << " " << p->getWins() << " " << p->getDraws() << " "
-                << p->getLosses() << " " << (p->isArchived() ? 1 : 0) << "\n";
-        }
+        ofs << PREFIX_PLAYER << " " << p->getId() << " " << std::quoted(lastName) << " "
+            << std::quoted(firstName) << " " << std::quoted(middleName) << " "
+            << p->getRatings().getClassical() << " " << p->getRatings().getRapid() << " "
+            << p->getRatings().getBlitz() << " " << p->getWins() << " " << p->getDraws() << " "
+            << p->getLosses() << " " << (p->isArchived() ? 1 : 0) << "\n";
     }
 }
 
@@ -139,26 +120,19 @@ void StorageManager::saveEvents(std::ofstream& ofs, const ChessClub& club) {
     const auto& events = club.getEvents();
     ofs << events.size() << "\n";
 
-    for (const auto& e : events) {
-        if (auto t = std::dynamic_pointer_cast<Tournament>(e)) {
-            auto title = std::string(t->getTitle());
-            ofs << PREFIX_TOURNAMENT << " " << t->getId() << " " << std::quoted(title) << " "
-                << toUnderlying(t->getTimeControl()) << " " << t->getSystem()->getTypeId() << " "
-                << t->getMaxPlayers() << " " << t->getParticipants().size();
-
-            for (const auto& participant : t->getParticipants()) {
-                ofs << " " << participant->getId();
-            }
-            ofs << " " << (t->isArchived() ? 1 : 0) << "\n";
-        } else if (auto ts = std::dynamic_pointer_cast<TrainingSession>(e)) {
-            auto title = std::string(ts->getTitle());
-            auto topic = std::string(ts->getTopic());
-            int coachId = -1;
-            if (auto coach = ts->getCoach()) coachId = coach->getId();
-            ofs << PREFIX_TRAINING << " " << ts->getId() << " " << std::quoted(title) << " "
-                << std::quoted(topic) << " " << ts->getDurationMinutes() << " " << coachId << " "
-                << (ts->isArchived() ? 1 : 0) << "\n";
+    for (const auto& t : events) {
+        if (!t) {
+            continue;
         }
+        auto title = std::string(t->getTitle());
+        ofs << PREFIX_TOURNAMENT << " " << t->getId() << " " << std::quoted(title) << " "
+            << toUnderlying(t->getTimeControl()) << " " << t->getSystem()->getTypeId() << " "
+            << t->getMaxPlayers() << " " << t->getParticipants().size();
+
+        for (const auto& participant : t->getParticipants()) {
+            ofs << " " << participant->getId();
+        }
+        ofs << " " << (t->isArchived() ? 1 : 0) << "\n";
     }
 }
 
@@ -206,7 +180,6 @@ void StorageManager::loadState(const std::string& filename, ChessClub& club) {
         std::string prefix;
         ifs >> prefix;
         if (prefix == PREFIX_PLAYER) loadPlayer(ifs, club, withArchive);
-        else if (prefix == PREFIX_COACH) loadCoach(ifs, club, withArchive);
         else throw InvalidDataException("неверный префикс участника: " + prefix);
     }
 
@@ -216,7 +189,6 @@ void StorageManager::loadState(const std::string& filename, ChessClub& club) {
         std::string prefix;
         ifs >> prefix;
         if (prefix == PREFIX_TOURNAMENT) loadTournament(ifs, club, withExtras, withArchive);
-        else if (prefix == PREFIX_TRAINING) loadTraining(ifs, club, withArchive);
         else throw InvalidDataException("неверный префикс события: " + prefix);
     }
 
@@ -261,54 +233,6 @@ void StorageManager::loadPlayer(std::ifstream& ifs, ChessClub& club, bool withAr
     club.addPlayer(player);
 }
 
-void StorageManager::loadCoach(std::ifstream& ifs, ChessClub& club, bool withArchive) {
-    int id = 0;
-    int classical = 0;
-    int rapid = 0;
-    int blitz = 0;
-    int wins = 0;
-    int draws = 0;
-    int losses = 0;
-    int experienceYears = 0;
-    std::string lastName;
-    std::string firstName;
-    std::string middleName;
-
-    if (!(ifs >> id >> std::quoted(lastName) >> std::quoted(firstName) >> std::quoted(middleName)
-              >> classical >> rapid >> blitz >> wins >> draws >> losses
-              >> experienceYears)) {
-        throw InvalidDataException("ошибка чтения данных тренера");
-    }
-
-    std::size_t specCount = 0;
-    if (!(ifs >> specCount)) {
-        throw InvalidDataException("ошибка чтения числа специализаций тренера");
-    }
-
-    std::vector<Coach::Discipline> specs;
-    specs.reserve(specCount);
-    for (std::size_t i = 0; i < specCount; ++i) {
-        int code = 0;
-        if (!(ifs >> code)) {
-            throw InvalidDataException("ошибка чтения специализации тренера");
-        }
-        if (code >= 0 && code <= 2) {
-            specs.push_back(static_cast<Coach::Discipline>(code));
-        }
-    }
-
-    int archived = 0;
-    if (withArchive && !(ifs >> archived)) {
-        throw InvalidDataException("ошибка чтения флага архива тренера");
-    }
-
-    auto coach = std::make_shared<Coach>(id, firstName, lastName, middleName,
-        Ratings(classical, rapid, blitz), wins, draws, losses,
-        experienceYears, specs);
-    coach->setArchived(archived != 0);
-    club.addPlayer(coach);
-}
-
 void StorageManager::loadTournament(std::ifstream& ifs, ChessClub& club, bool withParticipants, bool withArchive) {
     int id = 0;
     int tc = 0;
@@ -335,11 +259,10 @@ void StorageManager::loadTournament(std::ifstream& ifs, ChessClub& club, bool wi
             if (!(ifs >> participantId)) {
                 throw InvalidDataException("ошибка чтения участника турнира");
             }
-            if (auto member = club.findPlayerById(participantId)) {
+            if (auto player = club.findPlayerById(participantId)) {
                 try {
-                    *tournament += member;
+                    *tournament += player;
                 } catch (const ChessException&) {
-                    // Пропускаем участника, если он уже добавлен или не может участвовать в турнире
                 }
             }
         }
@@ -358,41 +281,6 @@ void StorageManager::loadTournament(std::ifstream& ifs, ChessClub& club, bool wi
     tournament->setArchived(archived != 0);
 
     club.addEvent(tournament);
-}
-
-void StorageManager::loadTraining(std::ifstream& ifs, ChessClub& club, bool withArchive) {
-    int id = 0;
-    int durationMinutes = 0;
-    int coachId = -1;
-    std::string title;
-    std::string topic;
-
-    if (!(ifs >> id >> std::quoted(title) >> std::quoted(topic) >> durationMinutes >> coachId)) {
-        throw InvalidDataException("ошибка чтения тренировки");
-    }
-
-    std::shared_ptr<Coach> coach = nullptr;
-    if (coachId != -1) {
-        auto found = club.findPlayerById(coachId);
-        if (!found) throw RelationException("тренер не найден");
-        coach = std::dynamic_pointer_cast<Coach>(found);
-        if (!coach) throw RelationException("участник не является тренером");
-    }
-
-    int archived = 0;
-    if (withArchive) {
-        std::string lineTail;
-        std::getline(ifs, lineTail);
-        std::istringstream tailStream(lineTail);
-        int val = 0;
-        while (tailStream >> val) {
-            archived = val;
-        }
-    }
-
-    auto training = std::make_shared<TrainingSession>(id, title, topic, durationMinutes, coach);
-    training->setArchived(archived != 0);
-    club.addEvent(training);
 }
 
 int StorageManager::loadMatch(std::ifstream& ifs, ChessClub& club, bool withTournamentId, bool withMoves, bool withArchive, int prevMatchId) {
@@ -435,10 +323,8 @@ int StorageManager::loadMatch(std::ifstream& ifs, ChessClub& club, bool withTour
 
     const DateTime date = parseMatchDate(dateStr, id);
 
-    auto whiteMember = club.findPlayerById(whiteId);
-    auto blackMember = club.findPlayerById(blackId);
-    auto white = std::dynamic_pointer_cast<Player>(whiteMember);
-    auto black = std::dynamic_pointer_cast<Player>(blackMember);
+    auto white = club.findPlayerById(whiteId);
+    auto black = club.findPlayerById(blackId);
 
     if (!white || !black) {
         throw RelationException(std::format("участник не является игроком (партия ID={})", id));
@@ -507,15 +393,15 @@ void StorageManager::reportEvents(std::ofstream& ofs, const ChessClub& club) {
     const auto& events = club.getEvents();
     ofs << "СОБЫТИЯ (" << events.size() << "):\n";
 
-    for (const auto& e : events) {
-        ofs << "  - [" << e->getType() << "] " << e->getTitle() << " | ID: " << e->getId()
-            << (e->isArchived() ? " | АРХИВ" : "") << "\n";
-
-        if (auto t = std::dynamic_pointer_cast<Tournament>(e)) {
-            ofs << "      Система: " << t->getSystem()->getName()
-                << " | Участников: " << t->getParticipants().size() << "/" << t->getMaxPlayers()
-                << " | Партий: " << t->getMatches().size() << "\n";
+    for (const auto& t : events) {
+        if (!t) {
+            continue;
         }
+        ofs << "  - [" << t->getType() << "] " << t->getTitle() << " | ID: " << t->getId()
+            << (t->isArchived() ? " | АРХИВ" : "") << "\n";
+        ofs << "      Система: " << t->getSystem()->getName()
+            << " | Участников: " << t->getParticipants().size() << "/" << t->getMaxPlayers()
+            << " | Партий: " << t->getMatches().size() << "\n";
     }
     ofs << "\n";
 }
@@ -535,9 +421,10 @@ void StorageManager::reportMatches(std::ofstream& ofs, const ChessClub& club) {
 }
 
 void StorageManager::reportStandings(std::ofstream& ofs, const ChessClub& club) {
-    for (const auto& e : club.getEvents()) {
-        auto tournament = std::dynamic_pointer_cast<Tournament>(e);
-        if (!tournament) continue;
+    for (const auto& tournament : club.getEvents()) {
+        if (!tournament) {
+            continue;
+        }
 
         ofs << "ТУРНИРНАЯ ТАБЛИЦА: " << tournament->getTitle() << "\n";
         const auto standings = tournament->getStandings(true);
@@ -559,12 +446,12 @@ void StorageManager::reportStandings(std::ofstream& ofs, const ChessClub& club) 
 
 void StorageManager::reportArchive(std::ofstream& ofs, const ChessClub& club) {
     bool anyArchived = false;
-    for (const auto& member : club.getPlayers()) {
-        if (member->isArchived()) { anyArchived = true; break; }
+    for (const auto& player : club.getPlayers()) {
+        if (player->isArchived()) { anyArchived = true; break; }
     }
     if (!anyArchived) {
-        for (const auto& ev : club.getEvents()) {
-            if (ev->isArchived()) { anyArchived = true; break; }
+        for (const auto& t : club.getEvents()) {
+            if (t->isArchived()) { anyArchived = true; break; }
         }
     }
     if (!anyArchived) {
@@ -577,17 +464,17 @@ void StorageManager::reportArchive(std::ofstream& ofs, const ChessClub& club) {
     }
 
     ofs << "АРХИВ:\n";
-    for (const auto& member : club.getPlayers()) {
-        if (member->isArchived()) {
-            ofs << "  - [" << member->getRole() << "] " << member->getFullName()
-                << " | ID: " << member->getId()
-                << " | " << member->getRatings() << "\n";
+    for (const auto& player : club.getPlayers()) {
+        if (player->isArchived()) {
+            ofs << "  - [" << player->getRole() << "] " << player->getFullName()
+                << " | ID: " << player->getId()
+                << " | " << player->getRatings() << "\n";
         }
     }
-    for (const auto& ev : club.getEvents()) {
-        if (ev->isArchived()) {
-            ofs << "  - [" << ev->getType() << "] " << ev->getTitle()
-                << " | ID: " << ev->getId() << "\n";
+    for (const auto& t : club.getEvents()) {
+        if (t->isArchived()) {
+            ofs << "  - [" << t->getType() << "] " << t->getTitle()
+                << " | ID: " << t->getId() << "\n";
         }
     }
     for (const auto& m : club.getMatches()) {

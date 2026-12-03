@@ -9,7 +9,7 @@
 #include <string_view>
 #include <utility>
 
-class Member;
+class Player;
 
 namespace main_window_ui {
 
@@ -29,7 +29,7 @@ T *makeManaged(Args &&...args)
 
 QTableWidgetItem *makeTableItem(const QString &text);
 QString toQString(std::string_view sv);
-QString memberNameOrDash(const std::shared_ptr<Member> &member);
+QString playerNameOrDash(const std::shared_ptr<Player> &player);
 void prepareSpinAndEditWidgets(QWidget *root);
 void applyBlueTheme();
 

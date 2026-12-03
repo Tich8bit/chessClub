@@ -1,11 +1,9 @@
 #include "dialogs.h"
 
-#include <QCheckBox>
 #include <QComboBox>
 #include <QDateEdit>
 #include <QDialogButtonBox>
 #include <QFormLayout>
-#include <QHBoxLayout>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QSpinBox>
@@ -100,73 +98,6 @@ void AddPlayerDialog::accept()
     classical = m_classical->value();
     rapid = m_rapid->value();
     blitz = m_blitz->value();
-
-    QDialog::accept();
-}
-
-AddCoachDialog::AddCoachDialog(QWidget *parent)
-    : QDialog(parent)
-{
-    setWindowTitle("Новый тренер");
-    resize(440, 390);
-
-    auto *form = makeLayout<QFormLayout>();
-    m_lastName = makeOwned<QLineEdit>(this);
-    m_firstName = makeOwned<QLineEdit>(this);
-    m_middleName = makeOwned<QLineEdit>(this);
-    m_classical = makeEditableIntSpin(this, 0, 3500, 1500);
-    m_rapid = makeEditableIntSpin(this, 0, 3500, 1500);
-    m_blitz = makeEditableIntSpin(this, 0, 3500, 1500);
-    m_experience = makeEditableIntSpin(this, 0, 80, 5);
-
-    auto *specRow = makeLayout<QHBoxLayout>();
-    m_classicalSpec = makeOwned<QCheckBox>(this, "Классика");
-    m_classicalSpec->setChecked(true);
-    m_rapidSpec = makeOwned<QCheckBox>(this, "Рапид");
-    m_blitzSpec = makeOwned<QCheckBox>(this, "Блиц");
-    specRow->addWidget(m_classicalSpec);
-    specRow->addWidget(m_rapidSpec);
-    specRow->addWidget(m_blitzSpec);
-    specRow->addStretch();
-
-    form->addRow("Фамилия:", m_lastName);
-    form->addRow("Имя:", m_firstName);
-    form->addRow("Отчество:", m_middleName);
-    form->addRow("Рейтинг (классика):", m_classical);
-    form->addRow("Рейтинг (рапид):", m_rapid);
-    form->addRow("Рейтинг (блиц):", m_blitz);
-    form->addRow("Стаж (лет):", m_experience);
-    form->addRow("Специализации:", specRow);
-
-    auto *layout = makeOwned<QVBoxLayout>(this);
-    layout->addLayout(form);
-    layout->addWidget(makeButtons(this));
-}
-
-void AddCoachDialog::accept()
-{
-    if (m_lastName->text().trimmed().isEmpty() || m_firstName->text().trimmed().isEmpty()) {
-        QMessageBox::warning(this, "Проверка", "Фамилия и имя обязательны.");
-        return;
-    }
-
-    specializations.clear();
-    if (m_classicalSpec->isChecked()) specializations.push_back(0);
-    if (m_rapidSpec->isChecked())     specializations.push_back(1);
-    if (m_blitzSpec->isChecked())     specializations.push_back(2);
-
-    if (specializations.isEmpty()) {
-        QMessageBox::warning(this, "Проверка", "Выберите хотя бы одну дисциплину специализации.");
-        return;
-    }
-
-    lastName = m_lastName->text().trimmed();
-    firstName = m_firstName->text().trimmed();
-    middleName = m_middleName->text().trimmed();
-    classical = m_classical->value();
-    rapid = m_rapid->value();
-    blitz = m_blitz->value();
-    experience = m_experience->value();
 
     QDialog::accept();
 }

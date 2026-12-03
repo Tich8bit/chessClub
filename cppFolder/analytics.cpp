@@ -1,94 +1,128 @@
 #include "analytics.h"
-#include "player.h"
-#include "coach.h"
+
 #include <algorithm>
 #include <numeric>
+#include <string>
 
-std::map<std::string, std::vector<std::shared_ptr<Member>>, std::less<>>
-ClubAnalytics::groupPlayersByRole(const ChessClub& club) {
-    std::map<std::string, std::vector<std::shared_ptr<Member>>, std::less<>> groups;
-    for (const auto& p : club.getPlayers()) {
-        groups[p->getRole()].push_back(p);
+std::map<std::string, std::vector<std::shared_ptr<Player>>, std::less<>>
+ClubAnalytics::groupPlayersByRole(const ChessClub& club)
+{
+    std::map<std::string, std::vector<std::shared_ptr<Player>>, std::less<>> grouped;
+    for (const auto& player : club.getPlayers()) {
+        if (!player) {
+            continue;
+        }
+        grouped[player->getRole()].push_back(player);
     }
-    return groups;
+    return grouped;
 }
 
 std::set<std::string, std::less<>>
-ClubAnalytics::getUniqueEventTitles(const ChessClub& club) {
+ClubAnalytics::getUniqueEventTitles(const ChessClub& club)
+{
     std::set<std::string, std::less<>> titles;
-    for (const auto& e : club.getEvents()) {
-        titles.emplace(e->getTitle());
+    for (const auto& tournament : club.getEvents()) {
+        if (!tournament) {
+            continue;
+        }
+        titles.insert(std::string(tournament->getTitle()));
     }
     return titles;
 }
 
-std::vector<std::shared_ptr<Member>>
-ClubAnalytics::findTopNByMetric(const ChessClub& club, size_t n) {
-    std::vector<std::shared_ptr<Member>> sorted;
-    for (const auto& p : club.getPlayers()) {
-        sorted.push_back(p);
+std::vector<std::shared_ptr<Player>>
+ClubAnalytics::findTopNByMetric(const ChessClub& club, size_t n)
+{
+    std::vector<std::shared_ptr<Player>> players;
+    for (const auto& player : club.getPlayers()) {
+        if (player) {
+            players.push_back(player);
+        }
     }
 
-    std::sort(sorted.begin(), sorted.end(),
-        [](const std::shared_ptr<Member>& a, const std::shared_ptr<Member>& b) {
-            return a->calculateMetric() > b->calculateMetric();
-        });
+    std::sort(players.begin(), players.end(),
+              [](const std::shared_ptr<Player>& a, const std::shared_ptr<Player>& b) {
+                  return a->calculateMetric() > b->calculateMetric();
+              });
 
-    if (sorted.size() > n) sorted.resize(n);
-    return sorted;
+    if (players.size() > n) {
+        players.resize(n);
+    }
+    return players;
 }
 
-std::pair<std::shared_ptr<Member>, std::shared_ptr<Member>>
-ClubAnalytics::findMinMaxMetric(const ChessClub& club) {
-    if (club.getPlayers().empty()) return {nullptr, nullptr};
+std::pair<std::shared_ptr<Player>, std::shared_ptr<Player>>
+ClubAnalytics::findMinMaxMetric(const ChessClub& club)
+{
+    std::shared_ptr<Player> minPlayer = nullptr;
+    std::shared_ptr<Player> maxPlayer = nullptr;
 
-    auto [minIt, maxIt] = std::minmax_element(
-        club.getPlayers().begin(), club.getPlayers().end(),
-        [](const std::shared_ptr<Member>& a, const std::shared_ptr<Member>& b) {
-            return a->calculateMetric() < b->calculateMetric();
-        });
+    for (const auto& player : club.getPlayers()) {
+        if (!player) {
+            continue;
+        }
+        if (!minPlayer || player->calculateMetric() < minPlayer->calculateMetric()) {
+            minPlayer = player;
+        }
+        if (!maxPlayer || player->calculateMetric() > maxPlayer->calculateMetric()) {
+            maxPlayer = player;
+        }
+    }
 
-    return {*minIt, *maxIt};
+    return {minPlayer, maxPlayer};
 }
 
-size_t ClubAnalytics::countPlayersWithRatingAbove(const ChessClub& club, int minRating) {
-    return std::count_if(club.getPlayers().begin(), club.getPlayers().end(),
-        [minRating](const std::shared_ptr<Member>& p) {
-            return p->getRatings().getMax() > minRating;
-        });
+size_t
+ClubAnalytics::countPlayersWithRatingAbove(const ChessClub& club, int minRating)
+{
+    const auto& items = club.getPlayers().getItems();
+    return static_cast<size_t>(std::count_if(
+        items.begin(), items.end(),
+        [minRating](const std::shared_ptr<Player>& player) {
+            return player && player->getRatings().getClassical() > minRating;
+        }));
 }
 
-std::vector<std::shared_ptr<Member>>
-ClubAnalytics::filterPlayersByRole(const ChessClub& club, const std::string& role) {
-    std::vector<std::shared_ptr<Member>> result;
-    std::copy_if(club.getPlayers().begin(), club.getPlayers().end(),
-        std::back_inserter(result),
-        [&role](const std::shared_ptr<Member>& p) {
-            return p->getRole() == role;
-        });
+std::vector<std::shared_ptr<Player>>
+ClubAnalytics::filterPlayersByRole(const ChessClub& club, const std::string& role)
+{
+    std::vector<std::shared_ptr<Player>> result;
+    for (const auto& player : club.getPlayers()) {
+        if (player && player->getRole() == role) {
+            result.push_back(player);
+        }
+    }
     return result;
 }
 
-int ClubAnalytics::sumRatings(const ChessClub& club) {
-    return std::accumulate(club.getPlayers().begin(), club.getPlayers().end(), 0,
-        [](int acc, const std::shared_ptr<Member>& p) {
-            return acc + p->getRatings().getMax();
+int
+ClubAnalytics::sumRatings(const ChessClub& club)
+{
+    const auto& items = club.getPlayers().getItems();
+    return std::accumulate(
+        items.begin(), items.end(), 0,
+        [](int acc, const std::shared_ptr<Player>& player) {
+            return player ? acc + player->getRatings().getClassical() : acc;
         });
 }
 
-std::vector<std::shared_ptr<Member>>
-ClubAnalytics::sortByTwoCriteria(const ChessClub& club) {
-    std::vector<std::shared_ptr<Member>> sorted;
-    for (const auto& p : club.getPlayers()) {
-        sorted.push_back(p);
+std::vector<std::shared_ptr<Player>>
+ClubAnalytics::sortByTwoCriteria(const ChessClub& club)
+{
+    std::vector<std::shared_ptr<Player>> players;
+    for (const auto& player : club.getPlayers()) {
+        if (player) {
+            players.push_back(player);
+        }
     }
 
-    std::sort(sorted.begin(), sorted.end(),
-        [](const std::shared_ptr<Member>& a, const std::shared_ptr<Member>& b) {
-            if (a->getRatings().getMax() != b->getRatings().getMax()) {
-                return a->getRatings().getMax() > b->getRatings().getMax();
-            }
-            return a->getGamesPlayed() > b->getGamesPlayed();
-        });
-    return sorted;
+    std::sort(players.begin(), players.end(),
+              [](const std::shared_ptr<Player>& a, const std::shared_ptr<Player>& b) {
+                  if (a->getScore() != b->getScore()) {
+                      return a->getScore() > b->getScore();
+                  }
+                  return a->getFullName() < b->getFullName();
+              });
+
+    return players;
 }

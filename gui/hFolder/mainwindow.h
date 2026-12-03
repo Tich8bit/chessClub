@@ -32,8 +32,6 @@ public:
 
     void openTournamentMatch(QWidget *parent, int tournamentId, int matchId);
     void openStandaloneMatch(int matchId, Tournament::TimeControl control);
-    void openTrainingDetailsById(int trainingId);
-    bool isTrainingMuted(int trainingId) const;
     void logAction(const QString &action);
     void autoPersist();
     void refreshAll();
@@ -41,24 +39,13 @@ public:
 private slots:
     void addPlayer();
     void showPlayerHistory();
-    void showCoachInfo();
     void deletePlayer();
-
-    void addCoach();
-    void deleteCoach();
 
     void addTournament();
     void finishTournament();
     void deleteTournament();
     void enrollPlayer();
     void showTournamentInfo();
-
-    void addTraining();
-    void deleteTraining();
-    void enrollTrainingPlayer();
-    void finishTraining();
-    void cancelTraining();
-    void showTrainingDetails();
 
     void addMatch();
     void playMatch();
@@ -83,9 +70,7 @@ private:
     void refreshCalendar();
 
     void refreshPlayers();
-    void refreshCoaches();
     void refreshTournaments();
-    void refreshTrainings();
     void refreshMatches();
 
     int selectedId(const Tab &tab) const;
@@ -96,16 +81,11 @@ private:
 
     bool isTournamentFinished(int tournamentId) const;
     QString tournamentStatusLabel(int tournamentId) const;
-    bool isTrainingCompleted(int trainingId) const;
-    bool isTrainingCancelled(int trainingId) const;
-    QString trainingStatusLabel(int trainingId) const;
 
     std::unique_ptr<ChessClub> _club;
     QTabWidget *_tabs = nullptr;
     Tab _playersTab;
-    Tab _coachesTab;
     Tab _tournamentsTab;
-    Tab _trainingsTab;
     Tab _matchesTab;
 
     QWidget *_calendarPage = nullptr;
@@ -113,6 +93,4 @@ private:
     QDate _calendarWeekStart;
 
     QSet<int> _finishedTournaments;
-    QSet<int> _completedTrainings;
-    QSet<int> _cancelledTrainings;
 };

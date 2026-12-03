@@ -14,20 +14,15 @@ set(CORE_SOURCES
     "${PROJECT_ROOT}/cppFolder/chessgame.cpp"
     "${PROJECT_ROOT}/cppFolder/chessmove.cpp"
     "${PROJECT_ROOT}/cppFolder/chesspiece.cpp"
-    "${PROJECT_ROOT}/cppFolder/coach.cpp"
     "${PROJECT_ROOT}/cppFolder/dateTime.cpp"
     "${PROJECT_ROOT}/cppFolder/elo.cpp"
-    "${PROJECT_ROOT}/cppFolder/event.cpp"
     "${PROJECT_ROOT}/cppFolder/files.cpp"
     "${PROJECT_ROOT}/cppFolder/match.cpp"
     "${PROJECT_ROOT}/cppFolder/matchResult.cpp"
-    "${PROJECT_ROOT}/cppFolder/member.cpp"
     "${PROJECT_ROOT}/cppFolder/player.cpp"
     "${PROJECT_ROOT}/cppFolder/ratings.cpp"
-    "${PROJECT_ROOT}/cppFolder/specialization.cpp"
     "${PROJECT_ROOT}/cppFolder/tournament.cpp"
     "${PROJECT_ROOT}/cppFolder/tournamentSystem.cpp"
-    "${PROJECT_ROOT}/cppFolder/trainingSession.cpp"
 )
 
 set(GUI_SOURCES
@@ -60,6 +55,8 @@ qt_add_executable(chessClubGui
     ${GUI_SOURCES}
     ${GUI_HEADERS}
 )
+
+target_compile_features(chessClubGui PRIVATE cxx_std_20)
 
 target_include_directories(chessClubGui PRIVATE
     "${PROJECT_ROOT}/hFolder"

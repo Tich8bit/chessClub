@@ -10,12 +10,9 @@
 #include <utility>
 
 #include "chessClub.h"
-#include "coach.h"
 #include "match.h"
-#include "member.h"
 #include "player.h"
 #include "tournament.h"
-#include "trainingSession.h"
 
 namespace {
 
@@ -84,33 +81,6 @@ bool ScheduleValidator::parseDateTimeString(const std::string &s, std::time_t &o
     return false;
 }
 
-bool ScheduleValidator::parseTrainingSchedule(const TrainingSession &tr, std::time_t &outStart, std::time_t &outEnd,
-                                              QDate *outDate, QTime *outStartTime, QTime *outEndTime)
-{
-    const QString topic = QString::fromStdString(std::string(tr.getTopic()));
-    const int openIdx = topic.indexOf('[');
-    const int closeIdx = openIdx >= 0 ? topic.indexOf(']', openIdx + 1) : -1;
-    if (openIdx < 0 || closeIdx < 0) {
-        return false;
-    }
-
-    const std::string inside = topic.mid(openIdx + 1, closeIdx - openIdx - 1).toStdString();
-    QDate d;
-    QTime st;
-    if (!parseDateTimeString(inside + ":00", outStart, d, st)) {
-        return false;
-    }
-
-    const int durMin = std::max(15, tr.getDurationMinutes());
-    outEnd = outStart + static_cast<std::time_t>(durMin) * 60;
-    const QTime et = st.addSecs(durMin * 60);
-
-    if (outDate) *outDate = d;
-    if (outStartTime) *outStartTime = st;
-    if (outEndTime) *outEndTime = et;
-    return true;
-}
-
 int ScheduleValidator::estimatedMatchDurationMin(Tournament::TimeControl ctrl)
 {
     switch (ctrl) {
@@ -171,43 +141,6 @@ QVector<ScheduleSlot> ScheduleValidator::collectActiveSlots(const ChessClub &clu
         const int bId = match->getBlackPlayer()->getId();
         if (wId > 0) slot.memberIds.push_back(wId);
         if (bId > 0 && !slot.memberIds.contains(bId)) slot.memberIds.push_back(bId);
-
-        activeSlots.push_back(std::move(slot));
-    }
-
-    for (const auto &ev : club.getEvents()) {
-        auto tr = std::dynamic_pointer_cast<TrainingSession>(ev);
-        if (!tr || tr->isArchived()) {
-            continue;
-        }
-
-        const QString title = QString::fromStdString(std::string(tr->getTitle()));
-        if (title.contains("отменен", Qt::CaseInsensitive) || title.contains("отменён", Qt::CaseInsensitive)) {
-            continue;
-        }
-
-        std::time_t start = 0, end = 0;
-        if (!parseTrainingSchedule(*tr, start, end)) {
-            continue;
-        }
-
-        ScheduleSlot slot;
-        slot.kind = ScheduleEventKind::Training;
-        slot.eventId = tr->getId();
-        slot.start = start;
-        slot.end = end;
-        slot.label = title.isEmpty()
-            ? QString("Тренировка #%1").arg(tr->getId())
-            : QString("Тренировка «%1»").arg(title);
-
-        if (tr->getCoach() && tr->getCoach()->getId() > 0) {
-            slot.memberIds.push_back(tr->getCoach()->getId());
-        }
-        for (const auto &p : tr->getParticipants()) {
-            if (p && p->getId() > 0 && !slot.memberIds.contains(p->getId())) {
-                slot.memberIds.push_back(p->getId());
-            }
-        }
 
         activeSlots.push_back(std::move(slot));
     }

@@ -8,7 +8,7 @@
 #include <QPalette>
 #include <string>
 
-#include "member.h"
+#include "player.h"
 
 namespace main_window_ui {
 
@@ -22,9 +22,9 @@ QString toQString(std::string_view sv)
     return QString::fromStdString(std::string(sv));
 }
 
-QString memberNameOrDash(const std::shared_ptr<Member> &member)
+QString playerNameOrDash(const std::shared_ptr<Player> &player)
 {
-    return member ? QString::fromStdString(member->getFullName()) : QStringLiteral("—");
+    return player ? QString::fromStdString(player->getFullName()) : QStringLiteral("—");
 }
 
 void prepareSpinAndEditWidgets(QWidget *root)

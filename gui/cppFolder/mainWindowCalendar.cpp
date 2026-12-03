@@ -20,20 +20,16 @@
 #include <utility>
 
 #include "chessClub.h"
-#include "coach.h"
 #include "mainWindowUiHelpers.h"
 #include "mainwindow.h"
 #include "match.h"
-#include "member.h"
 #include "player.h"
 #include "schedulevalidator.h"
-#include "trainingSession.h"
 
 namespace {
 
 using main_window_ui::makeManaged;
 using main_window_ui::makeOwned;
-using main_window_ui::toQString;
 
 struct CalEvent {
     int kind = 1;
@@ -48,7 +44,6 @@ struct CalEvent {
 };
 
 QVector<CalEvent> collectWeekEvents(
-    const MainWindow &window,
     const ChessClub &club,
     const QDate &weekStart,
     const QDate &weekEnd,
@@ -96,42 +91,6 @@ QVector<CalEvent> collectWeekEvents(
         events.push_back(std::move(ev));
     }
 
-    for (const auto &event : club.getEvents()) {
-        auto tr = std::dynamic_pointer_cast<TrainingSession>(event);
-        if (!tr || tr->isArchived()) {
-            continue;
-        }
-        std::time_t sEp = 0, eEp = 0;
-        QDate d;
-        QTime st, et;
-        if (!ScheduleValidator::parseTrainingSchedule(*tr, sEp, eEp, &d, &st, &et)
-            || d < weekStart || d > weekEnd) {
-            continue;
-        }
-
-        CalEvent ev;
-        ev.kind = 3;
-        ev.id = tr->getId();
-        ev.date = d;
-        ev.startTime = st;
-        ev.endTime = et;
-        ev.title = toQString(tr->getTitle());
-        ev.subtitle = tr->getCoach()
-            ? QString("Тренер: %1").arg(QString::fromStdString(tr->getCoach()->getFullName()))
-            : QString("Тренировка");
-        ev.muted = window.isTrainingMuted(tr->getId());
-
-        if (tr->getCoach()) {
-            ev.memberIds.push_back(tr->getCoach()->getId());
-        }
-        for (const auto &p : tr->getParticipants()) {
-            if (p && !ev.memberIds.contains(p->getId())) {
-                ev.memberIds.push_back(p->getId());
-            }
-        }
-        events.push_back(std::move(ev));
-    }
-
     return events;
 }
 
@@ -139,22 +98,17 @@ void handleCalendarEventClick(
     MainWindow &window,
     const ChessClub &club,
     const QMap<int, Tournament::TimeControl> &standaloneMatchControls,
-    int evKind,
     int evId)
 {
-    if (evKind == 1 || evKind == 2) {
-        if (auto m = club.findMatchById(evId)) {
-            if (m->getTournamentId() > 0) {
-                window.openTournamentMatch(&window, m->getTournamentId(), evId);
-            } else {
-                const Tournament::TimeControl ctrl =
-                    standaloneMatchControls.value(evId, Tournament::TimeControl::Rapid);
-                window.openStandaloneMatch(evId, ctrl);
-            }
+    if (auto m = club.findMatchById(evId)) {
+        if (m->getTournamentId() > 0) {
+            window.openTournamentMatch(&window, m->getTournamentId(), evId);
+        } else {
+            const Tournament::TimeControl ctrl =
+                standaloneMatchControls.value(evId, Tournament::TimeControl::Rapid);
+            window.openStandaloneMatch(evId, ctrl);
         }
-        return;
     }
-    window.openTrainingDetailsById(evId);
 }
 
 QPushButton *makeEventChip(
@@ -173,7 +127,7 @@ QPushButton *makeEventChip(
 
     const QString kindLabel = (ev.kind == 1)
         ? QString("Турнирная партия")
-        : ((ev.kind == 2) ? QString("Партия вне турнира") : QString("Тренировка"));
+        : QString("Партия вне турнира");
 
     chip->setToolTip(QString(
         "<b>%1</b> (%2–%3)<br>"
@@ -189,9 +143,6 @@ QPushButton *makeEventChip(
     } else if (ev.kind == 1) {
         bg = "#5a7468";
         border = "#7ea090";
-    } else if (ev.kind == 3) {
-        bg = "#47625d";
-        border = "#6d8f88";
     }
 
     chip->setStyleSheet(QString(
@@ -200,10 +151,9 @@ QPushButton *makeEventChip(
         "QPushButton:hover { border: 2px solid #eef1ea; }")
         .arg(bg, border));
 
-    const int evKind = ev.kind;
     const int evId = ev.id;
-    QObject::connect(chip, &QPushButton::clicked, slotCell, [&window, &club, standaloneMatchControls, evKind, evId]() {
-        handleCalendarEventClick(window, club, standaloneMatchControls, evKind, evId);
+    QObject::connect(chip, &QPushButton::clicked, slotCell, [&window, &club, standaloneMatchControls, evId]() {
+        handleCalendarEventClick(window, club, standaloneMatchControls, evId);
     });
     return chip;
 }
@@ -251,7 +201,6 @@ QWidget *buildCalendarTab(
     kindCombo->addItem("Все события", 0);
     kindCombo->addItem("Турнирные партии", 1);
     kindCombo->addItem("Партии вне турнира", 2);
-    kindCombo->addItem("Тренировки", 3);
     kindCombo->setStyleSheet("padding: 3px 8px; min-height: 22px; font-size: 12px;");
 
     auto *memberCombo = makeOwned<QComboBox>(page);
@@ -302,7 +251,6 @@ QWidget *buildCalendarTab(
 
     addLegendItem("#5a7468", "#7ea090", "Турнир");
     addLegendItem("#6f8360", "#95ad84", "Партия");
-    addLegendItem("#47625d", "#6d8f88", "Тренировка");
     addLegendItem("#5a5848", "#838068", "Завершено / отменено");
     legendBar->addStretch();
     rootLayout->addLayout(legendBar);
@@ -391,7 +339,7 @@ void refreshCalendar(
     const int kindFilter = kindCombo ? kindCombo->currentData().toInt() : 0;
     const int memberFilterId = memberCombo ? memberCombo->currentData().toInt() : -1;
     const QVector<CalEvent> events = collectWeekEvents(
-        window, *club, resolvedWeekStart, weekEnd, standaloneMatchControls);
+        *club, resolvedWeekStart, weekEnd, standaloneMatchControls);
 
     auto *gridContainer = makeManaged<QWidget>();
     auto *grid = makeOwned<QGridLayout>(gridContainer);

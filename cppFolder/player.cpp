@@ -1,29 +1,95 @@
 #include "player.h"
 
+#include "exceptions/exception.h"
+
 Player::Player(int id, std::string_view firstName, std::string_view lastName, std::string_view middleName,
                const Ratings& ratings, int wins, int draws, int losses)
-    : Member(id, firstName, lastName, middleName, ratings, wins, draws, losses) {}
+    : _id(id)
+    , _firstName(firstName)
+    , _lastName(lastName)
+    , _middleName(middleName)
+    , _ratings(ratings)
+    , _wins(wins)
+    , _draws(draws)
+    , _losses(losses) {
+    if (id <= 0) {
+        throw InvalidDataException("ID > 0");
+    }
+    if (firstName.empty() || lastName.empty()) {
+        throw InvalidDataException("имя/фамилия пустые");
+    }
+}
+
+int Player::getId() const { return _id; }
+std::string_view Player::getFirstName() const { return _firstName; }
+std::string_view Player::getLastName() const { return _lastName; }
+std::string_view Player::getMiddleName() const { return _middleName; }
+
+std::string Player::getFullName() const {
+    std::string res(_lastName);
+    if (!_firstName.empty()) {
+        res += " ";
+        res += _firstName;
+    }
+    if (!_middleName.empty()) {
+        res += " ";
+        res += _middleName;
+    }
+    return res;
+}
 
 std::string Player::getRole() const { return "Игрок"; }
+
+const Ratings& Player::getRatings() const { return _ratings; }
+int Player::getWins() const { return _wins; }
+int Player::getDraws() const { return _draws; }
+int Player::getLosses() const { return _losses; }
+int Player::getGamesPlayed() const { return _wins + _draws + _losses; }
+
+double Player::getScore() const {
+    const int games = getGamesPlayed();
+    if (games == 0) {
+        return 0.0;
+    }
+    return (_wins + 0.5 * _draws) / games;
+}
+
 double Player::calculateMetric() const { return static_cast<double>(_ratings.getMax()); }
 std::string Player::getMetricName() const { return "Максимальный рейтинг"; }
 
-void Player::printInfo(std::ostream& os) const {
-    os << "\n  Рейтинги: " << _ratings << "\n  В/Н/П: " << _wins << "/" << _draws << "/" << _losses << "\n  Очки: " << getScore();
+void Player::recordGame(double score) {
+    if (score >= 1.0) {
+        ++_wins;
+    } else if (score > 0.0) {
+        ++_draws;
+    } else {
+        ++_losses;
+    }
 }
 
-void Player::applyTrainingBonus(const std::vector<Coach::Discipline>& disciplines, int boost) {
-    int classical = _ratings.getClassical();
-    int rapid = _ratings.getRapid();
-    int blitz = _ratings.getBlitz();
+void Player::setRatings(const Ratings& ratings) {
+    _ratings = ratings;
+}
 
-    for (Coach::Discipline d : disciplines) {
-        switch (d) {
-        case Coach::Discipline::Classical: classical += boost; break;
-        case Coach::Discipline::Rapid:     rapid += boost; break;
-        case Coach::Discipline::Blitz:     blitz += boost; break;
-        }
-    }
+void Player::resetStatistics() {
+    _wins = 0;
+    _draws = 0;
+    _losses = 0;
+}
 
-    _ratings = Ratings(classical, rapid, blitz);
+bool Player::isArchived() const { return _archived; }
+void Player::setArchived(bool archived) { _archived = archived; }
+
+void Player::printInfo(std::ostream& os) const {
+    os << "\n  Рейтинги: " << _ratings
+       << "\n  В/Н/П: " << _wins << "/" << _draws << "/" << _losses
+       << "\n  Очки: " << getScore();
+}
+
+std::ostream& operator<<(std::ostream& os, const Player& p) {
+    os << "[" << p.getRole() << "] " << p.getFullName()
+       << " | ID: " << p._id
+       << " | Метрика: " << p.calculateMetric();
+    p.printInfo(os);
+    return os;
 }
