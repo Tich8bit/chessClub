@@ -4,6 +4,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCalendarWidget>
+#include <QCloseEvent>
 #include <QComboBox>
 #include <QDate>
 #include <QDateEdit>
@@ -228,6 +229,11 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow() = default;
 
+void MainWindow::markDirty()
+{
+    _dirty = true;
+}
+
 int MainWindow::startupChoice()
 {
     QMessageBox box;
@@ -290,14 +296,14 @@ void MainWindow::applyStartup(int mode)
                     eloAppliedTournaments().insert(tournament->getId());
                 }
             }
-            autoPersist();
+            _dirty = false;
         } catch (const ChessException &e) {
             QMessageBox::warning(this, "Загрузка", e.what());
         }
     } else if (mode == 2) {
         createTestClub(*_club);
         _finishedTournaments.insert(1);
-        autoPersist();
+        _dirty = true;
     }
 
     refreshAll();
@@ -345,15 +351,56 @@ void MainWindow::populateTournamentParticipantsFromMatches()
 
 void MainWindow::autoPersist()
 {
+    markDirty();
+}
+
+void MainWindow::saveAndExit()
+{
     if (!_club) {
+        close();
         return;
     }
 
     try {
         StorageManager::saveState(filePath(STATE_FILE).toStdString(), *_club);
         StorageManager::generateReport(filePath(REPORT_FILE).toStdString(), *_club);
+        _dirty = false;
+        logAction("сохранены изменения и выполнен выход");
+        _exitingBySave = true;
+        close();
     } catch (const ChessException &e) {
-        statusBar()->showMessage(QString("Ошибка автосохранения: %1").arg(e.what()), 5000);
+        QMessageBox::warning(this, "Ошибка сохранения", e.what());
+    }
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    if (!event) {
+        return;
+    }
+
+    if (_exitingBySave || !_dirty) {
+        event->accept();
+        return;
+    }
+
+    QMessageBox box(this);
+    box.setWindowTitle("Несохранённые изменения");
+    box.setText("Есть несохранённые изменения.");
+    box.setInformativeText("Сохранить изменения в club.txt перед выходом?");
+
+    auto *saveBtn = box.addButton("Сохранить и выйти", QMessageBox::AcceptRole);
+    auto *discardBtn = box.addButton("Не сохранять", QMessageBox::DestructiveRole);
+    auto *cancelBtn = box.addButton("Отмена", QMessageBox::RejectRole);
+    box.exec();
+
+    if (box.clickedButton() == saveBtn) {
+        event->ignore();
+        saveAndExit();
+    } else if (box.clickedButton() == discardBtn) {
+        event->accept();
+    } else {
+        event->ignore();
     }
 }
 
@@ -391,6 +438,7 @@ void MainWindow::refreshCalendar()
 void MainWindow::buildUi()
 {
     auto *fileMenu = menuBar()->addMenu("Файл");
+    fileMenu->addAction("Сохранить и выйти", this, &MainWindow::saveAndExit);
     fileMenu->addAction("Отчёт", this, &MainWindow::makeReport);
     fileMenu->addSeparator();
     fileMenu->addAction("Выход", this, &QWidget::close);
@@ -399,8 +447,23 @@ void MainWindow::buildUi()
     adminMenu->addAction("Архив", this, [this]() { openArchiveDialog(); });
     adminMenu->addAction("Открыть журнал (логи)", this, &MainWindow::viewLog);
 
-    _tabs = makeOwned<QTabWidget>(this);
-    setCentralWidget(_tabs);
+    auto *rootContainer = makeManaged<QWidget>(this);
+    auto *rootLayout = makeOwned<QVBoxLayout>(rootContainer);
+    rootLayout->setContentsMargins(6, 6, 6, 6);
+    rootLayout->setSpacing(6);
+
+    _tabs = makeOwned<QTabWidget>(rootContainer);
+    rootLayout->addWidget(_tabs, 1);
+
+    auto *bottomBar = makeManaged<QHBoxLayout>();
+    bottomBar->addStretch();
+    auto *saveExitBtn = makeOwned<QPushButton>(rootContainer, "Сохранить и выйти");
+    saveExitBtn->setFixedWidth(190);
+    bottomBar->addWidget(saveExitBtn);
+    rootLayout->addLayout(bottomBar);
+
+    connect(saveExitBtn, &QPushButton::clicked, this, &MainWindow::saveAndExit);
+    setCentralWidget(rootContainer);
 
     auto attachSideActions = [](QWidget *page, QTableView *view, const QVector<QPushButton *> &buttons) {
         auto *rootLayout = qobject_cast<QVBoxLayout *>(page->layout());

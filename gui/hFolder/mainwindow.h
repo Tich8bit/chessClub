@@ -1,10 +1,11 @@
 #pragma once
 
+#include <QCloseEvent>
 #include <QDate>
 #include <QMainWindow>
+#include <QSet>
 #include <QString>
 #include <QStringList>
-#include <QSet>
 #include <memory>
 
 #include "tournament.h"
@@ -36,7 +37,12 @@ public:
     void autoPersist();
     void refreshAll();
 
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
 private slots:
+    void saveAndExit();
+
     void addPlayer();
     void showPlayerHistory();
     void deletePlayer();
@@ -73,6 +79,8 @@ private:
     void refreshTournaments();
     void refreshMatches();
 
+    void markDirty();
+
     int selectedId(const Tab &tab) const;
     void message(const QString &text);
     void openTextFileDialog(const QString &title, const QString &path);
@@ -83,6 +91,9 @@ private:
     QString tournamentStatusLabel(int tournamentId) const;
 
     std::unique_ptr<ChessClub> _club;
+    bool _dirty = false;
+    bool _exitingBySave = false;
+
     QTabWidget *_tabs = nullptr;
     Tab _playersTab;
     Tab _tournamentsTab;
