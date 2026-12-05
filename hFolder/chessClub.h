@@ -62,6 +62,7 @@ public:
     bool playMove(int matchId, const std::string& uci);
     bool resignMatch(int matchId, bool whiteSide);
     bool agreeDraw(int matchId);
+    bool flagMatchByTimeout(int matchId, bool whiteTimedOut);
     bool undoMove(int matchId) const;
 
     std::vector<std::shared_ptr<Player>> sortedPlayers(SortKey key, bool ascending = true) const;

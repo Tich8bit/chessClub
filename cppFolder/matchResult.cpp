@@ -17,6 +17,7 @@ MatchResult::Reason sanitizeReason(MatchResult::Result result, MatchResult::Reas
     case Reason::DrawAgreement:
     case Reason::Stalemate:
     case Reason::Manual:
+    case Reason::InsufficientMaterial:
         return reason;
     default:
         return Reason::None;
@@ -60,13 +61,14 @@ double MatchResult::getBlackScore() const {
 std::string MatchResult::reasonToString() const {
     using enum MatchResult::Reason;
     switch (_reason) {
-    case None:          return "";
-    case Checkmate:     return "мат";
-    case Resignation:   return "сдача";
-    case Timeout:       return "время";
-    case DrawAgreement: return "по соглашению";
-    case Stalemate:     return "пат";
-    case Manual:        return "вручную";
+    case None:               return "";
+    case Checkmate:          return "мат";
+    case Resignation:        return "сдача";
+    case Timeout:            return "время";
+    case DrawAgreement:      return "по соглашению";
+    case Stalemate:          return "пат";
+    case Manual:             return "вручную";
+    case InsufficientMaterial: return "недостаток материала";
     }
     return "";
 }

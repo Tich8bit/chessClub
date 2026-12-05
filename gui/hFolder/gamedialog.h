@@ -69,10 +69,6 @@ private:
     void clearSelection();
     QString askPromotion() const;
     void updateNavigation();
-    QString resolveMoveUci(int fromSquare, int toSquare) const;
-    void updateMatchEndReason();
-    void tryExecuteMove(int targetSquare);
-    void selectPieceSquare(int square);
 
     ChessClub *_club = nullptr;
     int _matchId = -1;

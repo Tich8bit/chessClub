@@ -12,7 +12,8 @@ public:
         Timeout = 3,
         DrawAgreement = 4,
         Stalemate = 5,
-        Manual = 6
+        Manual = 6,
+        InsufficientMaterial = 7
     };
 
     MatchResult();

@@ -27,9 +27,6 @@
 
 namespace {
 
-using enum MatchResult::Reason;
-using enum Tournament::TimeControl;
-
 template <typename T, typename Parent, typename... Args>
 T *makeOwned(Parent *parent, Args &&...args)
 {
@@ -68,9 +65,9 @@ int squareIndex(const QString &name)
 QString controlLabel(Tournament::TimeControl control)
 {
     switch (control) {
-    case Blitz:   return "Блиц";
-    case Rapid:   return "Рапид";
-    case Classic: return "Классика";
+    case Tournament::TimeControl::Blitz:   return "Блиц";
+    case Tournament::TimeControl::Rapid:   return "Рапид";
+    case Tournament::TimeControl::Classic: return "Классика";
     }
     return "Рапид";
 }
@@ -80,9 +77,9 @@ QString controlLabel(Tournament::TimeControl control)
 int GameDialog::initialSecondsForControl(Tournament::TimeControl control)
 {
     switch (control) {
-    case Blitz:   return 3 * 60;
-    case Rapid:   return 10 * 60;
-    case Classic: return 30 * 60;
+    case Tournament::TimeControl::Blitz:   return 3 * 60;
+    case Tournament::TimeControl::Rapid:   return 10 * 60;
+    case Tournament::TimeControl::Classic: return 30 * 60;
     }
     return 10 * 60;
 }
@@ -348,8 +345,9 @@ void GameDialog::onAutoPlayTick()
     }
 }
 
-void GameDialog::onAutoIntervalChanged([[maybe_unused]] int index)
+void GameDialog::onAutoIntervalChanged(int index)
 {
+    Q_UNUSED(index);
     if (!_intervalCombo || !_autoPlayTimer) {
         return;
     }
@@ -416,10 +414,7 @@ void GameDialog::onClockTick()
 
         const bool whiteTimedOut = (_whiteSecondsLeft <= 0);
         if (_club) {
-            _club->resignMatch(_matchId, whiteTimedOut);
-            if (auto match = _club->findMatchById(_matchId)) {
-                match->setResult(match->getResult().getResult(), Timeout);
-            }
+            _club->flagMatchByTimeout(_matchId, whiteTimedOut);
         }
         _editable = false;
         clearSelection();
@@ -626,94 +621,6 @@ QString GameDialog::askPromotion() const
     return "n";
 }
 
-QString GameDialog::resolveMoveUci(int fromSquare, int toSquare) const
-{
-    if (!_game) {
-        return QString();
-    }
-
-    const QString prefix = squareName(fromSquare) + squareName(toSquare);
-    for (const auto &candidate : _game->legalMoves()) {
-        const QString text = QString::fromStdString(candidate);
-        if (text.startsWith(prefix)) {
-            return text;
-        }
-    }
-    return QString();
-}
-
-void GameDialog::updateMatchEndReason()
-{
-    if (!_club || !_game || !_game->isOver()) {
-        return;
-    }
-
-    auto match = _club->findMatchById(_matchId);
-    if (!match || !match->getResult().isPlayed() || match->getResult().getReason() != None) {
-        return;
-    }
-
-    const auto reason = _game->inCheck() ? Checkmate : Stalemate;
-    match->setResult(match->getResult().getResult(), reason);
-}
-
-void GameDialog::tryExecuteMove(int targetSquare)
-{
-    QString uci = resolveMoveUci(_selected, targetSquare);
-    if (uci.isEmpty()) {
-        clearSelection();
-        refresh();
-        return;
-    }
-
-    if (uci.size() == 5) {
-        const QString promotion = askPromotion();
-        if (promotion.isEmpty()) {
-            clearSelection();
-            refresh();
-            return;
-        }
-        uci = uci.left(4) + promotion;
-    }
-
-    try {
-        if (_club) {
-            _club->playMove(_matchId, uci.toStdString());
-            updateMatchEndReason();
-        }
-    } catch (const ChessException &e) {
-        QMessageBox::warning(this, "Ход", e.what());
-    }
-
-    clearSelection();
-    refresh();
-}
-
-void GameDialog::selectPieceSquare(int square)
-{
-    const char piece = _game->pieceAt(square);
-    const bool whitePiece = piece >= 'A' && piece <= 'Z';
-
-    if (piece == '.' || whitePiece != _game->whiteToMove()) {
-        clearSelection();
-        refresh();
-        return;
-    }
-
-    _selected = square;
-    _targets.clear();
-
-    const QString from = squareName(square);
-    for (const auto &candidate : _game->legalMoves()) {
-        const QString text = QString::fromStdString(candidate);
-        if (text.startsWith(from)) {
-            _targets.insert(squareIndex(text.mid(2, 2)));
-        }
-    }
-
-    refresh();
-}
-
 void GameDialog::onSquareClicked(int square)
 {
     if (!_editable || !_game || _game->isOver()) {
@@ -721,11 +628,62 @@ void GameDialog::onSquareClicked(int square)
     }
 
     if (_selected >= 0 && _targets.contains(square)) {
-        tryExecuteMove(square);
+        const QString from = squareName(_selected);
+        const QString to = squareName(square);
+
+        QString uci;
+        for (const auto &candidate : _game->legalMoves()) {
+            const QString text = QString::fromStdString(candidate);
+            if (text.startsWith(from + to)) {
+                uci = text;
+                break;
+            }
+        }
+
+        if (!uci.isEmpty()) {
+            if (uci.size() == 5) {
+                const QString promotion = askPromotion();
+                if (promotion.isEmpty()) {
+                    clearSelection();
+                    refresh();
+                    return;
+                }
+                uci = uci.left(4) + promotion;
+            }
+
+            try {
+                if (_club) {
+                    _club->playMove(_matchId, uci.toStdString());
+                }
+            } catch (const ChessException &e) {
+                QMessageBox::warning(this, "Ход", e.what());
+            }
+        }
+
+        clearSelection();
+        refresh();
         return;
     }
 
-    selectPieceSquare(square);
+    const char piece = _game->pieceAt(square);
+    const bool whitePiece = piece >= 'A' && piece <= 'Z';
+
+    if (piece != '.' && whitePiece == _game->whiteToMove()) {
+        _selected = square;
+        _targets.clear();
+
+        const QString from = squareName(square);
+        for (const auto &candidate : _game->legalMoves()) {
+            const QString text = QString::fromStdString(candidate);
+            if (text.startsWith(from)) {
+                _targets.insert(squareIndex(text.mid(2, 2)));
+            }
+        }
+    } else {
+        clearSelection();
+    }
+
+    refresh();
 }
 
 void GameDialog::undoMove()
@@ -757,9 +715,6 @@ void GameDialog::resign()
 
     if (_club) {
         _club->resignMatch(_matchId, whiteResigns);
-        if (auto match = _club->findMatchById(_matchId)) {
-            match->setResult(match->getResult().getResult(), Resignation);
-        }
     }
     clearSelection();
     refresh();
@@ -781,9 +736,6 @@ void GameDialog::drawAgree()
 
     if (_club) {
         _club->agreeDraw(_matchId);
-        if (auto match = _club->findMatchById(_matchId)) {
-            match->setResult(match->getResult().getResult(), DrawAgreement);
-        }
     }
     clearSelection();
     refresh();

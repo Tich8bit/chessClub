@@ -1,98 +1,164 @@
 #include "chessgame.h"
 
-#include <string>
-#include <vector>
+#include <cctype>
+#include <cstdlib>
+#include <utility>
 
 #include "chessboard.h"
 #include "chessmove.h"
 #include "chesspiece.h"
 
+namespace {
+
+int parseSquare(const std::string& s, size_t offset)
+{
+    if (offset + 1 >= s.size()) {
+        return -1;
+    }
+    const char fc = static_cast<char>(std::tolower(static_cast<unsigned char>(s[offset])));
+    const char rc = s[offset + 1];
+    if (fc < 'a' || fc > 'h' || rc < '1' || rc > '8') {
+        return -1;
+    }
+    return (rc - '1') * 8 + (fc - 'a');
+}
+
+PieceType parsePromotion(const std::string& uci)
+{
+    if (uci.size() < 5) {
+        return PieceType::None;
+    }
+    switch (std::tolower(static_cast<unsigned char>(uci[4]))) {
+    case 'q': return PieceType::Queen;
+    case 'r': return PieceType::Rook;
+    case 'b': return PieceType::Bishop;
+    case 'n': return PieceType::Knight;
+    default:  return PieceType::None;
+    }
+}
+
+std::string formatUci(const ChessMove& m)
+{
+    if (m.from < 0 || m.from >= 64 || m.to < 0 || m.to >= 64) {
+        return {};
+    }
+    std::string out;
+    out.push_back(static_cast<char>('a' + (m.from % 8)));
+    out.push_back(static_cast<char>('1' + (m.from / 8)));
+    out.push_back(static_cast<char>('a' + (m.to % 8)));
+    out.push_back(static_cast<char>('1' + (m.to / 8)));
+
+    if (m.promotion != PieceType::None) {
+        char pc = 'q';
+        switch (m.promotion) {
+        case PieceType::Queen:  pc = 'q'; break;
+        case PieceType::Rook:   pc = 'r'; break;
+        case PieceType::Bishop: pc = 'b'; break;
+        case PieceType::Knight: pc = 'n'; break;
+        default:                pc = 'q'; break;
+        }
+        out.push_back(pc);
+    }
+    return out;
+}
+
+} // namespace
+
 struct ChessGame::Impl {
     ChessBoard board;
-    std::vector<std::string> uciMoves;
-
+    std::vector<std::string> moves;
     Status status = Status::InProgress;
-    EndReason reason = EndReason::None;
+    EndReason endReason = EndReason::None;
     bool whiteWon = false;
     bool blackWon = false;
 
-    void resetState()
+    void refreshState()
     {
-        board.reset();
-        uciMoves.clear();
-        status = Status::InProgress;
-        reason = EndReason::None;
-        whiteWon = false;
-        blackWon = false;
-    }
-
-    void updateEndState()
-    {
-        if (status == Status::Resigned || (status == Status::Draw && reason == EndReason::Agreement)) {
+        if (status == Status::Resigned || status == Status::Draw) {
             return;
         }
 
-        const auto state = board.evaluateState();
-        if (state == ChessBoard::PositionState::Checkmate) {
+        const auto pos = board.evaluateState();
+        if (pos == ChessBoard::PositionState::Checkmate) {
             status = Status::Checkmate;
-            reason = EndReason::Checkmate;
-            if (board.whiteToMove()) {
-                whiteWon = false;
-                blackWon = true;
-            } else {
-                whiteWon = true;
-                blackWon = false;
-            }
-        } else if (state == ChessBoard::PositionState::Stalemate) {
-            status = Status::Draw;
-            reason = EndReason::Stalemate;
-            whiteWon = false;
-            blackWon = false;
-        } else if (state == ChessBoard::PositionState::InsufficientMaterial) {
-            status = Status::Draw;
-            reason = EndReason::InsufficientMaterial;
-            whiteWon = false;
-            blackWon = false;
-        } else {
-            status = Status::InProgress;
-            reason = EndReason::None;
-            whiteWon = false;
-            blackWon = false;
+            endReason = EndReason::Checkmate;
+            const bool whiteMated = board.whiteToMove();
+            whiteWon = !whiteMated;
+            blackWon = whiteMated;
+            return;
         }
+
+        if (pos == ChessBoard::PositionState::Stalemate) {
+            status = Status::Stalemate;
+            endReason = EndReason::Stalemate;
+            whiteWon = false;
+            blackWon = false;
+            return;
+        }
+
+        if (pos == ChessBoard::PositionState::InsufficientMaterial) {
+            status = Status::Draw;
+            endReason = EndReason::InsufficientMaterial;
+            whiteWon = false;
+            blackWon = false;
+            return;
+        }
+
+        status = Status::InProgress;
+        endReason = EndReason::None;
+        whiteWon = false;
+        blackWon = false;
     }
 };
 
 ChessGame::ChessGame()
     : _impl(std::make_unique<Impl>())
 {
-    _impl->resetState();
+    _impl->refreshState();
 }
 
 ChessGame::~ChessGame() = default;
 
 bool ChessGame::makeMove(const std::string& uci)
 {
-    if (isOver()) {
+    if (!_impl || isOver()) {
         return false;
     }
 
-    const ChessMove move = ChessMove::fromUci(uci);
-    if (move.from < 0 || move.to < 0) {
+    const int fromSq = parseSquare(uci, 0);
+    const int toSq = parseSquare(uci, 2);
+    if (fromSq < 0 || toSq < 0) {
         return false;
+    }
+
+    ChessMove move;
+    move.from = fromSq;
+    move.to = toSq;
+    move.promotion = parsePromotion(uci);
+
+    const ChessPiece movingPiece = _impl->board.pieceAt(fromSq);
+    if (movingPiece.type == PieceType::Pawn
+        && (toSq / 8 == 7 || toSq / 8 == 0)
+        && move.promotion == PieceType::None) {
+        move.promotion = PieceType::Queen;
     }
 
     if (!_impl->board.makeMove(move)) {
         return false;
     }
 
-    _impl->uciMoves.push_back(move.toUci());
-    _impl->updateEndState();
+    std::string recorded = uci;
+    if (move.promotion != PieceType::None && recorded.size() < 5) {
+        recorded = formatUci(move);
+    }
+    _impl->moves.push_back(std::move(recorded));
+    _impl->refreshState();
     return true;
 }
 
 bool ChessGame::undoMove()
 {
-    if (_impl->uciMoves.empty() || _impl->status == Status::Resigned) {
+    if (!_impl || _impl->moves.empty()) {
         return false;
     }
 
@@ -100,110 +166,136 @@ bool ChessGame::undoMove()
         return false;
     }
 
-    _impl->uciMoves.pop_back();
-    _impl->updateEndState();
+    _impl->moves.pop_back();
+    _impl->status = Status::InProgress;
+    _impl->endReason = EndReason::None;
+    _impl->whiteWon = false;
+    _impl->blackWon = false;
+    _impl->refreshState();
     return true;
 }
 
 void ChessGame::resign(bool whiteSide)
 {
-    if (isOver()) {
+    if (!_impl) {
         return;
     }
     _impl->status = Status::Resigned;
-    _impl->reason = EndReason::Resignation;
+    _impl->endReason = EndReason::Resignation;
     _impl->whiteWon = !whiteSide;
     _impl->blackWon = whiteSide;
 }
 
 void ChessGame::agreeDraw()
 {
-    if (isOver()) {
+    if (!_impl) {
         return;
     }
     _impl->status = Status::Draw;
-    _impl->reason = EndReason::Agreement;
+    _impl->endReason = EndReason::Agreement;
     _impl->whiteWon = false;
     _impl->blackWon = false;
 }
 
 bool ChessGame::isOver() const
 {
-    return _impl->status != Status::InProgress;
+    return _impl && _impl->status != Status::InProgress;
 }
 
 ChessGame::Status ChessGame::status() const
 {
-    return _impl->status;
+    return _impl ? _impl->status : Status::InProgress;
 }
 
 ChessGame::EndReason ChessGame::endReason() const
 {
-    return _impl->reason;
+    return _impl ? _impl->endReason : EndReason::None;
 }
 
 bool ChessGame::whiteWon() const
 {
-    return _impl->whiteWon;
+    return _impl && _impl->whiteWon;
 }
 
 bool ChessGame::blackWon() const
 {
-    return _impl->blackWon;
+    return _impl && _impl->blackWon;
 }
 
 bool ChessGame::inCheck() const
 {
-    return _impl->board.inCheck(_impl->board.whiteToMove());
+    return _impl && _impl->board.inCheck(_impl->board.whiteToMove());
 }
 
 bool ChessGame::whiteToMove() const
 {
-    return _impl->board.whiteToMove();
+    return _impl && _impl->board.whiteToMove();
 }
 
 std::string ChessGame::fen() const
 {
-    return _impl->board.toFen();
+    return _impl ? _impl->board.toFen() : std::string();
 }
 
 std::vector<std::string> ChessGame::legalMoves() const
 {
-    std::vector<std::string> result;
-    if (isOver()) {
-        return result;
+    std::vector<std::string> out;
+    if (!_impl || isOver()) {
+        return out;
     }
 
-    const auto moves = _impl->board.legalMoves();
-    result.reserve(moves.size());
-    for (const auto& m : moves) {
-        result.push_back(m.toUci());
+    const auto list = _impl->board.legalMoves();
+    out.reserve(list.size());
+    for (const auto& m : list) {
+        out.push_back(formatUci(m));
     }
-    return result;
+    return out;
 }
 
 const std::vector<std::string>& ChessGame::history() const
 {
-    return _impl->uciMoves;
+    static const std::vector<std::string> empty;
+    return _impl ? _impl->moves : empty;
 }
 
 char ChessGame::pieceAt(int square) const
 {
-    return _impl->board.pieceAt(square).toChar();
+    if (!_impl) {
+        return '.';
+    }
+    const ChessPiece p = _impl->board.pieceAt(square);
+    return p.isEmpty() ? '.' : p.toChar();
 }
 
 int ChessGame::kingSquare(bool white) const
 {
-    return _impl->board.kingSquare(white);
+    return _impl ? _impl->board.kingSquare(white) : -1;
 }
 
 bool ChessGame::replay(const std::vector<std::string>& moves)
 {
-    _impl->resetState();
-    for (const auto& uci : moves) {
-        if (!makeMove(uci)) {
+    if (!_impl) {
+        return false;
+    }
+
+    _impl->board.reset();
+    _impl->moves.clear();
+    _impl->status = Status::InProgress;
+    _impl->endReason = EndReason::None;
+    _impl->whiteWon = false;
+    _impl->blackWon = false;
+
+    for (const auto& m : moves) {
+        if (!makeMove(m)) {
+            _impl->board.reset();
+            _impl->moves.clear();
+            _impl->status = Status::InProgress;
+            _impl->endReason = EndReason::None;
+            _impl->whiteWon = false;
+            _impl->blackWon = false;
             return false;
         }
     }
+
     return true;
 }

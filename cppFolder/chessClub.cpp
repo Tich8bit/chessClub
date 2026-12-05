@@ -1,121 +1,43 @@
 #include "chessClub.h"
 
 #include <algorithm>
-#include <charconv>
-#include <chrono>
-#include <format>
+#include <cstdio>
+#include <ctime>
 #include <iostream>
 #include <map>
-#include <string_view>
+#include <stdexcept>
 #include <utility>
 
 #include "chessgame.h"
 #include "elo.h"
 #include "exceptions/exception.h"
+#include "player.h"
 
 namespace {
 
-int parseIntView(std::string_view sv, bool& ok)
-{
-    int value = 0;
-    const auto* begin = sv.data();
-    const auto* end = begin + sv.size();
-    const auto [ptr, ec] = std::from_chars(begin, end, value);
-    if (ec != std::errc{} || ptr != end) {
-        ok = false;
-        return 0;
-    }
-    ok = true;
-    return value;
-}
-
 std::time_t makeLocalTimeT(int year, int month, int day, int hour, int minute, int second)
 {
-    namespace chr = std::chrono;
-    const auto ymd = chr::year{year} / month / day;
-    if (!ymd.ok()) {
-        return 0;
-    }
-    const auto localTp = chr::local_days{ymd}
-        + chr::hours{hour}
-        + chr::minutes{minute}
-        + chr::seconds{second};
-    try {
-        const auto sysTp = chr::current_zone()->to_sys(localTp);
-        return chr::system_clock::to_time_t(sysTp);
-    } catch (...) {
-        return 0;
-    }
-}
-
-bool parseDatePart(std::string_view part, int& day, int& month, int& year)
-{
-    const auto d1 = part.find('.');
-    if (d1 == std::string_view::npos) {
-        return false;
-    }
-    const auto d2 = part.find('.', d1 + 1);
-    if (d2 == std::string_view::npos) {
-        return false;
-    }
-    bool ok1 = false;
-    bool ok2 = false;
-    bool ok3 = false;
-    day = parseIntView(part.substr(0, d1), ok1);
-    month = parseIntView(part.substr(d1 + 1, d2 - d1 - 1), ok2);
-    year = parseIntView(part.substr(d2 + 1), ok3);
-    return ok1 && ok2 && ok3;
-}
-
-bool parseTimePart(std::string_view part, int& hour, int& minute, int& second)
-{
-    hour = 0;
-    minute = 0;
-    second = 0;
-
-    const auto c1 = part.find(':');
-    if (c1 == std::string_view::npos) {
-        return false;
-    }
-    const auto c2 = part.find(':', c1 + 1);
-    bool okH = false;
-    bool okM = false;
-    bool okS = true;
-    hour = parseIntView(part.substr(0, c1), okH);
-    if (c2 == std::string_view::npos) {
-        minute = parseIntView(part.substr(c1 + 1), okM);
-    } else {
-        minute = parseIntView(part.substr(c1 + 1, c2 - c1 - 1), okM);
-        second = parseIntView(part.substr(c2 + 1), okS);
-    }
-    return okH && okM && okS;
+    std::tm tmVal{};
+    tmVal.tm_year = year - 1900;
+    tmVal.tm_mon = month - 1;
+    tmVal.tm_mday = day;
+    tmVal.tm_hour = hour;
+    tmVal.tm_min = minute;
+    tmVal.tm_sec = second;
+    tmVal.tm_isdst = -1;
+    return std::mktime(&tmVal);
 }
 
 std::time_t dateTimeToTimeT(const DateTime& dt)
 {
     const std::string s = dt.toString();
-    const std::string_view sv(s);
-    const auto spacePos = sv.find(' ');
-
-    int day = 0;
-    int month = 0;
-    int year = 0;
-    int hour = 0;
-    int minute = 0;
-    int second = 0;
-
-    if (spacePos == std::string_view::npos) {
-        if (parseDatePart(sv, day, month, year)) {
-            return makeLocalTimeT(year, month, day, 0, 0, 0);
-        }
-        return makeLocalTimeT(2026, 1, 1, 12, 0, 0);
-    }
-
-    if (parseDatePart(sv.substr(0, spacePos), day, month, year)
-        && parseTimePart(sv.substr(spacePos + 1), hour, minute, second)) {
+    int day = 0, month = 0, year = 0, hour = 0, minute = 0, second = 0;
+    if (std::sscanf(s.c_str(), "%d.%d.%d %d:%d:%d", &day, &month, &year, &hour, &minute, &second) >= 5) {
         return makeLocalTimeT(year, month, day, hour, minute, second);
     }
-
+    if (std::sscanf(s.c_str(), "%d.%d.%d", &day, &month, &year) == 3) {
+        return makeLocalTimeT(year, month, day, 0, 0, 0);
+    }
     return makeLocalTimeT(2026, 1, 1, 12, 0, 0);
 }
 
@@ -137,29 +59,29 @@ bool intervalsOverlap(std::time_t aStart, std::time_t aEnd, std::time_t bStart, 
     return (aStart < bEnd) && (bStart < aEnd);
 }
 
-bool isPlayerInMatch(const Match& match, int playerId)
+MatchResult::Reason toMatchReason(ChessGame::EndReason reason)
 {
-    const bool inWhite = match.getWhitePlayer() && match.getWhitePlayer()->getId() == playerId;
-    const bool inBlack = match.getBlackPlayer() && match.getBlackPlayer()->getId() == playerId;
-    return inWhite || inBlack;
-}
+    using GameReason = ChessGame::EndReason;
+    using MatchReason = MatchResult::Reason;
 
-bool hasPlayerHistoryInCollection(const Collection<Match>& matches,
-                                  const Collection<Tournament>& tournaments,
-                                  int playerId)
-{
-    const bool inMatches = std::any_of(matches.begin(), matches.end(),
-                                       [playerId](const auto& m) { return m && isPlayerInMatch(*m, playerId); });
-    if (inMatches) {
-        return true;
+    switch (reason) {
+    case GameReason::Checkmate:
+        return MatchReason::Checkmate;
+    case GameReason::Stalemate:
+        return MatchReason::Stalemate;
+    case GameReason::InsufficientMaterial:
+        return MatchReason::InsufficientMaterial;
+    case GameReason::Resignation:
+        return MatchReason::Resignation;
+    case GameReason::Agreement:
+        return MatchReason::DrawAgreement;
+    case GameReason::FiftyMoves:
+    case GameReason::Repetition:
+        return MatchReason::DrawAgreement;
+    case GameReason::None:
+    default:
+        return MatchReason::None;
     }
-
-    for (const auto& tournament : tournaments) {
-        if (tournament && tournament->hasParticipant(playerId)) {
-            return true;
-        }
-    }
-    return false;
 }
 
 } // namespace
@@ -205,9 +127,9 @@ int ChessClub::nextMatchId() const
     return id;
 }
 
-void ChessClub::addPlayer(std::shared_ptr<Player> player) { _players.add(std::move(player)); }
-void ChessClub::addEvent(std::shared_ptr<Tournament> tournament) { _events.add(std::move(tournament)); }
-void ChessClub::addMatch(std::shared_ptr<Match> match) { _matches.add(std::move(match)); }
+void ChessClub::addPlayer(std::shared_ptr<Player> player) { _players.add(player); }
+void ChessClub::addEvent(std::shared_ptr<Tournament> tournament) { _events.add(tournament); }
+void ChessClub::addMatch(std::shared_ptr<Match> match) { _matches.add(match); }
 
 std::shared_ptr<Player> ChessClub::findPlayerById(int id) const
 {
@@ -218,8 +140,8 @@ std::shared_ptr<Player> ChessClub::findPlayerById(int id) const
 
 std::shared_ptr<Tournament> ChessClub::findEventById(int id) const
 {
-    return _events.find([id](const std::shared_ptr<Tournament>& tournament) {
-        return tournament->getId() == id;
+    return _events.find([id](const std::shared_ptr<Tournament>& event) {
+        return event->getId() == id;
     });
 }
 
@@ -243,7 +165,7 @@ std::string ChessClub::findTimeConflict(int playerId, std::time_t startTime, std
     }
 
     auto player = findPlayerById(playerId);
-    const std::string playerLabel = player ? player->getFullName() : std::format("ID {}", playerId);
+    const std::string playerLabel = player ? player->getFullName() : ("ID " + std::to_string(playerId));
 
     for (const auto& match : _matches) {
         if (!match || match->isArchived() || match->getResult().isPlayed()) {
@@ -252,7 +174,10 @@ std::string ChessClub::findTimeConflict(int playerId, std::time_t startTime, std
         if (ignoreMatch && match->getId() == ignoreMatchId) {
             continue;
         }
-        if (!isPlayerInMatch(*match, playerId)) {
+
+        const bool involved = (match->getWhitePlayer() && match->getWhitePlayer()->getId() == playerId)
+            || (match->getBlackPlayer() && match->getBlackPlayer()->getId() == playerId);
+        if (!involved) {
             continue;
         }
 
@@ -266,8 +191,8 @@ std::string ChessClub::findTimeConflict(int playerId, std::time_t startTime, std
         const std::time_t mStart = dateTimeToTimeT(match->getDate());
         const std::time_t mEnd = mStart + static_cast<std::time_t>(matchDurationMinutes(ctrl)) * 60;
         if (intervalsOverlap(startTime, endTime, mStart, mEnd)) {
-            return std::format("{} уже занят в партии #{} ({})",
-                               playerLabel, match->getId(), match->getDate().toString());
+            return playerLabel + " уже занят в партии #" + std::to_string(match->getId())
+                + " (" + match->getDate().toString() + ")";
         }
     }
 
@@ -280,7 +205,8 @@ std::string ChessClub::findMatchConflict(int whiteId, int blackId, const DateTim
     const std::time_t start = dateTimeToTimeT(date);
     const std::time_t end = start + static_cast<std::time_t>(matchDurationMinutes(control)) * 60;
 
-    if (const std::string c1 = findTimeConflict(whiteId, start, end, true, ignoreMatchId); !c1.empty()) {
+    std::string c1 = findTimeConflict(whiteId, start, end, true, ignoreMatchId);
+    if (!c1.empty()) {
         return c1;
     }
     return findTimeConflict(blackId, start, end, true, ignoreMatchId);
@@ -293,13 +219,31 @@ bool ChessClub::removePlayer(int id)
         return false;
     }
 
-    if (hasPlayerHistoryInCollection(_matches, _events, id)) {
+    bool hasHistory = false;
+    for (const auto& match : _matches) {
+        if ((match->getWhitePlayer() && match->getWhitePlayer()->getId() == id)
+            || (match->getBlackPlayer() && match->getBlackPlayer()->getId() == id)) {
+            hasHistory = true;
+            break;
+        }
+    }
+
+    if (!hasHistory) {
+        for (const auto& tournament : _events) {
+            if (tournament && tournament->hasParticipant(id)) {
+                hasHistory = true;
+                break;
+            }
+        }
+    }
+
+    if (hasHistory) {
         player->setArchived(true);
         return true;
     }
 
-    _players.removeIf([id](const std::shared_ptr<Player>& p) {
-        return p->getId() == id;
+    _players.removeIf([id](const std::shared_ptr<Player>& item) {
+        return item->getId() == id;
     });
 
     recalculateStatistics();
@@ -395,23 +339,23 @@ bool ChessClub::unarchivePlayer(int id) const
 
 bool ChessClub::archiveEvent(int id) const
 {
-    auto tournament = findEventById(id);
-    if (!tournament) {
+    auto event = findEventById(id);
+    if (!event) {
         return false;
     }
-    tournament->setArchived(true);
+    event->setArchived(true);
     return true;
 }
 
 bool ChessClub::unarchiveEvent(int id)
 {
-    auto tournament = findEventById(id);
-    if (!tournament) {
+    auto event = findEventById(id);
+    if (!event) {
         return false;
     }
-    tournament->setArchived(false);
+    event->setArchived(false);
 
-    for (const auto& match : tournament->getMatches()) {
+    for (const auto& match : event->getMatches()) {
         if (match && match->isArchived()) {
             match->setArchived(false);
         }
@@ -507,12 +451,12 @@ void ChessClub::createMatch(int id, std::shared_ptr<Player> white, std::shared_p
         throw InvalidDataException("нельзя создать партию с архивным игроком");
     }
 
-    if (const std::string conflict = findMatchConflict(white->getId(), black->getId(), date, Tournament::TimeControl::Rapid);
-        !conflict.empty()) {
+    const std::string conflict = findMatchConflict(white->getId(), black->getId(), date, Tournament::TimeControl::Rapid);
+    if (!conflict.empty()) {
         throw InvalidDataException(conflict);
     }
 
-    _matches.add(std::make_shared<Match>(id, std::move(white), std::move(black), date));
+    _matches.add(std::make_shared<Match>(id, white, black, date));
 }
 
 bool ChessClub::createMatchInTournament(int matchId, int tournamentId, int whiteId, int blackId, const DateTime& date)
@@ -555,7 +499,7 @@ bool ChessClub::setMatchResult(int matchId, MatchResult::Result result, int kOve
         return false;
     }
 
-    match->setResult(result);
+    match->setResult(result, MatchResult::Reason::Manual);
     applyElo(*match, kOverride);
 
     return true;
@@ -585,7 +529,7 @@ void ChessClub::applyElo(const Match& match, int kOverride)
         k = kOverride;
     }
 
-    Elo::applyMatch(const_cast<Match&>(match), k, discipline);
+    Elo::applyMatch(match, k, discipline);
     recalculateStatistics();
 }
 
@@ -597,12 +541,14 @@ void ChessClub::applyGameResult(Match& match)
     }
 
     using enum MatchResult::Result;
+    const MatchResult::Reason reason = toMatchReason(game->endReason());
+
     if (game->whiteWon()) {
-        match.setResult(WhiteWin);
+        match.setResult(WhiteWin, reason);
     } else if (game->blackWon()) {
-        match.setResult(BlackWin);
+        match.setResult(BlackWin, reason);
     } else {
-        match.setResult(Draw);
+        match.setResult(Draw, reason);
     }
 
     applyElo(match);
@@ -647,6 +593,22 @@ bool ChessClub::agreeDraw(int matchId)
 
     match->game()->agreeDraw();
     applyGameResult(*match);
+    return true;
+}
+
+bool ChessClub::flagMatchByTimeout(int matchId, bool whiteTimedOut)
+{
+    auto match = findMatchById(matchId);
+    if (!match || !match->hasGame() || match->getResult().isPlayed()) {
+        return false;
+    }
+
+    match->game()->resign(whiteTimedOut);
+    const auto res = whiteTimedOut
+        ? MatchResult::Result::BlackWin
+        : MatchResult::Result::WhiteWin;
+    match->setResult(res, MatchResult::Reason::Timeout);
+    applyElo(*match);
     return true;
 }
 
@@ -718,16 +680,16 @@ void ChessClub::renumberIds()
 {
     std::map<int, int> eventMap;
 
-    std::vector<std::shared_ptr<Tournament>> tournaments(_events.begin(), _events.end());
-    std::sort(tournaments.begin(), tournaments.end(),
+    std::vector<std::shared_ptr<Tournament>> events(_events.begin(), _events.end());
+    std::sort(events.begin(), events.end(),
               [](const std::shared_ptr<Tournament>& a, const std::shared_ptr<Tournament>& b) {
                   return a->getId() < b->getId();
               });
 
     int nextEvent = 1;
-    for (const auto& tournament : tournaments) {
-        eventMap[tournament->getId()] = nextEvent;
-        tournament->_id = nextEvent;
+    for (const auto& event : events) {
+        eventMap[event->getId()] = nextEvent;
+        event->_id = nextEvent;
         ++nextEvent;
     }
 
@@ -764,13 +726,13 @@ void ChessClub::renumberIds()
 
 void ChessClub::printAllPlayers() const
 {
-    std::cout << "\nУчастники:\n";
+    std::cout << "\nИгроки:\n";
     _players.print();
 }
 
 void ChessClub::printAllEvents() const
 {
-    std::cout << "\nСобытия:\n";
+    std::cout << "\nТурниры:\n";
     _events.print();
 }
 
@@ -782,18 +744,18 @@ void ChessClub::printAllMatches() const
 
 ChessClub& ChessClub::operator+=(std::shared_ptr<Player> player)
 {
-    addPlayer(std::move(player));
+    addPlayer(player);
     return *this;
 }
 
 ChessClub& ChessClub::operator+=(std::shared_ptr<Tournament> tournament)
 {
-    addEvent(std::move(tournament));
+    addEvent(tournament);
     return *this;
 }
 
 ChessClub& ChessClub::operator+=(std::shared_ptr<Match> match)
 {
-    addMatch(std::move(match));
+    addMatch(match);
     return *this;
 }
