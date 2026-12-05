@@ -3,12 +3,17 @@
 #include <QAbstractSpinBox>
 #include <QApplication>
 #include <QColor>
+#include <QDate>
 #include <QHeaderView>
 #include <QLineEdit>
 #include <QPalette>
+#include <QTime>
+#include <ctime>
 #include <string>
 
+#include "match.h"
 #include "player.h"
+#include "schedulevalidator.h"
 
 namespace main_window_ui {
 
@@ -25,6 +30,17 @@ QString toQString(std::string_view sv)
 QString playerNameOrDash(const std::shared_ptr<Player> &player)
 {
     return player ? QString::fromStdString(player->getFullName()) : QStringLiteral("—");
+}
+
+bool isMatchInPast(const Match &match)
+{
+    std::time_t matchEpoch = 0;
+    QDate d;
+    QTime t;
+    if (!ScheduleValidator::parseDateTimeString(match.getDate().toString(), matchEpoch, d, t)) {
+        return false;
+    }
+    return matchEpoch < std::time(nullptr);
 }
 
 void prepareSpinAndEditWidgets(QWidget *root)

@@ -9,6 +9,7 @@
 #include <string_view>
 #include <utility>
 
+class Match;
 class Player;
 
 namespace main_window_ui {
@@ -30,6 +31,7 @@ T *makeManaged(Args &&...args)
 QTableWidgetItem *makeTableItem(const QString &text);
 QString toQString(std::string_view sv);
 QString playerNameOrDash(const std::shared_ptr<Player> &player);
+bool isMatchInPast(const Match &match);
 void prepareSpinAndEditWidgets(QWidget *root);
 void applyBlueTheme();
 

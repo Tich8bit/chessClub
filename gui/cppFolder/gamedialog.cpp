@@ -100,7 +100,8 @@ QString GameDialog::formatSeconds(int seconds)
 GameDialog::GameDialog(ChessClub *club,
                        int matchId,
                        Tournament::TimeControl timeControl,
-                       QWidget *parent)
+                       QWidget *parent,
+                       bool readOnly)
     : QDialog(parent)
     , _club(club)
     , _matchId(matchId)
@@ -108,7 +109,7 @@ GameDialog::GameDialog(ChessClub *club,
 {
     auto match = _club ? _club->findMatchById(_matchId) : nullptr;
     _game = match ? match->game() : nullptr;
-    _editable = match && _game && !match->getResult().isPlayed();
+    _editable = !readOnly && match && _game && !match->getResult().isPlayed();
     _ply = _game ? static_cast<int>(_game->history().size()) : 0;
 
     const int initSec = initialSecondsForControl(_timeControl);

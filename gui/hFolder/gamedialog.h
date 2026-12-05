@@ -32,7 +32,8 @@ public:
     GameDialog(ChessClub *club,
                int matchId,
                Tournament::TimeControl timeControl = Tournament::TimeControl::Rapid,
-               QWidget *parent = nullptr);
+               QWidget *parent = nullptr,
+               bool readOnly = false);
     ~GameDialog() override;
 
 private slots:

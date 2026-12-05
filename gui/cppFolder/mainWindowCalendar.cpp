@@ -28,6 +28,7 @@
 
 namespace {
 
+using main_window_ui::isMatchInPast;
 using main_window_ui::makeManaged;
 using main_window_ui::makeOwned;
 
@@ -86,7 +87,7 @@ QVector<CalEvent> collectWeekEvents(
         ev.subtitle = QString("%1 — %2")
             .arg(QString::fromStdString(match->getWhitePlayer()->getFullName()),
                  QString::fromStdString(match->getBlackPlayer()->getFullName()));
-        ev.muted = match->getResult().isPlayed();
+        ev.muted = match->getResult().isPlayed() || isMatchInPast(*match);
         ev.memberIds = {match->getWhitePlayer()->getId(), match->getBlackPlayer()->getId()};
         events.push_back(std::move(ev));
     }
@@ -100,14 +101,17 @@ void handleCalendarEventClick(
     const QMap<int, Tournament::TimeControl> &standaloneMatchControls,
     int evId)
 {
-    if (auto m = club.findMatchById(evId)) {
-        if (m->getTournamentId() > 0) {
-            window.openTournamentMatch(&window, m->getTournamentId(), evId);
-        } else {
-            const Tournament::TimeControl ctrl =
-                standaloneMatchControls.value(evId, Tournament::TimeControl::Rapid);
-            window.openStandaloneMatch(evId, ctrl);
-        }
+    auto m = club.findMatchById(evId);
+    if (!m) {
+        return;
+    }
+
+    if (m->getTournamentId() > 0) {
+        window.openTournamentMatch(&window, m->getTournamentId(), evId);
+    } else {
+        const Tournament::TimeControl ctrl =
+            standaloneMatchControls.value(evId, Tournament::TimeControl::Rapid);
+        window.openStandaloneMatch(evId, ctrl);
     }
 }
 
@@ -251,7 +255,7 @@ QWidget *buildCalendarTab(
 
     addLegendItem("#5a7468", "#7ea090", "Турнир");
     addLegendItem("#6f8360", "#95ad84", "Партия");
-    addLegendItem("#5a5848", "#838068", "Завершено / отменено");
+    addLegendItem("#5a5848", "#838068", "Завершено / прошло");
     legendBar->addStretch();
     rootLayout->addLayout(legendBar);
 

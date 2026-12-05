@@ -73,6 +73,7 @@ namespace {
 
 using main_window_calendar::mondayOfWeek;
 using main_window_ui::configureFixedTable;
+using main_window_ui::isMatchInPast;
 using main_window_ui::makeManaged;
 using main_window_ui::makeOwned;
 using main_window_ui::makeTableItem;
@@ -837,7 +838,7 @@ void MainWindow::openArchiveDialog()
             } else if (standaloneMatchControls().contains(id)) {
                 control = standaloneMatchControls().value(id);
             }
-            GameDialog gameDlg(_club.get(), id, control, &dialog);
+            GameDialog gameDlg(_club.get(), id, control, &dialog, isMatchInPast(*match));
             gameDlg.exec();
         } else {
             QMessageBox::information(&dialog, "Информация о матче",
@@ -879,11 +880,12 @@ void MainWindow::openTournamentMatch(QWidget *parent, int tournamentId, int matc
         return;
     }
 
-    GameDialog gameDlg(_club.get(), matchId, tournament->getTimeControl(), parent);
+    const bool readOnly = isMatchInPast(*match);
+    GameDialog gameDlg(_club.get(), matchId, tournament->getTimeControl(), parent, readOnly);
     gameDlg.exec();
     ensureMatchHasReason(match);
 
-    if (isTournamentCompleted(tournament) && !eloAppliedTournaments().contains(tournamentId)) {
+    if (!readOnly && isTournamentCompleted(tournament) && !eloAppliedTournaments().contains(tournamentId)) {
         applyTournamentEloIfCompleted(tournament);
         logAction(QString("начислен/списан ELO за завершение турнира ID=%1").arg(tournamentId));
     }
@@ -894,7 +896,9 @@ void MainWindow::openTournamentMatch(QWidget *parent, int tournamentId, int matc
 
 void MainWindow::openStandaloneMatch(int matchId, Tournament::TimeControl control)
 {
-    GameDialog dlg(_club.get(), matchId, control, this);
+    auto match = _club ? _club->findMatchById(matchId) : nullptr;
+    const bool readOnly = match && isMatchInPast(*match);
+    GameDialog dlg(_club.get(), matchId, control, this, readOnly);
     dlg.exec();
     autoPersist();
     refreshAll();
@@ -1765,9 +1769,10 @@ void MainWindow::showTournamentInfo()
                     const QString bName = playerNameOrDash(m->getBlackPlayer());
                     const QString dateStr = QString::fromStdString(m->getDate().toString());
                     const bool played = m->getResult().isPlayed();
+                    const bool past = isMatchInPast(*m);
                     const QString statusShort = played
                         ? matchResultLabel(*m)
-                        : QString("Не сыграна · нажмите для игры");
+                        : (past ? QString("Прошло · только просмотр") : QString("Не сыграна · нажмите для игры"));
 
                     auto *cardBtn = makeOwned<QPushButton>(colWidget);
                     cardBtn->setFixedSize(280, 112);
@@ -1781,7 +1786,7 @@ void MainWindow::showTournamentInfo()
                                 "<b>Дата:</b> %5<br>"
                                 "<b>Статус:</b> %6")
                             .arg(mid).arg(currentStageName).arg(wName, bName, dateStr, statusShort));
-                    cardBtn->setStyleSheet(played
+                    cardBtn->setStyleSheet(played || past
                         ? "QPushButton { background-color: #967395; color: #ffffff; border: 1px solid #b592b4; "
                           "border-radius: 12px; padding: 10px 14px; text-align: left; font-weight: 500; }"
                           "QPushButton:hover { background-color: #ab86aa; }"
@@ -2042,30 +2047,34 @@ void MainWindow::addMatch()
     if (pick.startsWith("Блиц")) chosenControl = Tournament::TimeControl::Blitz;
     else if (pick.startsWith("Классика")) chosenControl = Tournament::TimeControl::Classic;
 
-    const std::time_t startEpoch = ScheduleValidator::toLocalEpoch(
-        dateEdit->date().year(), dateEdit->date().month(), dateEdit->date().day(),
-        timeEdit->time().hour(), timeEdit->time().minute(), 0);
-    const std::time_t endEpoch = startEpoch
-        + static_cast<std::time_t>(ScheduleValidator::estimatedMatchDurationMin(chosenControl)) * 60;
-
-    ScheduleSlot candidate;
-    candidate.kind = ScheduleEventKind::Match;
-    candidate.start = startEpoch;
-    candidate.end = endEpoch;
-    candidate.memberIds = {whiteId, blackId};
-    candidate.label = QString("Партия вне турнира");
-
-    const ScheduleConflict conflict = ScheduleValidator::findConflict(*_club, candidate);
-    if (conflict.hasConflict) {
-        QMessageBox::warning(this, "Время занято", conflict.reason);
-        return;
-    }
-
-    const int id = _club->nextMatchId();
-    const DateTime date(dateEdit->date().day(), dateEdit->date().month(), dateEdit->date().year(),
-                        timeEdit->time().hour(), timeEdit->time().minute(), 0);
-
     try {
+        const std::time_t startEpoch = ScheduleValidator::toLocalEpoch(
+            dateEdit->date().year(), dateEdit->date().month(), dateEdit->date().day(),
+            timeEdit->time().hour(), timeEdit->time().minute(), 0);
+        if (startEpoch < std::time(nullptr)) {
+            throw ChessException("Нельзя создать партию в прошлом времени.");
+        }
+
+        const std::time_t endEpoch = startEpoch
+            + static_cast<std::time_t>(ScheduleValidator::estimatedMatchDurationMin(chosenControl)) * 60;
+
+        ScheduleSlot candidate;
+        candidate.kind = ScheduleEventKind::Match;
+        candidate.start = startEpoch;
+        candidate.end = endEpoch;
+        candidate.memberIds = {whiteId, blackId};
+        candidate.label = QString("Партия вне турнира");
+
+        const ScheduleConflict conflict = ScheduleValidator::findConflict(*_club, candidate);
+        if (conflict.hasConflict) {
+            QMessageBox::warning(this, "Время занято", conflict.reason);
+            return;
+        }
+
+        const int id = _club->nextMatchId();
+        const DateTime date(dateEdit->date().day(), dateEdit->date().month(), dateEdit->date().year(),
+                            timeEdit->time().hour(), timeEdit->time().minute(), 0);
+
         auto white = _club->findPlayerById(whiteId);
         auto black = _club->findPlayerById(blackId);
         if (!white || !black) {
@@ -2116,11 +2125,12 @@ void MainWindow::playMatch()
         control = standaloneMatchControls().value(id);
     }
 
-    GameDialog dialog(_club.get(), id, control, this);
+    const bool readOnly = isMatchInPast(*match);
+    GameDialog dialog(_club.get(), id, control, this, readOnly);
     dialog.exec();
     ensureMatchHasReason(match);
 
-    if (match->getTournamentId() > 0) {
+    if (!readOnly && match->getTournamentId() > 0) {
         if (auto tournament = _club->findTournamentById(match->getTournamentId())) {
             if (isTournamentCompleted(tournament) && !eloAppliedTournaments().contains(tournament->getId())) {
                 applyTournamentEloIfCompleted(tournament);
