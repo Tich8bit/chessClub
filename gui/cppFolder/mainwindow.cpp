@@ -24,7 +24,6 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMap>
-#include <QMenuBar>
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QPushButton>
@@ -91,7 +90,11 @@ constexpr auto STATE_FILE  = "club.txt";
 constexpr auto LOG_FILE    = "journal.log";
 constexpr auto REPORT_FILE = "report.txt";
 
-bool askRuConfirm(QWidget *parent, const QString &title, const QString &text, const QString &yesText = QStringLiteral("Да"), const QString &noText = QStringLiteral("Нет"))
+bool askRuConfirm(QWidget *parent,
+                  const QString &title,
+                  const QString &text,
+                  const QString &yesText = QStringLiteral("Да"),
+                  const QString &noText = QStringLiteral("Нет"))
 {
     QMessageBox box(parent);
     box.setWindowTitle(title);
@@ -552,16 +555,6 @@ void MainWindow::refreshCalendar()
 
 void MainWindow::buildUi()
 {
-    auto *fileMenu = menuBar()->addMenu("Файл");
-    fileMenu->addAction("Сохранить и выйти", this, &MainWindow::saveAndExit);
-    fileMenu->addAction("Отчёт", this, &MainWindow::makeReport);
-    fileMenu->addSeparator();
-    fileMenu->addAction("Выход", this, &QWidget::close);
-
-    auto *adminMenu = menuBar()->addMenu("Админ");
-    adminMenu->addAction("Архив", this, [this]() { openArchiveDialog(); });
-    adminMenu->addAction("Открыть журнал (логи)", this, &MainWindow::viewLog);
-
     auto *rootContainer = makeManaged<QWidget>(this);
     auto *rootLayout = makeOwned<QVBoxLayout>(rootContainer);
     rootLayout->setContentsMargins(6, 6, 6, 6);
@@ -664,6 +657,143 @@ void MainWindow::buildUi()
         _calendarPage = buildCalendarTab();
         _tabs->addTab(_calendarPage, "Календарь");
     }
+
+    {
+        auto *archivePage = makeManaged<QWidget>();
+        auto *archiveLayout = makeOwned<QVBoxLayout>(archivePage);
+        archiveLayout->setSpacing(10);
+
+        auto *playersTable = makeOwned<QTableWidget>(archivePage);
+        playersTable->setObjectName("archivePlayersTable");
+        playersTable->setColumnCount(4);
+        playersTable->setHorizontalHeaderLabels({"ID", "Роль", "ФИО", "Рейтинг"});
+        playersTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        playersTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+        playersTable->setSelectionMode(QAbstractItemView::SingleSelection);
+        playersTable->verticalHeader()->setVisible(false);
+
+        auto *restoreBtn = makeOwned<QPushButton>(archivePage, "Восстановить из архива");
+        restoreBtn->setFixedWidth(210);
+
+        auto *bodyLayout = makeManaged<QHBoxLayout>();
+        bodyLayout->setSpacing(14);
+        bodyLayout->addWidget(playersTable, 1);
+
+        auto *sidePanel = makeManaged<QVBoxLayout>();
+        sidePanel->setSpacing(10);
+        sidePanel->addWidget(restoreBtn);
+        sidePanel->addStretch();
+
+        auto *panelWrapper = makeOwned<QWidget>(archivePage);
+        panelWrapper->setLayout(sidePanel);
+        panelWrapper->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+        bodyLayout->addWidget(panelWrapper, 0);
+        archiveLayout->addLayout(bodyLayout, 1);
+
+        connect(restoreBtn, &QPushButton::clicked, this, [this, playersTable]() {
+            if (!_club) return;
+            const int row = playersTable->currentRow();
+            if (row < 0 || !playersTable->item(row, 0)) {
+                message("Выберите игрока в архиве.");
+                return;
+            }
+            const int id = playersTable->item(row, 0)->data(Qt::UserRole).toInt();
+            if (_club->unarchivePlayer(id)) {
+                logAction(QString("восстановлен из архива игрок ID=%1").arg(id));
+                autoPersist();
+                refreshAll();
+                statusBar()->showMessage(QString("Игрок ID %1 восстановлен.").arg(id), 4000);
+            }
+        });
+
+        _tabs->addTab(archivePage, "Архив");
+    }
+
+    {
+        auto *reportPage = makeManaged<QWidget>();
+        auto *reportLayout = makeOwned<QVBoxLayout>(reportPage);
+        reportLayout->setSpacing(10);
+
+        auto *reportView = makeOwned<QTextEdit>(reportPage);
+        reportView->setObjectName("reportTabViewer");
+        reportView->setReadOnly(true);
+        reportView->setLineWrapMode(QTextEdit::NoWrap);
+
+        auto *generateBtn = makeOwned<QPushButton>(reportPage, "Сформировать отчёт");
+        generateBtn->setFixedWidth(190);
+
+        auto *bodyLayout = makeManaged<QHBoxLayout>();
+        bodyLayout->setSpacing(14);
+        bodyLayout->addWidget(reportView, 1);
+
+        auto *sidePanel = makeManaged<QVBoxLayout>();
+        sidePanel->setSpacing(10);
+        sidePanel->addWidget(generateBtn);
+        sidePanel->addStretch();
+
+        auto *panelWrapper = makeOwned<QWidget>(reportPage);
+        panelWrapper->setLayout(sidePanel);
+        panelWrapper->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+        bodyLayout->addWidget(panelWrapper, 0);
+        reportLayout->addLayout(bodyLayout, 1);
+
+        connect(generateBtn, &QPushButton::clicked, this, [this, reportView]() {
+            try {
+                const QString path = filePath(REPORT_FILE);
+                StorageManager::generateReport(path.toStdString(), *_club);
+                logAction("сформирован отчёт report.txt");
+                QFile f(path);
+                if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                    reportView->setPlainText(QString::fromUtf8(f.readAll()));
+                    f.close();
+                }
+                statusBar()->showMessage("Отчёт записан в report.txt", 4000);
+            } catch (const ChessException &e) {
+                QMessageBox::warning(this, "Ошибка отчёта", e.what());
+            }
+        });
+
+        _tabs->addTab(reportPage, "Отчёт");
+    }
+
+    {
+        auto *logsPage = makeManaged<QWidget>();
+        auto *logsLayout = makeOwned<QVBoxLayout>(logsPage);
+        logsLayout->setSpacing(10);
+
+        auto *logsView = makeOwned<QTextEdit>(logsPage);
+        logsView->setObjectName("logsTabViewer");
+        logsView->setReadOnly(true);
+        logsView->setLineWrapMode(QTextEdit::NoWrap);
+
+        auto *refreshLogsBtn = makeOwned<QPushButton>(logsPage, "Обновить логи");
+        refreshLogsBtn->setFixedWidth(190);
+
+        auto *bodyLayout = makeManaged<QHBoxLayout>();
+        bodyLayout->setSpacing(14);
+        bodyLayout->addWidget(logsView, 1);
+
+        auto *sidePanel = makeManaged<QVBoxLayout>();
+        sidePanel->setSpacing(10);
+        sidePanel->addWidget(refreshLogsBtn);
+        sidePanel->addStretch();
+
+        auto *panelWrapper = makeOwned<QWidget>(logsPage);
+        panelWrapper->setLayout(sidePanel);
+        panelWrapper->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+        bodyLayout->addWidget(panelWrapper, 0);
+        logsLayout->addLayout(bodyLayout, 1);
+
+        connect(refreshLogsBtn, &QPushButton::clicked, this, [this]() {
+            refreshAll();
+        });
+
+        _tabs->addTab(logsPage, "Логи");
+    }
+
+    connect(_tabs, &QTabWidget::currentChanged, this, [this](int) {
+        refreshAll();
+    });
 }
 
 QWidget *MainWindow::buildTableTab(Tab &tab, const QStringList &headers, bool withMatchStatusFilter)
@@ -783,86 +913,14 @@ void MainWindow::openTextFileDialog(const QString &title, const QString &path)
 
 void MainWindow::openArchiveDialog()
 {
-    if (!_club) {
-        return;
-    }
-
-    QDialog dialog(this);
-    dialog.setWindowTitle("Архив игроков");
-    dialog.resize(760, 480);
-
-    auto *layout = makeOwned<QVBoxLayout>(&dialog);
-    auto *playersTable = makeOwned<QTableWidget>(&dialog);
-    playersTable->setColumnCount(4);
-    playersTable->setHorizontalHeaderLabels({"ID", "Роль", "ФИО", "Рейтинг"});
-    playersTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    playersTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    playersTable->setSelectionMode(QAbstractItemView::SingleSelection);
-    playersTable->verticalHeader()->setVisible(false);
-    layout->addWidget(playersTable, 1);
-
-    auto *btnRow = makeManaged<QHBoxLayout>();
-    auto *restorePlayerBtn = makeOwned<QPushButton>(&dialog, "Восстановить из архива");
-    auto *closeBtn = makeOwned<QPushButton>(&dialog, "Закрыть");
-    btnRow->addWidget(restorePlayerBtn);
-    btnRow->addStretch();
-    btnRow->addWidget(closeBtn);
-    layout->addLayout(btnRow);
-
-    auto reloadArchive = [this, playersTable]() {
-        QVector<std::shared_ptr<Player>> archPlayers;
-        for (const auto &p : _club->getPlayers()) {
-            if (p && p->isArchived()) {
-                archPlayers.push_back(p);
+    if (_tabs) {
+        for (int i = 0; i < _tabs->count(); ++i) {
+            if (_tabs->tabText(i) == "Архив") {
+                _tabs->setCurrentIndex(i);
+                return;
             }
         }
-        playersTable->setRowCount(archPlayers.size());
-        for (int i = 0; i < archPlayers.size(); ++i) {
-            const auto &p = archPlayers[i];
-            auto *idItem = makeTableItem(QString::number(p->getId()));
-            idItem->setData(Qt::UserRole, p->getId());
-            playersTable->setItem(i, 0, idItem);
-            playersTable->setItem(i, 1, makeTableItem(QString::fromStdString(p->getRole())));
-            playersTable->setItem(i, 2, makeTableItem(QString::fromStdString(p->getFullName())));
-            playersTable->setItem(i, 3, makeTableItem(QString::number(p->getRatings().getClassical())));
-        }
-        configureFixedTable(playersTable, {70, 120, 340, 140});
-    };
-
-    reloadArchive();
-
-    connect(restorePlayerBtn, &QPushButton::clicked, &dialog, [this, playersTable, reloadArchive]() {
-        const int row = playersTable->currentRow();
-        if (row < 0 || !playersTable->item(row, 0)) return;
-        const int id = playersTable->item(row, 0)->data(Qt::UserRole).toInt();
-        if (_club->unarchivePlayer(id)) {
-            logAction(QString("восстановлен из архива игрок ID=%1").arg(id));
-            autoPersist();
-            refreshAll();
-            reloadArchive();
-        }
-    });
-
-    connect(playersTable, &QTableWidget::cellDoubleClicked, &dialog, [this, &dialog, playersTable](int row, int) {
-        if (row < 0 || !playersTable->item(row, 0)) return;
-        const int id = playersTable->item(row, 0)->data(Qt::UserRole).toInt();
-        if (auto player = _club->findPlayerById(id)) {
-            QMessageBox::information(&dialog, "Информация об игроке",
-                QString("Роль: %1\nФИО: %2\nID: %3\nРейтинг (классика/рапид/блиц): %4 / %5 / %6\nВ/Н/П: %7 / %8 / %9")
-                    .arg(QString::fromStdString(player->getRole()))
-                    .arg(QString::fromStdString(player->getFullName()))
-                    .arg(player->getId())
-                    .arg(player->getRatings().getClassical())
-                    .arg(player->getRatings().getRapid())
-                    .arg(player->getRatings().getBlitz())
-                    .arg(player->getWins())
-                    .arg(player->getDraws())
-                    .arg(player->getLosses()));
-        }
-    });
-
-    connect(closeBtn, &QPushButton::clicked, &dialog, &QDialog::accept);
-    dialog.exec();
+    }
 }
 
 void MainWindow::openTournamentMatch(QWidget *parent, int tournamentId, int matchId)
@@ -914,6 +972,48 @@ void MainWindow::refreshAll()
     refreshTournaments();
     refreshMatches();
     refreshCalendar();
+
+    if (_club && _tabs) {
+        if (auto *archiveTable = _tabs->findChild<QTableWidget *>("archivePlayersTable")) {
+            QVector<std::shared_ptr<Player>> archPlayers;
+            for (const auto &p : _club->getPlayers()) {
+                if (p && p->isArchived()) {
+                    archPlayers.push_back(p);
+                }
+            }
+            archiveTable->setRowCount(archPlayers.size());
+            for (int i = 0; i < archPlayers.size(); ++i) {
+                const auto &p = archPlayers[i];
+                auto *idItem = makeTableItem(QString::number(p->getId()));
+                idItem->setData(Qt::UserRole, p->getId());
+                archiveTable->setItem(i, 0, idItem);
+                archiveTable->setItem(i, 1, makeTableItem(QString::fromStdString(p->getRole())));
+                archiveTable->setItem(i, 2, makeTableItem(QString::fromStdString(p->getFullName())));
+                archiveTable->setItem(i, 3, makeTableItem(QString::number(p->getRatings().getClassical())));
+            }
+            configureFixedTable(archiveTable, {70, 120, 340, 140});
+        }
+
+        if (auto *reportView = _tabs->findChild<QTextEdit *>("reportTabViewer")) {
+            QFile f(filePath(REPORT_FILE));
+            if (f.exists() && f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                reportView->setPlainText(QString::fromUtf8(f.readAll()));
+                f.close();
+            } else {
+                reportView->setPlainText("Отчёт ещё не сформирован. Нажмите «Сформировать отчёт» справа.");
+            }
+        }
+
+        if (auto *logsView = _tabs->findChild<QTextEdit *>("logsTabViewer")) {
+            QFile f(filePath(LOG_FILE));
+            if (f.exists() && f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                logsView->setPlainText(QString::fromUtf8(f.readAll()));
+                f.close();
+            } else {
+                logsView->setPlainText("Журнал действий пока пуст.");
+            }
+        }
+    }
 }
 
 void MainWindow::refreshPlayers()
@@ -2330,18 +2430,24 @@ void MainWindow::deleteMatch()
 
 void MainWindow::makeReport()
 {
-    try {
-        const QString path = filePath(REPORT_FILE);
-        StorageManager::generateReport(path.toStdString(), *_club);
-        logAction("сформирован отчёт report.txt");
-        statusBar()->showMessage("Отчёт записан в report.txt", 4000);
-        openTextFileDialog("Отчёт клуба (report.txt)", path);
-    } catch (const ChessException &e) {
-        QMessageBox::warning(this, "Ошибка отчёта", e.what());
+    if (_tabs) {
+        for (int i = 0; i < _tabs->count(); ++i) {
+            if (_tabs->tabText(i) == "Отчёт") {
+                _tabs->setCurrentIndex(i);
+                return;
+            }
+        }
     }
 }
 
 void MainWindow::viewLog()
 {
-    openTextFileDialog("Журнал действий (journal.log)", filePath(LOG_FILE));
+    if (_tabs) {
+        for (int i = 0; i < _tabs->count(); ++i) {
+            if (_tabs->tabText(i) == "Логи") {
+                _tabs->setCurrentIndex(i);
+                return;
+            }
+        }
+    }
 }
