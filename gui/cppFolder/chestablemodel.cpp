@@ -41,22 +41,25 @@ QVariant ChessTableModel::data(const QModelIndex &index, int role) const
     }
 
     const Row &row = _rows[index.row()];
+    const QString displayText = index.column() < row.text.size() ? row.text[index.column()] : QString();
 
     if (role == Qt::DisplayRole) {
-        return index.column() < row.text.size() ? row.text[index.column()] : QString();
+        return displayText;
     }
     if (role == SortRole) {
         return index.column() < row.values.size() ? row.values[index.column()] : QVariant();
     }
     if (role == Qt::ToolTipRole) {
-        // Полный текст в подсказке: длинные ФИО обрезаются в колонке.
-        return index.column() < row.text.size() ? row.text[index.column()] : QString();
+        return displayText;
     }
     if (role == Qt::ForegroundRole && row.muted) {
         return QBrush(QColor(140, 140, 140));
     }
     if (role == Qt::TextAlignmentRole) {
-        // Числа по центру, текстовые колонки — по левому краю.
+        if (displayText.trimmed() == QStringLiteral("—")) {
+            return QVariant(Qt::AlignCenter);
+        }
+
         const QVariant value = index.column() < row.values.size()
                                    ? row.values[index.column()]
                                    : QVariant();

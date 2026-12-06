@@ -91,6 +91,19 @@ constexpr auto STATE_FILE  = "club.txt";
 constexpr auto LOG_FILE    = "journal.log";
 constexpr auto REPORT_FILE = "report.txt";
 
+bool askRuConfirm(QWidget *parent, const QString &title, const QString &text, const QString &yesText = QStringLiteral("Да"), const QString &noText = QStringLiteral("Нет"))
+{
+    QMessageBox box(parent);
+    box.setWindowTitle(title);
+    box.setText(text);
+    box.setIcon(QMessageBox::Question);
+    auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
+    box.addButton(noText, QMessageBox::RejectRole);
+    box.setDefaultButton(yesBtn);
+    box.exec();
+    return box.clickedButton() == yesBtn;
+}
+
 QMap<int, Tournament::TimeControl> &standaloneMatchControls()
 {
     static QMap<int, Tournament::TimeControl> map;
@@ -109,6 +122,9 @@ QString timeControlName(Tournament::TimeControl control)
 
 QString extractReasonText(const MatchResult &res)
 {
+    if (!res.isPlayed()) {
+        return QStringLiteral("—");
+    }
     QString reason = QString::fromStdString(res.reasonToString()).trimmed();
     if (!reason.isEmpty()) {
         return reason;
@@ -119,7 +135,7 @@ QString extractReasonText(const MatchResult &res)
     if (openIdx >= 0 && closeIdx > openIdx + 1) {
         reason = detailed.mid(openIdx + 1, closeIdx - openIdx - 1).trimmed();
     }
-    return reason.isEmpty() ? QStringLiteral("мат / по правилам игры") : reason;
+    return reason.isEmpty() ? QStringLiteral("мат") : reason;
 }
 
 QString outcomeOnlyLabel(const MatchResult &res)
@@ -1241,9 +1257,8 @@ void MainWindow::deletePlayer()
         return;
     }
 
-    if (QMessageBox::question(this, "Удаление",
-                              QString("Удалить игрока ID %1? При наличии истории он будет перемещён в архив.").arg(id))
-        != QMessageBox::Yes) {
+    if (!askRuConfirm(this, "Удаление",
+                      QString("Удалить игрока ID %1? При наличии истории он будет перемещён в архив.").arg(id))) {
         return;
     }
 
@@ -1330,15 +1345,14 @@ void MainWindow::finishTournament()
         return;
     }
 
-    if (QMessageBox::question(
+    if (!askRuConfirm(
             this,
             "Сформировать турнир",
             QString("Сформировать турнир «%1» (ID %2) с составом участников (%3/%3)?\n"
                     "После формирования изменять состав участников нельзя.")
                 .arg(toQString(tournament->getTitle()))
                 .arg(tournamentId)
-                .arg(requiredCount))
-        != QMessageBox::Yes) {
+                .arg(requiredCount))) {
         return;
     }
 
@@ -1369,9 +1383,8 @@ void MainWindow::deleteTournament()
         return;
     }
 
-    if (QMessageBox::question(this, "Удаление",
-                              QString("Удалить турнир ID %1? Сыгранных партий в нём нет.").arg(id))
-        != QMessageBox::Yes) {
+    if (!askRuConfirm(this, "Удаление",
+                      QString("Удалить турнир ID %1? Сыгранных партий в нём нет.").arg(id))) {
         return;
     }
 
@@ -1965,13 +1978,12 @@ void MainWindow::showTournamentInfo()
                                      .arg(required).arg(enrolled));
             return;
         }
-        if (QMessageBox::question(
+        if (!askRuConfirm(
                 &dialog,
                 "Сформировать турнир",
                 QString("Сформировать турнир «%1» (ID %2) с составом участников (%3/%3)?\n"
                         "После формирования изменять состав участников нельзя.")
-                    .arg(toQString(tournament->getTitle())).arg(tournamentId).arg(required))
-            != QMessageBox::Yes) {
+                    .arg(toQString(tournament->getTitle())).arg(tournamentId).arg(required))) {
             return;
         }
 
@@ -2298,11 +2310,10 @@ void MainWindow::deleteMatch()
         return;
     }
 
-    if (QMessageBox::question(
+    if (!askRuConfirm(
             this,
             "Удаление",
-            QString("Удалить несыгранную партию ID %1?").arg(id))
-        != QMessageBox::Yes) {
+            QString("Удалить несыгранную партию ID %1?").arg(id))) {
         return;
     }
 
