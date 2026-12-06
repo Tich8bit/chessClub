@@ -204,6 +204,56 @@ void createTestClub(ChessClub &club)
     club.addMatch(match);
 }
 
+bool findNextFreeTournamentSlot(const ChessClub &club,
+                                int whiteId,
+                                int blackId,
+                                Tournament::TimeControl control,
+                                DateTime &outDateTime)
+{
+    const int durationMin = ScheduleValidator::estimatedMatchDurationMin(control);
+    const std::time_t nowEpoch = std::time(nullptr);
+
+    QDateTime cursor = QDateTime::currentDateTime();
+    const int minute = cursor.time().minute();
+    if (minute == 0) {
+        cursor = cursor.addSecs(30 * 60);
+    } else if (minute <= 30) {
+        cursor.setTime(QTime(cursor.time().hour(), 30, 0));
+    } else {
+        cursor = cursor.addSecs(60 * 60);
+        cursor.setTime(QTime(cursor.time().hour(), 0, 0));
+    }
+
+    for (int step = 0; step < 60 * 48; ++step) {
+        const QDate d = cursor.date();
+        const QTime t = cursor.time();
+        const int totalStartMin = t.hour() * 60 + t.minute();
+        const int totalEndMin = totalStartMin + durationMin;
+
+        if (t.hour() >= 10 && totalEndMin <= 22 * 60) {
+            const std::time_t startEpoch = ScheduleValidator::toLocalEpoch(
+                d.year(), d.month(), d.day(), t.hour(), t.minute(), 0);
+            if (startEpoch >= nowEpoch) {
+                ScheduleSlot candidate;
+                candidate.kind = ScheduleEventKind::Match;
+                candidate.start = startEpoch;
+                candidate.end = startEpoch + static_cast<std::time_t>(durationMin) * 60;
+                candidate.memberIds = {whiteId, blackId};
+                candidate.label = QStringLiteral("Партия турнира");
+
+                if (!ScheduleValidator::findConflict(club, candidate).hasConflict) {
+                    outDateTime = DateTime(d.day(), d.month(), d.year(), t.hour(), t.minute(), 0);
+                    return true;
+                }
+            }
+        }
+
+        cursor = cursor.addSecs(30 * 60);
+    }
+
+    return false;
+}
+
 } // namespace
 
 MainWindow::MainWindow(const QString &clubName, QWidget *parent)
@@ -1860,12 +1910,11 @@ void MainWindow::showTournamentInfo()
             return;
         }
 
-        const QDate baseDate = QDate::currentDate();
         int createdCount = 0;
 
-        for (int idx = 0; idx < pairs.size(); ++idx) {
-            const int wId = pairs[idx].first;
-            const int bId = pairs[idx].second;
+        for (const auto &pair : pairs) {
+            const int wId = pair.first;
+            const int bId = pair.second;
             if (wId <= 0 || bId <= 0 || wId == bId) {
                 continue;
             }
@@ -1873,9 +1922,12 @@ void MainWindow::showTournamentInfo()
                 continue;
             }
 
+            DateTime dt(1, 1, 2026, 15, 0, 0);
+            if (!findNextFreeTournamentSlot(*_club, wId, bId, tournament->getTimeControl(), dt)) {
+                continue;
+            }
+
             const int newMatchId = _club->nextMatchId();
-            const DateTime dt(baseDate.day(), baseDate.month(), baseDate.year(),
-                              15 + (idx / 2), (idx % 2) * 30, 0);
             try {
                 if (_club->createMatchInTournament(newMatchId, tournamentId, wId, bId, dt)) {
                     if (auto created = _club->findMatchById(newMatchId)) {
@@ -1894,10 +1946,11 @@ void MainWindow::showTournamentInfo()
             refreshAll();
             reloadTournamentView();
             QMessageBox::information(&dialog, "Жеребьёвка завершена",
-                                     QString("Создано партий текущего тура: %1").arg(createdCount));
+                                     QString("Создано партий текущего тура: %1 (подобрано свободное время).")
+                                         .arg(createdCount));
         } else {
             QMessageBox::warning(&dialog, "Жеребьёвка",
-                                 "Не удалось создать партии по жеребьёвке (возможно, у игроков пересечение в расписании).");
+                                 "Не удалось подобрать свободное время для партий текущего тура.");
         }
     });
 
@@ -1977,24 +2030,16 @@ void MainWindow::addMatch()
 
     QDialog dialog(this);
     dialog.setWindowTitle("Новая партия (вне турнира)");
-    dialog.resize(440, 240);
+    dialog.resize(450, 275);
 
     auto *layout = makeOwned<QVBoxLayout>(&dialog);
     auto *form = makeManaged<QFormLayout>();
 
-    auto *whiteCombo = makeOwned<QComboBox>(&dialog);
-    auto *blackCombo = makeOwned<QComboBox>(&dialog);
-    for (const auto &p : allPlayers) {
-        const QString label = QString("ID %1 · %2 (рейтинг %3)")
-                                  .arg(p->getId())
-                                  .arg(QString::fromStdString(p->getFullName()))
-                                  .arg(p->getRatings().getClassical());
-        whiteCombo->addItem(label, p->getId());
-        blackCombo->addItem(label, p->getId());
-    }
-    if (blackCombo->count() > 1) {
-        blackCombo->setCurrentIndex(1);
-    }
+    auto *controlCombo = makeOwned<QComboBox>(&dialog);
+    controlCombo->addItem("Блиц (3:00)", static_cast<int>(Tournament::TimeControl::Blitz));
+    controlCombo->addItem("Рапид (10:00)", static_cast<int>(Tournament::TimeControl::Rapid));
+    controlCombo->addItem("Классика (30:00)", static_cast<int>(Tournament::TimeControl::Classic));
+    controlCombo->setCurrentIndex(1);
 
     auto *dateEdit = makeOwned<QDateEdit>(&dialog, QDate::currentDate());
     dateEdit->setCalendarPopup(true);
@@ -2007,16 +2052,139 @@ void MainWindow::addMatch()
     auto *timeEdit = makeOwned<QTimeEdit>(&dialog, QTime(15, 0));
     timeEdit->setDisplayFormat("HH:mm");
 
+    auto *whiteCombo = makeOwned<QComboBox>(&dialog);
+    auto *blackCombo = makeOwned<QComboBox>(&dialog);
+    auto *availabilityHint = makeOwned<QLabel>(&dialog);
+    availabilityHint->setWordWrap(true);
+
     prepareSpinAndEditWidgets(&dialog);
 
-    form->addRow("Белые:", whiteCombo);
-    form->addRow("Чёрные:", blackCombo);
-    form->addRow("Дата:", dateEdit);
-    form->addRow("Время:", timeEdit);
-    layout->addLayout(form);
+    auto currentControl = [controlCombo]() -> Tournament::TimeControl {
+        return static_cast<Tournament::TimeControl>(controlCombo->currentData().toInt());
+    };
+
+    auto isFreeAtSlot = [this, &dialog, dateEdit, timeEdit, currentControl](int playerId) -> bool {
+        if (!_club || playerId <= 0) {
+            return false;
+        }
+        const std::time_t startEpoch = ScheduleValidator::toLocalEpoch(
+            dateEdit->date().year(), dateEdit->date().month(), dateEdit->date().day(),
+            timeEdit->time().hour(), timeEdit->time().minute(), 0);
+        if (startEpoch < std::time(nullptr)) {
+            return false;
+        }
+        const std::time_t endEpoch = startEpoch
+            + static_cast<std::time_t>(ScheduleValidator::estimatedMatchDurationMin(currentControl())) * 60;
+
+        ScheduleSlot slot;
+        slot.kind = ScheduleEventKind::Match;
+        slot.start = startEpoch;
+        slot.end = endEpoch;
+        slot.memberIds = {playerId};
+        slot.label = dialog.windowTitle();
+
+        return !ScheduleValidator::findConflict(*_club, slot).hasConflict;
+    };
 
     auto *btnBox = makeOwned<QDialogButtonBox>(&dialog, QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    auto *okBtn = btnBox->button(QDialogButtonBox::Ok);
+
+    auto rebuildPlayerCombos = [&]() {
+        const int prevWhiteId = whiteCombo->currentData().toInt();
+        const int prevBlackId = blackCombo->currentData().toInt();
+
+        QVector<std::shared_ptr<Player>> freePlayers;
+        for (const auto &p : allPlayers) {
+            if (isFreeAtSlot(p->getId())) {
+                freePlayers.push_back(p);
+            }
+        }
+
+        const QSignalBlocker bW(whiteCombo);
+        const QSignalBlocker bB(blackCombo);
+        whiteCombo->clear();
+        blackCombo->clear();
+
+        for (const auto &p : freePlayers) {
+            const QString label = QString("ID %1 · %2 (рейтинг %3)")
+                                      .arg(p->getId())
+                                      .arg(QString::fromStdString(p->getFullName()))
+                                      .arg(p->getRatings().getClassical());
+            whiteCombo->addItem(label, p->getId());
+            blackCombo->addItem(label, p->getId());
+        }
+
+        const bool inPast = ScheduleValidator::toLocalEpoch(
+            dateEdit->date().year(), dateEdit->date().month(), dateEdit->date().day(),
+            timeEdit->time().hour(), timeEdit->time().minute(), 0) < std::time(nullptr);
+
+        if (inPast) {
+            availabilityHint->setText("Выбрано прошедшее время: создание партии недоступно.");
+        } else {
+            availabilityHint->setText(QString("Свободных игроков на выбранный интервал: %1 из %2")
+                                        .arg(freePlayers.size())
+                                        .arg(allPlayers.size()));
+        }
+
+        const int wIdx = whiteCombo->findData(prevWhiteId);
+        if (wIdx >= 0) {
+            whiteCombo->setCurrentIndex(wIdx);
+        } else if (whiteCombo->count() > 0) {
+            whiteCombo->setCurrentIndex(0);
+        }
+
+        const int bIdx = blackCombo->findData(prevBlackId);
+        if (bIdx >= 0 && blackCombo->itemData(bIdx).toInt() != whiteCombo->currentData().toInt()) {
+            blackCombo->setCurrentIndex(bIdx);
+        } else if (blackCombo->count() > 1) {
+            blackCombo->setCurrentIndex(whiteCombo->currentIndex() == 0 ? 1 : 0);
+        } else if (blackCombo->count() > 0) {
+            blackCombo->setCurrentIndex(0);
+        }
+
+        const bool canCreate = !inPast && freePlayers.size() >= 2
+            && whiteCombo->currentData().toInt() != blackCombo->currentData().toInt();
+        if (okBtn) {
+            okBtn->setEnabled(canCreate);
+        }
+    };
+
+    form->addRow("Дата:", dateEdit);
+    form->addRow("Время:", timeEdit);
+    form->addRow("Контроль:", controlCombo);
+    form->addRow("Белые:", whiteCombo);
+    form->addRow("Чёрные:", blackCombo);
+    layout->addLayout(form);
+    layout->addWidget(availabilityHint);
     layout->addWidget(btnBox);
+
+    connect(dateEdit, &QDateEdit::dateChanged, &dialog, rebuildPlayerCombos);
+    connect(timeEdit, &QTimeEdit::timeChanged, &dialog, rebuildPlayerCombos);
+    connect(controlCombo, &QComboBox::currentIndexChanged, &dialog, rebuildPlayerCombos);
+    connect(whiteCombo, &QComboBox::currentIndexChanged, &dialog, [whiteCombo, blackCombo, okBtn]() {
+        const int wId = whiteCombo->currentData().toInt();
+        if (blackCombo->currentData().toInt() == wId && blackCombo->count() > 1) {
+            for (int i = 0; i < blackCombo->count(); ++i) {
+                if (blackCombo->itemData(i).toInt() != wId) {
+                    blackCombo->setCurrentIndex(i);
+                    break;
+                }
+            }
+        }
+        if (okBtn) {
+            okBtn->setEnabled(whiteCombo->count() >= 2
+                && whiteCombo->currentData().toInt() != blackCombo->currentData().toInt());
+        }
+    });
+    connect(blackCombo, &QComboBox::currentIndexChanged, &dialog, [whiteCombo, blackCombo, okBtn]() {
+        if (okBtn) {
+            okBtn->setEnabled(blackCombo->count() >= 2
+                && whiteCombo->currentData().toInt() != blackCombo->currentData().toInt());
+        }
+    });
+
+    rebuildPlayerCombos();
+
     connect(btnBox, &QDialogButtonBox::accepted, &dialog, [&dialog, whiteCombo, blackCombo]() {
         if (whiteCombo->currentData().toInt() == blackCombo->currentData().toInt()) {
             QMessageBox::warning(&dialog, "Проверка игроков",
@@ -2033,19 +2201,7 @@ void MainWindow::addMatch()
 
     const int whiteId = whiteCombo->currentData().toInt();
     const int blackId = blackCombo->currentData().toInt();
-
-    bool ok = false;
-    const QStringList controls = {"Блиц (3:00)", "Рапид (10:00)", "Классика (30:00)"};
-    const QString pick = QInputDialog::getItem(
-        this, "Контроль времени", "Выберите контроль времени для партии:",
-        controls, 1, false, &ok);
-    if (!ok) {
-        return;
-    }
-
-    Tournament::TimeControl chosenControl = Tournament::TimeControl::Rapid;
-    if (pick.startsWith("Блиц")) chosenControl = Tournament::TimeControl::Blitz;
-    else if (pick.startsWith("Классика")) chosenControl = Tournament::TimeControl::Classic;
+    const Tournament::TimeControl chosenControl = currentControl();
 
     try {
         const std::time_t startEpoch = ScheduleValidator::toLocalEpoch(
