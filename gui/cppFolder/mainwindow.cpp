@@ -121,24 +121,40 @@ QString extractReasonText(const MatchResult &res)
     return reason.isEmpty() ? QStringLiteral("мат / по правилам игры") : reason;
 }
 
-QString formattedResultWithReason(const MatchResult &res)
+QString outcomeOnlyLabel(const MatchResult &res)
 {
     if (!res.isPlayed()) {
         return "—";
     }
-
-    QString base;
     switch (res.getResult()) {
-    case MatchResult::Result::WhiteWin: base = "победа белых"; break;
-    case MatchResult::Result::BlackWin: base = "победа чёрных"; break;
-    case MatchResult::Result::Draw:     base = "ничья"; break;
+    case MatchResult::Result::WhiteWin: return "победа белых";
+    case MatchResult::Result::BlackWin: return "победа чёрных";
+    case MatchResult::Result::Draw:     return "ничья";
     default: {
         const QString detailed = QString::fromStdString(res.toDetailedString()).trimmed();
         return detailed.isEmpty() ? QString("завершена") : detailed;
     }
     }
+}
 
-    return QString("%1 · причина: %2").arg(base, extractReasonText(res));
+QString reasonOnlyLabel(const MatchResult &res)
+{
+    if (!res.isPlayed()) {
+        return "—";
+    }
+    return extractReasonText(res);
+}
+
+QString formattedResultWithReason(const MatchResult &res)
+{
+    if (!res.isPlayed()) {
+        return "—";
+    }
+    const QString base = outcomeOnlyLabel(res);
+    if (base == "победа белых" || base == "победа чёрных" || base == "ничья") {
+        return QString("%1 · причина: %2").arg(base, reasonOnlyLabel(res));
+    }
+    return base;
 }
 
 void ensureMatchHasReason(const std::shared_ptr<Match> &match)
@@ -148,15 +164,17 @@ void ensureMatchHasReason(const std::shared_ptr<Match> &match)
 
 QString matchResultLabel(const Match &match)
 {
-    return formattedResultWithReason(match.getResult());
+    return outcomeOnlyLabel(match.getResult());
+}
+
+QString matchReasonLabel(const Match &match)
+{
+    return reasonOnlyLabel(match.getResult());
 }
 
 QString matchStatusLabel(const Match &match)
 {
-    if (match.getResult().isPlayed()) {
-        return QString("Сыграна (%1)").arg(formattedResultWithReason(match.getResult()));
-    }
-    return "Не сыграна";
+    return match.getResult().isPlayed() ? QString("Сыграна") : QString("Не сыграна");
 }
 
 QString stateDirectory()
@@ -581,8 +599,8 @@ void MainWindow::buildUi()
 
     {
         auto *page = buildTableTab(_matchesTab,
-            {"ID", "Белые", "Чёрные", "Дата", "Статус", "Турнир"}, true);
-        configureFixedTable(_matchesTab.view, {65, 210, 210, 175, 340, 90});
+            {"ID", "Белые", "Чёрные", "Дата", "Статус", "Результат", "Причина", "Турнир"}, true);
+        configureFixedTable(_matchesTab.view, {65, 195, 195, 160, 115, 145, 140, 85});
 
         auto *add = makeOwned<QPushButton>(page, "Добавить");
         auto *remove = makeOwned<QPushButton>(page, "Удалить");
@@ -725,7 +743,7 @@ void MainWindow::openArchiveDialog()
 
     QDialog dialog(this);
     dialog.setWindowTitle("Архив клуба");
-    dialog.resize(860, 520);
+    dialog.resize(920, 520);
 
     auto *layout = makeOwned<QVBoxLayout>(&dialog);
     auto *subTabs = makeOwned<QTabWidget>(&dialog);
@@ -758,7 +776,7 @@ void MainWindow::openArchiveDialog()
 
     auto [playersTable, restorePlayerBtn] = makeArchivePage("Игроки", {"ID", "Роль", "ФИО", "Рейтинг"}, true);
     auto [eventsTable, restoreEventBtn] = makeArchivePage("Турниры", {"ID", "Тип", "Название"}, true);
-    auto [matchesTable, restoreMatchBtn] = makeArchivePage("Матчи", {"ID", "Белые", "Чёрные", "Дата", "Результат"}, false);
+    auto [matchesTable, restoreMatchBtn] = makeArchivePage("Матчи", {"ID", "Белые", "Чёрные", "Дата", "Результат", "Причина"}, false);
     Q_UNUSED(restoreMatchBtn);
 
     auto reloadArchive = [this, playersTable, eventsTable, matchesTable]() {
@@ -813,8 +831,9 @@ void MainWindow::openArchiveDialog()
             matchesTable->setItem(i, 2, makeTableItem(playerNameOrDash(m->getBlackPlayer())));
             matchesTable->setItem(i, 3, makeTableItem(QString::fromStdString(m->getDate().toString())));
             matchesTable->setItem(i, 4, makeTableItem(matchResultLabel(*m)));
+            matchesTable->setItem(i, 5, makeTableItem(matchReasonLabel(*m)));
         }
-        configureFixedTable(matchesTable, {65, 190, 190, 165, 210});
+        configureFixedTable(matchesTable, {65, 180, 180, 160, 145, 145});
     };
 
     reloadArchive();
@@ -897,7 +916,7 @@ void MainWindow::openArchiveDialog()
                     .arg(playerNameOrDash(match->getWhitePlayer()))
                     .arg(playerNameOrDash(match->getBlackPlayer()))
                     .arg(QString::fromStdString(match->getDate().toString()))
-                    .arg(matchResultLabel(*match)));
+                    .arg(formattedResultWithReason(match->getResult())));
         }
     });
 
@@ -1101,18 +1120,20 @@ void MainWindow::refreshMatches()
         const QString blackName = playerNameOrDash(match->getBlackPlayer());
         const QString dateStr = QString::fromStdString(match->getDate().toString());
         const QString statusStr = matchStatusLabel(*match);
+        const QString resultStr = matchResultLabel(*match);
+        const QString reasonStr = matchReasonLabel(*match);
         const QString tournamentStr = tid > 0 ? QString::number(tid) : QString("—");
 
         ChessTableModel::Row row;
         row.id = match->getId();
-        row.text = {QString::number(match->getId()), whiteName, blackName, dateStr, statusStr, tournamentStr};
-        row.values = {match->getId(), whiteName, blackName, dateStr, statusStr, tid};
+        row.text = {QString::number(match->getId()), whiteName, blackName, dateStr, statusStr, resultStr, reasonStr, tournamentStr};
+        row.values = {match->getId(), whiteName, blackName, dateStr, statusStr, resultStr, reasonStr, tid};
         rows.push_back(row);
     }
 
     _matchesTab.model->resetRows(
-        {"ID", "Белые", "Чёрные", "Дата", "Статус", "Турнир"}, rows);
-    configureFixedTable(_matchesTab.view, {65, 210, 210, 175, 340, 90});
+        {"ID", "Белые", "Чёрные", "Дата", "Статус", "Результат", "Причина", "Турнир"}, rows);
+    configureFixedTable(_matchesTab.view, {65, 195, 195, 160, 115, 145, 140, 85});
 }
 
 int MainWindow::selectedId(const Tab &tab) const
@@ -1185,7 +1206,7 @@ void MainWindow::showPlayerHistory()
 
     QDialog dialog(this);
     dialog.setWindowTitle(QString("Игрок: %1").arg(QString::fromStdString(player->getFullName())));
-    dialog.resize(860, 520);
+    dialog.resize(920, 520);
 
     auto *mainLayout = makeOwned<QVBoxLayout>(&dialog);
     auto *summaryLabel = makeOwned<QLabel>(&dialog);
@@ -1208,8 +1229,8 @@ void MainWindow::showPlayerHistory()
     auto *historyPage = makeOwned<QWidget>(subTabs);
     auto *historyLayout = makeOwned<QVBoxLayout>(historyPage);
     auto *matchesTable = makeOwned<QTableWidget>(historyPage);
-    matchesTable->setColumnCount(5);
-    matchesTable->setHorizontalHeaderLabels({"Дата", "Цвет", "Соперник", "Результат и причина", "Турнир"});
+    matchesTable->setColumnCount(6);
+    matchesTable->setHorizontalHeaderLabels({"Дата", "Цвет", "Соперник", "Результат", "Причина", "Турнир"});
     matchesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     matchesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     matchesTable->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -1222,13 +1243,14 @@ void MainWindow::showPlayerHistory()
         auto opponent = isWhite ? match->getBlackPlayer() : match->getWhitePlayer();
         const auto result = match->getResult();
 
-        QString outcome = "не сыграна";
+        QString outcome = "—";
+        QString reason = "—";
         if (result.isPlayed()) {
             const double score = isWhite ? result.getWhiteScore() : result.getBlackScore();
             if (score >= 1.0) outcome = "победа";
             else if (score > 0.0) outcome = "ничья";
             else outcome = "поражение";
-            outcome += QString(" · причина: %1").arg(extractReasonText(result));
+            reason = extractReasonText(result);
         }
 
         QString tournamentLabel = "—";
@@ -1244,10 +1266,11 @@ void MainWindow::showPlayerHistory()
         matchesTable->setItem(i, 1, makeTableItem(isWhite ? "белые" : "чёрные"));
         matchesTable->setItem(i, 2, makeTableItem(playerNameOrDash(opponent)));
         matchesTable->setItem(i, 3, makeTableItem(outcome));
-        matchesTable->setItem(i, 4, makeTableItem(tournamentLabel));
+        matchesTable->setItem(i, 4, makeTableItem(reason));
+        matchesTable->setItem(i, 5, makeTableItem(tournamentLabel));
     }
 
-    configureFixedTable(matchesTable, {155, 85, 200, 250, 140});
+    configureFixedTable(matchesTable, {155, 85, 195, 125, 150, 145});
 
     historyLayout->addWidget(matchesTable, 1);
     subTabs->addTab(historyPage, "История матчей");
@@ -1585,7 +1608,7 @@ void MainWindow::showTournamentInfo()
 
     QDialog dialog(this);
     dialog.setWindowTitle(QString("Турнир: %1").arg(toQString(tournament->getTitle())));
-    dialog.resize(1120, 640);
+    dialog.resize(1180, 640);
 
     auto *mainLayout = makeOwned<QVBoxLayout>(&dialog);
     auto *summaryLabel = makeOwned<QLabel>(&dialog);
@@ -1609,8 +1632,8 @@ void MainWindow::showTournamentInfo()
     auto *matchesPage = makeOwned<QWidget>(subTabs);
     auto *matchesLayout = makeOwned<QVBoxLayout>(matchesPage);
     auto *matchesTable = makeOwned<QTableWidget>(matchesPage);
-    matchesTable->setColumnCount(6);
-    matchesTable->setHorizontalHeaderLabels({"ID", "Дата", "Белые", "Чёрные", "Результат и причина", "Статус"});
+    matchesTable->setColumnCount(7);
+    matchesTable->setHorizontalHeaderLabels({"ID", "Дата", "Белые", "Чёрные", "Статус", "Результат", "Причина"});
     matchesTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     matchesTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     matchesTable->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -1738,8 +1761,9 @@ void MainWindow::showTournamentInfo()
 
             const QString whiteName = playerNameOrDash(m->getWhitePlayer());
             const QString blackName = playerNameOrDash(m->getBlackPlayer());
+            const QString stStr = matchStatusLabel(*m);
             const QString resStr = matchResultLabel(*m);
-            const QString stStr = m->getResult().isPlayed() ? QString("Сыграна") : QString("Не сыграна");
+            const QString reasonStr = matchReasonLabel(*m);
 
             auto *idItem = makeTableItem(QString::number(m->getId()));
             idItem->setData(Qt::UserRole, m->getId());
@@ -1748,14 +1772,15 @@ void MainWindow::showTournamentInfo()
             matchesTable->setItem(matchRow, 1, makeTableItem(QString::fromStdString(m->getDate().toString())));
             matchesTable->setItem(matchRow, 2, makeTableItem(whiteName));
             matchesTable->setItem(matchRow, 3, makeTableItem(blackName));
-            matchesTable->setItem(matchRow, 4, makeTableItem(resStr));
-            matchesTable->setItem(matchRow, 5, makeTableItem(stStr));
+            matchesTable->setItem(matchRow, 4, makeTableItem(stStr));
+            matchesTable->setItem(matchRow, 5, makeTableItem(resStr));
+            matchesTable->setItem(matchRow, 6, makeTableItem(reasonStr));
             ++matchRow;
         }
         if (totalMatches > 0 && matchesTable->currentRow() < 0) {
             matchesTable->setCurrentCell(0, 0);
         }
-        configureFixedTable(matchesTable, {55, 150, 170, 170, 275, 105});
+        configureFixedTable(matchesTable, {55, 150, 175, 175, 110, 145, 145});
 
         QLayoutItem *child = nullptr;
         while ((child = bracketColumnsLayout->takeAt(0)) != nullptr) {
@@ -1821,7 +1846,7 @@ void MainWindow::showTournamentInfo()
                     const bool played = m->getResult().isPlayed();
                     const bool past = isMatchInPast(*m);
                     const QString statusShort = played
-                        ? matchResultLabel(*m)
+                        ? formattedResultWithReason(m->getResult())
                         : (past ? QString("Прошло · только просмотр") : QString("Не сыграна · нажмите для игры"));
 
                     auto *cardBtn = makeOwned<QPushButton>(colWidget);
