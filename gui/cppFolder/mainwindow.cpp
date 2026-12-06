@@ -5,6 +5,7 @@
 #include <QApplication>
 #include <QCalendarWidget>
 #include <QCloseEvent>
+#include <QColor>
 #include <QComboBox>
 #include <QDate>
 #include <QDateEdit>
@@ -175,6 +176,35 @@ QString matchReasonLabel(const Match &match)
 QString matchStatusLabel(const Match &match)
 {
     return match.getResult().isPlayed() ? QString("Сыграна") : QString("Не сыграна");
+}
+
+bool isArchivedPlayer(const std::shared_ptr<Player> &player)
+{
+    return player && player->isArchived();
+}
+
+void styleArchivedItem(QTableWidgetItem *item, bool archived)
+{
+    if (!item || !archived) {
+        return;
+    }
+    item->setForeground(QColor("#8e8a9c"));
+    QFont f = item->font();
+    f.setItalic(true);
+    item->setFont(f);
+}
+
+bool tournamentHasPlayedMatches(const std::shared_ptr<Tournament> &tournament)
+{
+    if (!tournament) {
+        return false;
+    }
+    for (const auto &match : tournament->getMatches()) {
+        if (match && match->getResult().isPlayed()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 QString stateDirectory()
@@ -742,44 +772,28 @@ void MainWindow::openArchiveDialog()
     }
 
     QDialog dialog(this);
-    dialog.setWindowTitle("Архив клуба");
-    dialog.resize(920, 520);
+    dialog.setWindowTitle("Архив игроков");
+    dialog.resize(760, 480);
 
     auto *layout = makeOwned<QVBoxLayout>(&dialog);
-    auto *subTabs = makeOwned<QTabWidget>(&dialog);
-    layout->addWidget(subTabs, 1);
+    auto *playersTable = makeOwned<QTableWidget>(&dialog);
+    playersTable->setColumnCount(4);
+    playersTable->setHorizontalHeaderLabels({"ID", "Роль", "ФИО", "Рейтинг"});
+    playersTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    playersTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    playersTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    playersTable->verticalHeader()->setVisible(false);
+    layout->addWidget(playersTable, 1);
 
-    auto makeArchivePage = [subTabs](const QString &tabTitle, const QStringList &headers, bool withRestoreButton) {
-        auto *page = makeOwned<QWidget>(subTabs);
-        auto *pLayout = makeOwned<QVBoxLayout>(page);
-        auto *table = makeOwned<QTableWidget>(page);
-        table->setColumnCount(headers.size());
-        table->setHorizontalHeaderLabels(headers);
-        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        table->setSelectionBehavior(QAbstractItemView::SelectRows);
-        table->setSelectionMode(QAbstractItemView::SingleSelection);
-        table->verticalHeader()->setVisible(false);
-        pLayout->addWidget(table, 1);
+    auto *btnRow = makeManaged<QHBoxLayout>();
+    auto *restorePlayerBtn = makeOwned<QPushButton>(&dialog, "Восстановить из архива");
+    auto *closeBtn = makeOwned<QPushButton>(&dialog, "Закрыть");
+    btnRow->addWidget(restorePlayerBtn);
+    btnRow->addStretch();
+    btnRow->addWidget(closeBtn);
+    layout->addLayout(btnRow);
 
-        QPushButton *restoreBtn = nullptr;
-        if (withRestoreButton) {
-            auto *btnRow = makeManaged<QHBoxLayout>();
-            restoreBtn = makeOwned<QPushButton>(page, "Восстановить из архива");
-            btnRow->addWidget(restoreBtn);
-            btnRow->addStretch();
-            pLayout->addLayout(btnRow);
-        }
-
-        subTabs->addTab(page, tabTitle);
-        return std::make_pair(table, restoreBtn);
-    };
-
-    auto [playersTable, restorePlayerBtn] = makeArchivePage("Игроки", {"ID", "Роль", "ФИО", "Рейтинг"}, true);
-    auto [eventsTable, restoreEventBtn] = makeArchivePage("Турниры", {"ID", "Тип", "Название"}, true);
-    auto [matchesTable, restoreMatchBtn] = makeArchivePage("Матчи", {"ID", "Белые", "Чёрные", "Дата", "Результат", "Причина"}, false);
-    Q_UNUSED(restoreMatchBtn);
-
-    auto reloadArchive = [this, playersTable, eventsTable, matchesTable]() {
+    auto reloadArchive = [this, playersTable]() {
         QVector<std::shared_ptr<Player>> archPlayers;
         for (const auto &p : _club->getPlayers()) {
             if (p && p->isArchived()) {
@@ -796,44 +810,7 @@ void MainWindow::openArchiveDialog()
             playersTable->setItem(i, 2, makeTableItem(QString::fromStdString(p->getFullName())));
             playersTable->setItem(i, 3, makeTableItem(QString::number(p->getRatings().getClassical())));
         }
-        configureFixedTable(playersTable, {70, 120, 320, 140});
-
-        QVector<std::shared_ptr<Tournament>> archEvents;
-        for (const auto &t : _club->getEvents()) {
-            if (t && t->isArchived()) {
-                archEvents.push_back(t);
-            }
-        }
-        eventsTable->setRowCount(archEvents.size());
-        for (int i = 0; i < archEvents.size(); ++i) {
-            const auto &t = archEvents[i];
-            auto *idItem = makeTableItem(QString::number(t->getId()));
-            idItem->setData(Qt::UserRole, t->getId());
-            eventsTable->setItem(i, 0, idItem);
-            eventsTable->setItem(i, 1, makeTableItem(QString::fromStdString(t->getType())));
-            eventsTable->setItem(i, 2, makeTableItem(toQString(t->getTitle())));
-        }
-        configureFixedTable(eventsTable, {70, 150, 430});
-
-        QVector<std::shared_ptr<Match>> archMatches;
-        for (const auto &m : _club->getMatches()) {
-            if (m && m->isArchived()) {
-                archMatches.push_back(m);
-            }
-        }
-        matchesTable->setRowCount(archMatches.size());
-        for (int i = 0; i < archMatches.size(); ++i) {
-            const auto &m = archMatches[i];
-            auto *idItem = makeTableItem(QString::number(m->getId()));
-            idItem->setData(Qt::UserRole, m->getId());
-            matchesTable->setItem(i, 0, idItem);
-            matchesTable->setItem(i, 1, makeTableItem(playerNameOrDash(m->getWhitePlayer())));
-            matchesTable->setItem(i, 2, makeTableItem(playerNameOrDash(m->getBlackPlayer())));
-            matchesTable->setItem(i, 3, makeTableItem(QString::fromStdString(m->getDate().toString())));
-            matchesTable->setItem(i, 4, makeTableItem(matchResultLabel(*m)));
-            matchesTable->setItem(i, 5, makeTableItem(matchReasonLabel(*m)));
-        }
-        configureFixedTable(matchesTable, {65, 180, 180, 160, 145, 145});
+        configureFixedTable(playersTable, {70, 120, 340, 140});
     };
 
     reloadArchive();
@@ -844,18 +821,6 @@ void MainWindow::openArchiveDialog()
         const int id = playersTable->item(row, 0)->data(Qt::UserRole).toInt();
         if (_club->unarchivePlayer(id)) {
             logAction(QString("восстановлен из архива игрок ID=%1").arg(id));
-            autoPersist();
-            refreshAll();
-            reloadArchive();
-        }
-    });
-
-    connect(restoreEventBtn, &QPushButton::clicked, &dialog, [this, eventsTable, reloadArchive]() {
-        const int row = eventsTable->currentRow();
-        if (row < 0 || !eventsTable->item(row, 0)) return;
-        const int id = eventsTable->item(row, 0)->data(Qt::UserRole).toInt();
-        if (_club->unarchiveEvent(id)) {
-            logAction(QString("восстановлен из архива турнир ID=%1").arg(id));
             autoPersist();
             refreshAll();
             reloadArchive();
@@ -880,53 +845,7 @@ void MainWindow::openArchiveDialog()
         }
     });
 
-    connect(eventsTable, &QTableWidget::cellDoubleClicked, &dialog, [this, &dialog, eventsTable](int row, int) {
-        if (row < 0 || !eventsTable->item(row, 0)) return;
-        const int id = eventsTable->item(row, 0)->data(Qt::UserRole).toInt();
-        if (auto tournament = _club->findEventById(id)) {
-            QMessageBox::information(&dialog, "Информация о турнире",
-                QString("Тип: %1\nНазвание: %2\nID: %3")
-                    .arg(QString::fromStdString(tournament->getType()))
-                    .arg(toQString(tournament->getTitle()))
-                    .arg(tournament->getId()));
-        }
-    });
-
-    connect(matchesTable, &QTableWidget::cellDoubleClicked, &dialog, [this, &dialog, matchesTable](int row, int) {
-        if (row < 0 || !matchesTable->item(row, 0)) return;
-        const int id = matchesTable->item(row, 0)->data(Qt::UserRole).toInt();
-        auto match = _club->findMatchById(id);
-        if (!match) return;
-
-        if (match->hasGame() && match->game()) {
-            Tournament::TimeControl control = Tournament::TimeControl::Rapid;
-            if (match->getTournamentId() > 0) {
-                if (auto tournament = _club->findTournamentById(match->getTournamentId())) {
-                    control = tournament->getTimeControl();
-                }
-            } else if (standaloneMatchControls().contains(id)) {
-                control = standaloneMatchControls().value(id);
-            }
-            GameDialog gameDlg(_club.get(), id, control, &dialog, isMatchInPast(*match));
-            gameDlg.exec();
-        } else {
-            QMessageBox::information(&dialog, "Информация о матче",
-                QString("Партия #%1\nБелые: %2\nЧёрные: %3\nДата: %4\nРезультат: %5")
-                    .arg(match->getId())
-                    .arg(playerNameOrDash(match->getWhitePlayer()))
-                    .arg(playerNameOrDash(match->getBlackPlayer()))
-                    .arg(QString::fromStdString(match->getDate().toString()))
-                    .arg(formattedResultWithReason(match->getResult())));
-        }
-    });
-
-    auto *closeRow = makeManaged<QHBoxLayout>();
-    auto *closeBtn = makeOwned<QPushButton>(&dialog, "Закрыть");
-    closeRow->addStretch();
-    closeRow->addWidget(closeBtn);
-    layout->addLayout(closeRow);
     connect(closeBtn, &QPushButton::clicked, &dialog, &QDialog::accept);
-
     dialog.exec();
 }
 
@@ -1116,8 +1035,10 @@ void MainWindow::refreshMatches()
             continue;
         }
 
-        const QString whiteName = playerNameOrDash(match->getWhitePlayer());
-        const QString blackName = playerNameOrDash(match->getBlackPlayer());
+        const bool whiteArchived = isArchivedPlayer(match->getWhitePlayer());
+        const bool blackArchived = isArchivedPlayer(match->getBlackPlayer());
+        const QString whiteName = playerNameOrDash(match->getWhitePlayer()) + (whiteArchived ? " [архив]" : "");
+        const QString blackName = playerNameOrDash(match->getBlackPlayer()) + (blackArchived ? " [архив]" : "");
         const QString dateStr = QString::fromStdString(match->getDate().toString());
         const QString statusStr = matchStatusLabel(*match);
         const QString resultStr = matchResultLabel(*match);
@@ -1126,6 +1047,7 @@ void MainWindow::refreshMatches()
 
         ChessTableModel::Row row;
         row.id = match->getId();
+        row.muted = whiteArchived || blackArchived;
         row.text = {QString::number(match->getId()), whiteName, blackName, dateStr, statusStr, resultStr, reasonStr, tournamentStr};
         row.values = {match->getId(), whiteName, blackName, dateStr, statusStr, resultStr, reasonStr, tid};
         rows.push_back(row);
@@ -1241,6 +1163,7 @@ void MainWindow::showPlayerHistory()
         const auto &match = matches[static_cast<size_t>(i)];
         const bool isWhite = match->getWhitePlayer() && match->getWhitePlayer()->getId() == id;
         auto opponent = isWhite ? match->getBlackPlayer() : match->getWhitePlayer();
+        const bool oppArchived = isArchivedPlayer(opponent);
         const auto result = match->getResult();
 
         QString outcome = "—";
@@ -1262,9 +1185,12 @@ void MainWindow::showPlayerHistory()
             }
         }
 
+        auto *oppItem = makeTableItem(playerNameOrDash(opponent) + (oppArchived ? " [архив]" : ""));
+        styleArchivedItem(oppItem, oppArchived);
+
         matchesTable->setItem(i, 0, makeTableItem(QString::fromStdString(match->getDate().toString())));
         matchesTable->setItem(i, 1, makeTableItem(isWhite ? "белые" : "чёрные"));
-        matchesTable->setItem(i, 2, makeTableItem(playerNameOrDash(opponent)));
+        matchesTable->setItem(i, 2, oppItem);
         matchesTable->setItem(i, 3, makeTableItem(outcome));
         matchesTable->setItem(i, 4, makeTableItem(reason));
         matchesTable->setItem(i, 5, makeTableItem(tournamentLabel));
@@ -1431,25 +1357,31 @@ void MainWindow::deleteTournament()
         return;
     }
 
+    auto tournament = _club->findTournamentById(id);
+    if (!tournament) {
+        message("Турнир не найден.");
+        return;
+    }
+
+    if (isTournamentCompleted(tournament) || tournamentHasPlayedMatches(tournament)) {
+        QMessageBox::warning(this, "Удаление невозможно",
+                             "Нельзя удалить турнир, в котором уже есть сыгранные партии или который завершён.");
+        return;
+    }
+
     if (QMessageBox::question(this, "Удаление",
-                              QString("Удалить турнир ID %1? Если в нём есть партии, он будет перемещён в архив.").arg(id))
+                              QString("Удалить турнир ID %1? Сыгранных партий в нём нет.").arg(id))
         != QMessageBox::Yes) {
         return;
     }
 
-    auto tournament = _club->findEventById(id);
     if (_club->removeEvent(id)) {
-        const bool movedToArchive = tournament && tournament->isArchived();
-        if (!movedToArchive) {
-            _finishedTournaments.remove(id);
-            eloAppliedTournaments().remove(id);
-        }
-        logAction(movedToArchive
-            ? QString("турнир ID=%1 перемещён в архив").arg(id)
-            : QString("удалён турнир ID=%1").arg(id));
+        _finishedTournaments.remove(id);
+        eloAppliedTournaments().remove(id);
+        logAction(QString("удалён турнир ID=%1").arg(id));
         autoPersist();
         refreshAll();
-        statusBar()->showMessage(movedToArchive ? "Турнир перемещён в архив." : "Удалено.", 4000);
+        statusBar()->showMessage("Турнир удалён.", 4000);
     } else {
         message("Турнир не найден.");
     }
@@ -1516,12 +1448,16 @@ void MainWindow::enrollPlayer()
         currentList->clear();
         for (const auto &player : tournament->getParticipants()) {
             if (player) {
+                const bool archived = isArchivedPlayer(player);
                 auto *item = makeOwned<QListWidgetItem>(currentList,
                                                         QString("ID %1 · %2%3")
                                                             .arg(player->getId())
                                                             .arg(QString::fromStdString(player->getFullName()))
-                                                            .arg(player->isArchived() ? " [архив]" : ""));
+                                                            .arg(archived ? " [архив]" : ""));
                 item->setData(Qt::UserRole, player->getId());
+                if (archived) {
+                    item->setForeground(QColor("#8e8a9c"));
+                }
             }
         }
         if (currentList->count() > 0) {
@@ -1736,14 +1672,18 @@ void MainWindow::showTournamentInfo()
         standingsTable->setRowCount(static_cast<int>(standings.size()));
         for (int i = 0; i < static_cast<int>(standings.size()); ++i) {
             const auto &entry = standings[static_cast<size_t>(i)];
+            const bool archived = isArchivedPlayer(entry.player);
             const int rating = entry.player ? entry.player->getRatings().getClassical() : 0;
-            const QString name = playerNameOrDash(entry.player);
+            const QString name = playerNameOrDash(entry.player) + (archived ? " [архив]" : "");
 
             auto *posItem = makeTableItem(QString("#%1").arg(i + 1));
             posItem->setData(Qt::UserRole, entry.player ? entry.player->getId() : -1);
 
+            auto *nameItem = makeTableItem(name);
+            styleArchivedItem(nameItem, archived);
+
             standingsTable->setItem(i, 0, posItem);
-            standingsTable->setItem(i, 1, makeTableItem(name));
+            standingsTable->setItem(i, 1, nameItem);
             standingsTable->setItem(i, 2, makeTableItem(QString::number(rating)));
             standingsTable->setItem(i, 3, makeTableItem(QString::number(entry.points)));
             standingsTable->setItem(i, 4, makeTableItem(
@@ -1759,8 +1699,10 @@ void MainWindow::showTournamentInfo()
         for (const auto &m : tMatches) {
             if (!m) continue;
 
-            const QString whiteName = playerNameOrDash(m->getWhitePlayer());
-            const QString blackName = playerNameOrDash(m->getBlackPlayer());
+            const bool whiteArchived = isArchivedPlayer(m->getWhitePlayer());
+            const bool blackArchived = isArchivedPlayer(m->getBlackPlayer());
+            const QString whiteName = playerNameOrDash(m->getWhitePlayer()) + (whiteArchived ? " [архив]" : "");
+            const QString blackName = playerNameOrDash(m->getBlackPlayer()) + (blackArchived ? " [архив]" : "");
             const QString stStr = matchStatusLabel(*m);
             const QString resStr = matchResultLabel(*m);
             const QString reasonStr = matchReasonLabel(*m);
@@ -1768,10 +1710,16 @@ void MainWindow::showTournamentInfo()
             auto *idItem = makeTableItem(QString::number(m->getId()));
             idItem->setData(Qt::UserRole, m->getId());
 
+            auto *whiteItem = makeTableItem(whiteName);
+            styleArchivedItem(whiteItem, whiteArchived);
+
+            auto *blackItem = makeTableItem(blackName);
+            styleArchivedItem(blackItem, blackArchived);
+
             matchesTable->setItem(matchRow, 0, idItem);
             matchesTable->setItem(matchRow, 1, makeTableItem(QString::fromStdString(m->getDate().toString())));
-            matchesTable->setItem(matchRow, 2, makeTableItem(whiteName));
-            matchesTable->setItem(matchRow, 3, makeTableItem(blackName));
+            matchesTable->setItem(matchRow, 2, whiteItem);
+            matchesTable->setItem(matchRow, 3, blackItem);
             matchesTable->setItem(matchRow, 4, makeTableItem(stStr));
             matchesTable->setItem(matchRow, 5, makeTableItem(resStr));
             matchesTable->setItem(matchRow, 6, makeTableItem(reasonStr));
@@ -1840,8 +1788,10 @@ void MainWindow::showTournamentInfo()
 
                 for (const auto &m : stages[rIdx]) {
                     const int mid = m->getId();
-                    const QString wName = playerNameOrDash(m->getWhitePlayer());
-                    const QString bName = playerNameOrDash(m->getBlackPlayer());
+                    const bool whiteArchived = isArchivedPlayer(m->getWhitePlayer());
+                    const bool blackArchived = isArchivedPlayer(m->getBlackPlayer());
+                    const QString wName = playerNameOrDash(m->getWhitePlayer()) + (whiteArchived ? " [архив]" : "");
+                    const QString bName = playerNameOrDash(m->getBlackPlayer()) + (blackArchived ? " [архив]" : "");
                     const QString dateStr = QString::fromStdString(m->getDate().toString());
                     const bool played = m->getResult().isPlayed();
                     const bool past = isMatchInPast(*m);
@@ -1890,13 +1840,17 @@ void MainWindow::showTournamentInfo()
         for (const auto &player : tournament->getParticipants()) {
             if (!player) continue;
 
+            const bool archived = isArchivedPlayer(player);
             const int rating = player->getRatings().getClassical();
 
             auto *idItem = makeTableItem(QString::number(player->getId()));
             idItem->setData(Qt::UserRole, player->getId());
 
+            auto *nameItem = makeTableItem(QString::fromStdString(player->getFullName()) + (archived ? " [архив]" : ""));
+            styleArchivedItem(nameItem, archived);
+
             playersTable->setItem(playerRow, 0, idItem);
-            playersTable->setItem(playerRow, 1, makeTableItem(QString::fromStdString(player->getFullName())));
+            playersTable->setItem(playerRow, 1, nameItem);
             playersTable->setItem(playerRow, 2, makeTableItem(QString::number(rating)));
             ++playerRow;
         }
@@ -2338,32 +2292,26 @@ void MainWindow::deleteMatch()
         return;
     }
 
-    if (match->getTournamentId() > 0 && !match->getResult().isPlayed()) {
-        message("Несыгранную партию турнира можно удалить только при снятии участника или удалении турнира.");
+    if (match->getResult().isPlayed()) {
+        QMessageBox::warning(this, "Удаление невозможно",
+                             "Сыгранную партию удалить нельзя.");
         return;
     }
 
     if (QMessageBox::question(
             this,
             "Удаление",
-            match->getResult().isPlayed()
-                ? QString("Сыгранная партия ID %1 будет перемещена в архив. Продолжить?").arg(id)
-                : QString("Удалить запланированную партию ID %1?").arg(id))
+            QString("Удалить несыгранную партию ID %1?").arg(id))
         != QMessageBox::Yes) {
         return;
     }
 
     if (_club->removeMatch(id)) {
-        const bool movedToArchive = match->isArchived();
-        if (!movedToArchive) {
-            standaloneMatchControls().remove(id);
-        }
-        logAction(movedToArchive
-            ? QString("партия ID=%1 перемещена в архив").arg(id)
-            : QString("удалена партия ID=%1").arg(id));
+        standaloneMatchControls().remove(id);
+        logAction(QString("удалена партия ID=%1").arg(id));
         autoPersist();
         refreshAll();
-        statusBar()->showMessage(movedToArchive ? "Партия перемещена в архив." : "Удалено.", 4000);
+        statusBar()->showMessage("Партия удалена.", 4000);
     } else {
         message("Партия не найдена.");
     }
