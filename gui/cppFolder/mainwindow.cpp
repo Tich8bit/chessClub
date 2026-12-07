@@ -250,27 +250,6 @@ QString systemNameDisplay(const std::shared_ptr<Tournament> &tournament)
     return QString::fromStdString(tournament->getSystem()->getName());
 }
 
-void createTestClub(ChessClub &club)
-{
-    auto p1 = std::make_shared<Player>(1, "Иван", "Иванов", "Иванович", Ratings(1200, 1250, 1300), 0, 0, 0);
-    auto p2 = std::make_shared<Player>(2, "Пётр", "Петров", "Петрович", Ratings(1800, 1750, 1700), 0, 0, 0);
-
-    club.addPlayer(p1);
-    club.addPlayer(p2);
-
-    auto system = std::make_shared<RoundRobinSystem>(1, true);
-    auto tournament = std::make_shared<Tournament>(
-        1, "Чемпионат", Tournament::TimeControl::Classic, system, 2);
-    *tournament += p1;
-    *tournament += p2;
-    club.addEvent(tournament);
-
-    auto match = std::make_shared<Match>(1, p1, p2, DateTime(1, 11, 2026, 14, 30, 0));
-    match->setTournamentId(1);
-    *tournament += match;
-    club.addMatch(match);
-}
-
 bool findNextFreeTournamentSlot(const ChessClub &club,
                                 int whiteId,
                                 int blackId,
@@ -357,16 +336,22 @@ int MainWindow::startupChoice()
     QMessageBox box;
     box.setWindowTitle("chessClub");
     box.setText("Как начать работу?");
-    box.setInformativeText("Тестовая система — готовые демо-данные.\n"
-                           "Загрузка — прочитать club.txt.\n"
+    box.setInformativeText("Загрузка — прочитать club.txt.\n"
                            "Новый клуб — начать с пустого списка.");
+    box.setStyleSheet(
+        "QMessageBox { background-color: #22202c; color: #f2f1f7; border: 1px solid #444057; }"
+        "QLabel { color: #f2f1f7; }"
+        "QPushButton { background-color: #302d3d; color: #f2f1f7; border: 1px solid #4a455e; "
+        "border-radius: 8px; padding: 6px 14px; min-width: 110px; }"
+        "QPushButton:hover { background-color: #3e3a4f; }"
+        "QPushButton:default { background-color: #967395; color: #ffffff; border: 1px solid #b592b4; }"
+        "QPushButton:default:hover { background-color: #ab86aa; }");
 
-    auto *testButton = box.addButton("Тестовая система", QMessageBox::AcceptRole);
-    auto *loadButton = box.addButton("Загрузить club.txt", QMessageBox::ActionRole);
+    auto *loadButton = box.addButton("Загрузить club.txt", QMessageBox::AcceptRole);
     auto *newButton = box.addButton("Новый клуб", QMessageBox::RejectRole);
+    box.setDefaultButton(loadButton);
     box.exec();
 
-    if (box.clickedButton() == testButton) return 2;
     if (box.clickedButton() == loadButton) return 1;
     if (box.clickedButton() == newButton) return 0;
 
@@ -418,10 +403,6 @@ void MainWindow::applyStartup(int mode)
         } catch (const ChessException &e) {
             QMessageBox::warning(this, "Загрузка", e.what());
         }
-    } else if (mode == 2) {
-        createTestClub(*_club);
-        _finishedTournaments.insert(1);
-        _dirty = true;
     }
 
     refreshAll();
