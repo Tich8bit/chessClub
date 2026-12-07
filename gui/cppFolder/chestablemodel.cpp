@@ -1,11 +1,89 @@
 #include "chestablemodel.h"
 
-#include <QBrush>
 #include <QColor>
+#include <QFont>
 
 ChessTableModel::ChessTableModel(QObject *parent)
     : QAbstractTableModel(parent)
 {
+}
+
+int ChessTableModel::rowCount(const QModelIndex &parent) const
+{
+    if (parent.isValid()) {
+        return 0;
+    }
+    return _rows.size();
+}
+
+int ChessTableModel::columnCount(const QModelIndex &parent) const
+{
+    if (parent.isValid()) {
+        return 0;
+    }
+    return _headers.size();
+}
+
+QVariant ChessTableModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() < 0 || index.row() >= _rows.size()) {
+        return {};
+    }
+
+    const Row &r = _rows.at(index.row());
+    const int col = index.column();
+    if (col < 0 || col >= r.text.size()) {
+        return {};
+    }
+
+    const bool cellMuted = r.muted || (col < r.mutedColumns.size() && r.mutedColumns.at(col));
+
+    if (role == Qt::DisplayRole) {
+        return r.text.at(col);
+    }
+
+    if (role == SortRole) {
+        if (col < r.values.size()) {
+            return r.values.at(col);
+        }
+        return r.text.at(col);
+    }
+
+    if (role == Qt::TextAlignmentRole) {
+        if (col == 1) {
+            return static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter);
+        }
+        return static_cast<int>(Qt::AlignCenter);
+    }
+
+    if (role == Qt::ForegroundRole && cellMuted) {
+        return QColor(QStringLiteral("#8e8a9c"));
+    }
+
+    if (role == Qt::FontRole && cellMuted) {
+        QFont f;
+        f.setItalic(true);
+        return f;
+    }
+
+    return {};
+}
+
+QVariant ChessTableModel::headerData(int section, Qt::Orientation orientation, int role) const
+{
+    if (orientation != Qt::Horizontal || section < 0 || section >= _headers.size()) {
+        return {};
+    }
+
+    if (role == Qt::DisplayRole) {
+        return _headers.at(section);
+    }
+
+    if (role == Qt::TextAlignmentRole) {
+        return static_cast<int>(Qt::AlignCenter);
+    }
+
+    return {};
 }
 
 void ChessTableModel::resetRows(const QStringList &headers, const QVector<Row> &rows)
@@ -21,56 +99,9 @@ int ChessTableModel::idAt(int row) const
     if (row < 0 || row >= _rows.size()) {
         return -1;
     }
-    return _rows[row].id;
+    return _rows.at(row).id;
 }
 
-int ChessTableModel::rowCount(const QModelIndex &parent) const
-{
-    return parent.isValid() ? 0 : _rows.size();
-}
-
-int ChessTableModel::columnCount(const QModelIndex &parent) const
-{
-    return parent.isValid() ? 0 : _headers.size();
-}
-
-QVariant ChessTableModel::data(const QModelIndex &index, int role) const
-{
-    if (!index.isValid() || index.row() >= _rows.size()) {
-        return {};
-    }
-
-    const Row &row = _rows[index.row()];
-    const QString displayText = index.column() < row.text.size() ? row.text[index.column()] : QString();
-
-    if (role == Qt::DisplayRole) {
-        return displayText;
-    }
-    if (role == SortRole) {
-        return index.column() < row.values.size() ? row.values[index.column()] : QVariant();
-    }
-    if (role == Qt::ToolTipRole) {
-        return displayText;
-    }
-    if (role == Qt::ForegroundRole) {
-        if (row.muted || row.mutedColumns.contains(index.column())) {
-            return QBrush(QColor(140, 140, 140));
-        }
-    }
-    if (role == Qt::TextAlignmentRole) {
-        return QVariant(Qt::AlignCenter);
-    }
-
-    return {};
-}
-
-QVariant ChessTableModel::headerData(int section, Qt::Orientation orientation, int role) const
-{
-    if (role != Qt::DisplayRole) {
-        return {};
-    }
-    if (orientation == Qt::Horizontal) {
-        return section < _headers.size() ? _headers[section] : QString();
-    }
-    return section + 1;
-}
+#ifndef __INTELLISENSE__
+#include "moc_chestablemodel.cpp"
+#endif
