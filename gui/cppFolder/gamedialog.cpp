@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QCloseEvent>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QInputDialog>
@@ -265,7 +266,7 @@ QMenu::item:selected { background-color: #9f7e9e; color: #ffffff; }
     connect(_undoButton, &QPushButton::clicked, this, &GameDialog::undoMove);
     connect(_resignButton, &QPushButton::clicked, this, &GameDialog::resign);
     connect(_drawButton, &QPushButton::clicked, this, &GameDialog::drawAgree);
-    connect(closeButton, &QPushButton::clicked, this, &GameDialog::accept);
+    connect(closeButton, &QPushButton::clicked, this, &GameDialog::close);
 
     connect(_startButton, &QPushButton::clicked, this, &GameDialog::toStart);
     connect(_prevButton, &QPushButton::clicked, this, &GameDialog::stepBack);
@@ -285,6 +286,58 @@ GameDialog::~GameDialog()
         _clockTimer->stop();
     }
     stopAutoPlay();
+}
+
+bool GameDialog::hasUnfinishedProgress() const
+{
+    if (!_editable || !_game || _game->isOver()) {
+        return false;
+    }
+    return !_game->history().empty();
+}
+
+bool GameDialog::confirmDiscardProgress()
+{
+    if (!hasUnfinishedProgress()) {
+        return true;
+    }
+
+    const bool wasRunning = _clockTimer && _clockTimer->isActive();
+    if (wasRunning) {
+        _clockTimer->stop();
+    }
+
+    const QMessageBox::StandardButton answer = QMessageBox::question(
+        this,
+        "Незавершённая партия",
+        "Партия не завершена. При выходе текущий прогресс будет сброшен.\nВыйти из партии?",
+        QMessageBox::Yes | QMessageBox::No,
+        QMessageBox::No);
+
+    if (answer != QMessageBox::Yes) {
+        if (wasRunning && _clockTimer) {
+            _clockTimer->start();
+        }
+        return false;
+    }
+
+    _game->reset();
+    _ply = 0;
+    clearSelection();
+    return true;
+}
+
+void GameDialog::closeEvent(QCloseEvent *event)
+{
+    if (!confirmDiscardProgress()) {
+        event->ignore();
+        return;
+    }
+    stopAutoPlay();
+    if (_clockTimer) {
+        _clockTimer->stop();
+    }
+    QDialog::closeEvent(event);
 }
 
 void GameDialog::stopAutoPlay()
@@ -363,8 +416,15 @@ void GameDialog::updateClocks()
         return;
     }
 
-    const bool activeWhite = _editable && !_flagged && _game && !_game->isOver() && _game->whiteToMove();
-    const bool activeBlack = _editable && !_flagged && _game && !_game->isOver() && !_game->whiteToMove();
+    const bool showClocks = _editable;
+    _whiteClockLabel->setVisible(showClocks);
+    _blackClockLabel->setVisible(showClocks);
+    if (!showClocks) {
+        return;
+    }
+
+    const bool activeWhite = !_flagged && _game && !_game->isOver() && _game->whiteToMove();
+    const bool activeBlack = !_flagged && _game && !_game->isOver() && !_game->whiteToMove();
 
     _whiteClockLabel->setText(QString("Белые: %1").arg(formatSeconds(_whiteSecondsLeft)));
     _blackClockLabel->setText(QString("Чёрные: %1").arg(formatSeconds(_blackSecondsLeft)));

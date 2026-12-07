@@ -1,12 +1,11 @@
 #pragma once
 
 #include <QAbstractTableModel>
+#include <QSet>
 #include <QStringList>
 #include <QVariantList>
 #include <QVector>
 
-// Универсальная табличная модель: строки задаются готовыми текстами
-// и значениями для сортировки. Идентификатор строки — ID объекта в клубе.
 class ChessTableModel : public QAbstractTableModel
 {
 public:
@@ -16,7 +15,8 @@ public:
         QStringList text;
         QVariantList values;
         int id = -1;
-        bool muted = false;   // архивные строки — серым
+        bool muted = false;
+        QSet<int> mutedColumns;
     };
 
     explicit ChessTableModel(QObject *parent = nullptr);

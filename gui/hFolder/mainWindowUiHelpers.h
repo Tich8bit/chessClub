@@ -28,7 +28,8 @@ T *makeManaged(Args &&...args)
     return ptr.release();
 }
 
-QTableWidgetItem *makeTableItem(const QString &text);
+QTableWidgetItem *makeTableItem(const QString &text, Qt::Alignment alignment = Qt::AlignLeft | Qt::AlignVCenter);
+QTableWidgetItem *makeCenteredTableItem(const QString &text);
 QString toQString(std::string_view sv);
 QString playerNameOrDash(const std::shared_ptr<Player> &player);
 bool isMatchInPast(const Match &match);

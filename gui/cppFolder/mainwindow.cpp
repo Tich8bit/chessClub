@@ -75,6 +75,7 @@ namespace {
 using main_window_calendar::mondayOfWeek;
 using main_window_ui::configureFixedTable;
 using main_window_ui::isMatchInPast;
+using main_window_ui::makeCenteredTableItem;
 using main_window_ui::makeManaged;
 using main_window_ui::makeOwned;
 using main_window_ui::makeTableItem;
@@ -970,12 +971,12 @@ void MainWindow::refreshAll()
             archiveTable->setRowCount(archPlayers.size());
             for (int i = 0; i < archPlayers.size(); ++i) {
                 const auto &p = archPlayers[i];
-                auto *idItem = makeTableItem(QString::number(p->getId()));
+                auto *idItem = makeCenteredTableItem(QString::number(p->getId()));
                 idItem->setData(Qt::UserRole, p->getId());
                 archiveTable->setItem(i, 0, idItem);
-                archiveTable->setItem(i, 1, makeTableItem(QString::fromStdString(p->getRole())));
+                archiveTable->setItem(i, 1, makeCenteredTableItem(QString::fromStdString(p->getRole())));
                 archiveTable->setItem(i, 2, makeTableItem(QString::fromStdString(p->getFullName())));
-                archiveTable->setItem(i, 3, makeTableItem(QString::number(p->getRatings().getClassical())));
+                archiveTable->setItem(i, 3, makeCenteredTableItem(QString::number(p->getRatings().getClassical())));
             }
             configureFixedTable(archiveTable, {70, 120, 340, 140});
         }
@@ -1290,11 +1291,11 @@ void MainWindow::showPlayerHistory()
         auto *oppItem = makeTableItem(playerNameOrDash(opponent) + (oppArchived ? " [архив]" : ""));
         styleArchivedItem(oppItem, oppArchived);
 
-        matchesTable->setItem(i, 0, makeTableItem(QString::fromStdString(match->getDate().toString())));
-        matchesTable->setItem(i, 1, makeTableItem(isWhite ? "белые" : "чёрные"));
+        matchesTable->setItem(i, 0, makeCenteredTableItem(QString::fromStdString(match->getDate().toString())));
+        matchesTable->setItem(i, 1, makeCenteredTableItem(isWhite ? "белые" : "чёрные"));
         matchesTable->setItem(i, 2, oppItem);
-        matchesTable->setItem(i, 3, makeTableItem(outcome));
-        matchesTable->setItem(i, 4, makeTableItem(reason));
+        matchesTable->setItem(i, 3, makeCenteredTableItem(outcome));
+        matchesTable->setItem(i, 4, makeCenteredTableItem(reason));
         matchesTable->setItem(i, 5, makeTableItem(tournamentLabel));
     }
 
@@ -1775,7 +1776,7 @@ void MainWindow::showTournamentInfo()
             const int rating = entry.player ? entry.player->getRatings().getClassical() : 0;
             const QString name = playerNameOrDash(entry.player) + (archived ? " [архив]" : "");
 
-            auto *posItem = makeTableItem(QString("#%1").arg(i + 1));
+            auto *posItem = makeCenteredTableItem(QString("#%1").arg(i + 1));
             posItem->setData(Qt::UserRole, entry.player ? entry.player->getId() : -1);
 
             auto *nameItem = makeTableItem(name);
@@ -1783,9 +1784,9 @@ void MainWindow::showTournamentInfo()
 
             standingsTable->setItem(i, 0, posItem);
             standingsTable->setItem(i, 1, nameItem);
-            standingsTable->setItem(i, 2, makeTableItem(QString::number(rating)));
-            standingsTable->setItem(i, 3, makeTableItem(QString::number(entry.points)));
-            standingsTable->setItem(i, 4, makeTableItem(
+            standingsTable->setItem(i, 2, makeCenteredTableItem(QString::number(rating)));
+            standingsTable->setItem(i, 3, makeCenteredTableItem(QString::number(entry.points)));
+            standingsTable->setItem(i, 4, makeCenteredTableItem(
                                               QString("%1 / %2 / %3")
                                                   .arg(entry.wins)
                                                   .arg(entry.draws)
@@ -1806,7 +1807,7 @@ void MainWindow::showTournamentInfo()
             const QString resStr = matchResultLabel(*m);
             const QString reasonStr = matchReasonLabel(*m);
 
-            auto *idItem = makeTableItem(QString::number(m->getId()));
+            auto *idItem = makeCenteredTableItem(QString::number(m->getId()));
             idItem->setData(Qt::UserRole, m->getId());
 
             auto *whiteItem = makeTableItem(whiteName);
@@ -1816,12 +1817,12 @@ void MainWindow::showTournamentInfo()
             styleArchivedItem(blackItem, blackArchived);
 
             matchesTable->setItem(matchRow, 0, idItem);
-            matchesTable->setItem(matchRow, 1, makeTableItem(QString::fromStdString(m->getDate().toString())));
+            matchesTable->setItem(matchRow, 1, makeCenteredTableItem(QString::fromStdString(m->getDate().toString())));
             matchesTable->setItem(matchRow, 2, whiteItem);
             matchesTable->setItem(matchRow, 3, blackItem);
-            matchesTable->setItem(matchRow, 4, makeTableItem(stStr));
-            matchesTable->setItem(matchRow, 5, makeTableItem(resStr));
-            matchesTable->setItem(matchRow, 6, makeTableItem(reasonStr));
+            matchesTable->setItem(matchRow, 4, makeCenteredTableItem(stStr));
+            matchesTable->setItem(matchRow, 5, makeCenteredTableItem(resStr));
+            matchesTable->setItem(matchRow, 6, makeCenteredTableItem(reasonStr));
             ++matchRow;
         }
         if (totalMatches > 0 && matchesTable->currentRow() < 0) {
@@ -1942,7 +1943,7 @@ void MainWindow::showTournamentInfo()
             const bool archived = isArchivedPlayer(player);
             const int rating = player->getRatings().getClassical();
 
-            auto *idItem = makeTableItem(QString::number(player->getId()));
+            auto *idItem = makeCenteredTableItem(QString::number(player->getId()));
             idItem->setData(Qt::UserRole, player->getId());
 
             auto *nameItem = makeTableItem(QString::fromStdString(player->getFullName()) + (archived ? " [архив]" : ""));
@@ -1950,7 +1951,7 @@ void MainWindow::showTournamentInfo()
 
             playersTable->setItem(playerRow, 0, idItem);
             playersTable->setItem(playerRow, 1, nameItem);
-            playersTable->setItem(playerRow, 2, makeTableItem(QString::number(rating)));
+            playersTable->setItem(playerRow, 2, makeCenteredTableItem(QString::number(rating)));
             ++playerRow;
         }
         configureFixedTable(playersTable, {75, 330, 165});

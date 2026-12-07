@@ -17,9 +17,16 @@
 
 namespace main_window_ui {
 
-QTableWidgetItem *makeTableItem(const QString &text)
+QTableWidgetItem *makeTableItem(const QString &text, Qt::Alignment alignment)
 {
-    return makeManaged<QTableWidgetItem>(text);
+    auto *item = makeManaged<QTableWidgetItem>(text);
+    item->setTextAlignment(alignment);
+    return item;
+}
+
+QTableWidgetItem *makeCenteredTableItem(const QString &text)
+{
+    return makeTableItem(text, Qt::AlignCenter);
 }
 
 QString toQString(std::string_view sv)

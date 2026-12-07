@@ -4,8 +4,6 @@
 #include <string>
 #include <vector>
 
-// Обёртка над chess.hpp: хранит партию, историю ходов и статус.
-// Правила (легальность, шах, мат, пат, ничьи) считает библиотека.
 class ChessGame {
 public:
     enum class Status { InProgress, Checkmate, Stalemate, Draw, Resigned };
@@ -26,11 +24,10 @@ public:
     ChessGame(const ChessGame&) = delete;
     ChessGame& operator=(const ChessGame&) = delete;
 
-    // Ход в UCI-нотации: "e2e4", "e7e8q". false — ход нелегален или партия окончена.
     bool makeMove(const std::string& uci);
     bool undoMove();
+    void reset();
 
-    // Завершение по желанию игрока: сдача или согласованная ничья.
     void resign(bool whiteSide);
     void agreeDraw();
 
@@ -47,11 +44,9 @@ public:
     std::vector<std::string> legalMoves() const;
     const std::vector<std::string>& history() const;
 
-    // Для интерфейса: фигура на клетке ('P','n','.' — пусто) и позиция короля.
     char pieceAt(int square) const;
     int kingSquare(bool white) const;
 
-    // Восстановление партии из сохранённых ходов.
     bool replay(const std::vector<std::string>& moves);
 
 private:

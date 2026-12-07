@@ -12,6 +12,7 @@ class ChessClub;
 class ChessBoardWidget;
 class ChessGame;
 class QAction;
+class QCloseEvent;
 class QComboBox;
 class QLabel;
 class QListWidget;
@@ -35,6 +36,9 @@ public:
                QWidget *parent = nullptr,
                bool readOnly = false);
     ~GameDialog() override;
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
 
 private slots:
     void onSquareClicked(int square);
@@ -60,6 +64,8 @@ private:
     static int initialSecondsForControl(Tournament::TimeControl control);
     static QString formatSeconds(int seconds);
 
+    bool hasUnfinishedProgress() const;
+    bool confirmDiscardProgress();
     void rebuildView();
     void syncBoardOrientation();
     void refresh();

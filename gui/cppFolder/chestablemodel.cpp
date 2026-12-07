@@ -52,24 +52,13 @@ QVariant ChessTableModel::data(const QModelIndex &index, int role) const
     if (role == Qt::ToolTipRole) {
         return displayText;
     }
-    if (role == Qt::ForegroundRole && row.muted) {
-        return QBrush(QColor(140, 140, 140));
+    if (role == Qt::ForegroundRole) {
+        if (row.muted || row.mutedColumns.contains(index.column())) {
+            return QBrush(QColor(140, 140, 140));
+        }
     }
     if (role == Qt::TextAlignmentRole) {
-        if (displayText.trimmed() == QStringLiteral("—")) {
-            return QVariant(Qt::AlignCenter);
-        }
-
-        const QVariant value = index.column() < row.values.size()
-                                   ? row.values[index.column()]
-                                   : QVariant();
-        const int typeId = value.typeId();
-
-        if (typeId == QMetaType::Int || typeId == QMetaType::LongLong
-            || typeId == QMetaType::Double) {
-            return QVariant(Qt::AlignCenter);
-        }
-        return QVariant(Qt::AlignLeft | Qt::AlignVCenter);
+        return QVariant(Qt::AlignCenter);
     }
 
     return {};

@@ -72,6 +72,16 @@ struct ChessGame::Impl {
     bool whiteWon = false;
     bool blackWon = false;
 
+    void resetAll()
+    {
+        board.reset();
+        moves.clear();
+        status = Status::InProgress;
+        endReason = EndReason::None;
+        whiteWon = false;
+        blackWon = false;
+    }
+
     void refreshState()
     {
         if (status == Status::Resigned || status == Status::Draw) {
@@ -173,6 +183,15 @@ bool ChessGame::undoMove()
     _impl->blackWon = false;
     _impl->refreshState();
     return true;
+}
+
+void ChessGame::reset()
+{
+    if (!_impl) {
+        return;
+    }
+    _impl->resetAll();
+    _impl->refreshState();
 }
 
 void ChessGame::resign(bool whiteSide)
@@ -278,21 +297,11 @@ bool ChessGame::replay(const std::vector<std::string>& moves)
         return false;
     }
 
-    _impl->board.reset();
-    _impl->moves.clear();
-    _impl->status = Status::InProgress;
-    _impl->endReason = EndReason::None;
-    _impl->whiteWon = false;
-    _impl->blackWon = false;
+    _impl->resetAll();
 
     for (const auto& m : moves) {
         if (!makeMove(m)) {
-            _impl->board.reset();
-            _impl->moves.clear();
-            _impl->status = Status::InProgress;
-            _impl->endReason = EndReason::None;
-            _impl->whiteWon = false;
-            _impl->blackWon = false;
+            _impl->resetAll();
             return false;
         }
     }
