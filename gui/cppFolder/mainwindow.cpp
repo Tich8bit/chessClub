@@ -63,6 +63,7 @@
 #include "mainWindowUiHelpers.h"
 #include "match.h"
 #include "matchResult.h"
+#include "matchprotocol.h"
 #include "player.h"
 #include "schedulevalidator.h"
 #include "tournament.h"
@@ -624,10 +625,14 @@ void MainWindow::buildUi()
 
         auto *add = makeOwned<QPushButton>(page, "Добавить");
         auto *remove = makeOwned<QPushButton>(page, "Удалить");
-        attachSideActions(page, _matchesTab.view, {add, remove});
+        auto *saveProto = makeOwned<QPushButton>(page, "Сохранить протокол");
+        auto *viewProto = makeOwned<QPushButton>(page, "Протокол");
+        attachSideActions(page, _matchesTab.view, {add, remove, saveProto, viewProto});
 
         connect(add, &QPushButton::clicked, this, &MainWindow::addMatch);
         connect(remove, &QPushButton::clicked, this, &MainWindow::deleteMatch);
+        connect(saveProto, &QPushButton::clicked, this, &MainWindow::saveMatchProtocolAction);
+        connect(viewProto, &QPushButton::clicked, this, &MainWindow::viewMatchProtocolAction);
         connect(_matchesTab.view, &QTableView::doubleClicked, this,
                 [this](const QModelIndex &) { playMatch(); });
 
@@ -2407,6 +2412,74 @@ void MainWindow::deleteMatch()
     } else {
         message("Партия не найдена.");
     }
+}
+
+void MainWindow::saveMatchProtocolAction()
+{
+    const int id = selectedId(_matchesTab);
+    if (id < 0) {
+        message("Выберите партию в таблице.");
+        return;
+    }
+
+    auto match = _club ? _club->findMatchById(id) : nullptr;
+    if (!match) {
+        message("Партия не найдена.");
+        return;
+    }
+
+    try {
+        const std::string savedPath = match_protocol::saveMatchProtocol(*_club, *match);
+        logAction(QString("сохранён протокол партии ID=%1").arg(id));
+        statusBar()->showMessage(QString("Протокол сохранён: %1")
+                                     .arg(QDir::toNativeSeparators(QString::fromStdString(savedPath))), 5000);
+        message(QString("Протокол сохранён в файл:\n%1")
+                    .arg(QDir::toNativeSeparators(QString::fromStdString(savedPath))));
+    } catch (const ChessException &e) {
+        QMessageBox::warning(this, "Ошибка протокола", e.what());
+    }
+}
+
+void MainWindow::viewMatchProtocolAction()
+{
+    const int id = selectedId(_matchesTab);
+    if (id < 0) {
+        message("Выберите партию в таблице.");
+        return;
+    }
+
+    auto match = _club ? _club->findMatchById(id) : nullptr;
+    if (!match) {
+        message("Партия не найдена.");
+        return;
+    }
+
+    const QString path = QString::fromStdString(match_protocol::defaultProtocolFilePath(id));
+    if (QFile::exists(path)) {
+        openTextFileDialog(QString("Протокол партии #%1").arg(id), path);
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(QString("Протокол партии #%1").arg(id));
+    dialog.resize(620, 520);
+
+    auto *layout = makeOwned<QVBoxLayout>(&dialog);
+    auto *viewer = makeOwned<QTextEdit>(&dialog);
+    viewer->setReadOnly(true);
+    viewer->setLineWrapMode(QTextEdit::NoWrap);
+    viewer->setPlainText(QString::fromStdString(match_protocol::buildProtocolText(*_club, *match)));
+
+    auto *closeBtn = makeOwned<QPushButton>(&dialog, "Закрыть");
+    auto *btnRow = makeManaged<QHBoxLayout>();
+    btnRow->addStretch();
+    btnRow->addWidget(closeBtn);
+
+    layout->addWidget(viewer, 1);
+    layout->addLayout(btnRow);
+    connect(closeBtn, &QPushButton::clicked, &dialog, &QDialog::accept);
+
+    dialog.exec();
 }
 
 void MainWindow::makeReport()

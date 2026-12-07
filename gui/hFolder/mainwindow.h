@@ -56,6 +56,8 @@ private slots:
     void addMatch();
     void playMatch();
     void deleteMatch();
+    void saveMatchProtocolAction();
+    void viewMatchProtocolAction();
 
     void makeReport();
     void viewLog();
