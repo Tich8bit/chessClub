@@ -1,6 +1,7 @@
 #include "dateTime.h"
 #include "exceptions/exception.h"
 #include <format>
+#include <tuple>
 
 DateTime::DateTime() : _day(1), _month(1), _year(2026), _hour(0), _minute(0), _second(0) {}
 
@@ -24,11 +25,9 @@ std::string DateTime::toString() const {
                        _day, _month, _year, _hour, _minute, _second);
 }
 
-bool DateTime::operator<(const DateTime& other) const {
-    if (_year != other._year) return _year < other._year;
-    if (_month != other._month) return _month < other._month;
-    if (_day != other._day) return _day < other._day;
-    return _hour < other._hour;
+std::strong_ordering DateTime::operator<=>(const DateTime& other) const {
+    return std::tie(_year, _month, _day, _hour, _minute, _second)
+       <=> std::tie(other._year, other._month, other._day, other._hour, other._minute, other._second);
 }
 
 std::ostream& operator<<(std::ostream& os, const DateTime& dt) { os << dt.toString(); return os; }
