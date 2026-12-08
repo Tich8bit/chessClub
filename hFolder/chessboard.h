@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <iosfwd>
 #include <string>
 #include <vector>
 
@@ -72,6 +73,8 @@ private:
                              const std::array<int, N>& dFile,
                              const std::array<int, N>& dRank) const;
 
+    void generatePawnForwardMoves(int sq, int f, int r, int dir, int startRank, int promoRank, std::vector<ChessMove>& out) const;
+    void generatePawnCaptureMoves(int sq, int f, int r, int oneRank, PieceColor enemy, int promoRank, std::vector<ChessMove>& out) const;
     void generatePawnMoves(int sq, std::vector<ChessMove>& out) const;
     void generateKnightMoves(int sq, std::vector<ChessMove>& out) const;
     template <std::size_t N>
@@ -82,4 +85,5 @@ private:
     void addCastlingMoves(int sq, PieceColor color, PieceColor enemy, std::vector<ChessMove>& out) const;
     void generateKingMoves(int sq, std::vector<ChessMove>& out) const;
     void applyMoveRaw(const ChessMove& move);
+    void appendFenRank(std::ostringstream& out, int rank) const;
 };
