@@ -9,6 +9,7 @@
 #include <map>
 #include <ranges>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 #include "chessgame.h"
@@ -20,15 +21,16 @@ namespace {
 
 std::time_t makeLocalTimeT(int year, int month, int day, int hour, int minute, int second)
 {
-    std::tm tmVal{};
-    tmVal.tm_year = year - 1900;
-    tmVal.tm_mon = month - 1;
-    tmVal.tm_mday = day;
-    tmVal.tm_hour = hour;
-    tmVal.tm_min = minute;
-    tmVal.tm_sec = second;
-    tmVal.tm_isdst = -1;
-    return std::mktime(&tmVal);
+    const std::chrono::year_month_day ymd{
+        std::chrono::year{year},
+        std::chrono::month{static_cast<unsigned>(month)},
+        std::chrono::day{static_cast<unsigned>(day)}
+    };
+    const auto tp = std::chrono::sys_days{ymd}
+        + std::chrono::hours{hour}
+        + std::chrono::minutes{minute}
+        + std::chrono::seconds{second};
+    return std::chrono::system_clock::to_time_t(std::chrono::sys_seconds{tp});
 }
 
 std::time_t dateTimeToTimeT(const DateTime& dt)
@@ -39,8 +41,7 @@ std::time_t dateTimeToTimeT(const DateTime& dt)
     int year = 0;
     int hour = 0;
     int minute = 0;
-    int second = 0;
-    if (std::sscanf(s.c_str(), "%d.%d.%d %d:%d:%d", &day, &month, &year, &hour, &minute, &second) >= 5) {
+    if (int second = 0; std::sscanf(s.c_str(), "%d.%d.%d %d:%d:%d", &day, &month, &year, &hour, &minute, &second) >= 5) {
         return makeLocalTimeT(year, month, day, hour, minute, second);
     }
     if (std::sscanf(s.c_str(), "%d.%d.%d", &day, &month, &year) == 3) {
@@ -91,6 +92,16 @@ MatchResult::Reason toMatchReason(ChessGame::EndReason reason)
     default:
         return MatchReason::None;
     }
+}
+
+template <typename EnumT>
+constexpr auto toUnderlyingValue(EnumT value) noexcept
+{
+#if defined(__cpp_lib_to_underlying) && __cpp_lib_to_underlying >= 202102L
+    return std::to_underlying(value);
+#else
+    return static_cast<std::underlying_type_t<EnumT>>(value);
+#endif
 }
 
 }
@@ -458,8 +469,7 @@ void ChessClub::createMatch(int id, std::shared_ptr<Player> white, std::shared_p
         throw InvalidDataException("нельзя создать партию с архивным игроком");
     }
 
-    const std::string conflict = findMatchConflict(white->getId(), black->getId(), date, Tournament::TimeControl::Rapid);
-    if (!conflict.empty()) {
+    if (const std::string conflict = findMatchConflict(white->getId(), black->getId(), date, Tournament::TimeControl::Rapid); !conflict.empty()) {
         throw InvalidDataException(conflict);
     }
 
@@ -530,7 +540,7 @@ void ChessClub::applyElo(const Match& match, int kOverride)
             discipline = Elo::Discipline::Classical;
             break;
         }
-        k = Elo::kFactor(static_cast<int>(tournament->getTimeControl()));
+        k = Elo::kFactor(static_cast<int>(toUnderlyingValue(tournament->getTimeControl())));
     }
 
     if (kOverride > 0) {
@@ -630,7 +640,7 @@ bool ChessClub::undoMove(int matchId) const
     return match->game()->undoMove();
 }
 
-void ChessClub::recalculateStatistics()
+void ChessClub::recalculateStatistics() const
 {
     for (const auto& player : _players) {
         player->resetStatistics();

@@ -71,7 +71,7 @@ public:
 
     void renumberIds() const;
 
-    void recalculateStatistics();
+    void recalculateStatistics() const;
 
     void printAllPlayers() const;
     void printAllEvents() const;
