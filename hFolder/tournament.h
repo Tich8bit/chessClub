@@ -54,7 +54,11 @@ public:
     bool removeMatch(int matchId);
     size_t removeMatchesOf(int playerId);
 
-    friend std::ostream& operator<<(std::ostream& os, const Tournament& t);
+    friend std::ostream& operator<<(std::ostream& os, const Tournament& t) {
+        os << "[" << t.getType() << "] " << t._title << " | ID: " << t._id;
+        t.printInfo(os);
+        return os;
+    }
 
 private:
     int _id;

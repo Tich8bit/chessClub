@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <map>
+#include <ranges>
 #include <utility>
 
 #include "exceptions/exception.h"
@@ -51,7 +52,7 @@ Tournament& Tournament::operator+=(std::shared_ptr<Player> player) {
     if (_participants.size() >= static_cast<size_t>(_maxPlayers)) {
         throw LimitExceededException("заполнен");
     }
-    _participants.add(std::move(player));
+    _participants.add(player);
     return *this;
 }
 
@@ -61,7 +62,7 @@ Tournament& Tournament::operator-=(std::shared_ptr<Player> player) {
 }
 
 Tournament& Tournament::operator+=(std::shared_ptr<Match> match) {
-    _matches.add(std::move(match));
+    _matches.add(match);
     return *this;
 }
 
@@ -124,13 +125,7 @@ std::vector<Standing> Tournament::getStandings(bool useHeadToHead) const {
     for (const auto& [p, s] : table) {
         standings.push_back(s);
     }
-    std::sort(standings.begin(), standings.end(),
-              [](const Standing& a, const Standing& b) { return a.points > b.points; });
+    std::ranges::sort(standings,
+                      [](const Standing& a, const Standing& b) { return a.points > b.points; });
     return standings;
-}
-
-std::ostream& operator<<(std::ostream& os, const Tournament& t) {
-    os << "[" << t.getType() << "] " << t._title << " | ID: " << t._id;
-    t.printInfo(os);
-    return os;
 }
