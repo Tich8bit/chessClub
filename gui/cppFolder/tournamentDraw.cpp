@@ -3,6 +3,8 @@
 #include <QMap>
 #include <algorithm>
 #include <cmath>
+#include <ranges>
+#include <utility>
 
 #include "elo.h"
 #include "match.h"
@@ -92,46 +94,45 @@ int swissTargetRounds(int playerCount)
     if (playerCount < 2) {
         return 0;
     }
-    const int maxPossibleRounds = std::max(1, playerCount - 1);
-    const int autoRounds = std::max(1, static_cast<int>(std::ceil(std::log2(static_cast<double>(playerCount)))));
+    const auto maxPossibleRounds = std::max(1, playerCount - 1);
+    const auto autoRounds = std::max(1, static_cast<int>(std::ceil(std::log2(static_cast<double>(playerCount)))));
     return std::min(autoRounds, maxPossibleRounds);
 }
 
 qint64 unorderedPairKey(int a, int b)
 {
-    const int lo = std::min(a, b);
-    const int hi = std::max(a, b);
+    const auto lo = std::min(a, b);
+    const auto hi = std::max(a, b);
     return (static_cast<qint64>(lo) << 32) | static_cast<qint64>(hi & 0xffffffff);
 }
 
-int selectSwissOpponent(const QVector<SwissEntry> &ranked, int startIdx,
+int selectSwissOpponent(const QVector<SwissEntry> &ranked, qsizetype startIdx,
                         const QSet<int> &pairedIds, const QSet<qint64> &existingUnordered)
 {
-    const int a = ranked[startIdx].id;
-    int bestIdx = -1;
-    double bestScoreDiff = 1e9;
-    int bestRatingDiff = 1 << 30;
+    const auto a = ranked[startIdx].id;
+    auto bestIdx = qsizetype{-1};
+    auto bestScoreDiff = 1e9;
+    auto bestRatingDiff = 1 << 30;
 
-    for (int j = startIdx + 1; j < ranked.size(); ++j) {
-        const int b = ranked[j].id;
-        if (pairedIds.contains(b) || existingUnordered.contains(unorderedPairKey(a, b))) {
+    for (qsizetype j = startIdx + 1; j < ranked.size(); ++j) {
+        if (const auto b = ranked[j].id; pairedIds.contains(b) || existingUnordered.contains(unorderedPairKey(a, b))) {
             continue;
         }
-        const double scoreDiff = std::abs(ranked[startIdx].points - ranked[j].points);
-        const int ratingDiff = std::abs(ranked[startIdx].rating - ranked[j].rating);
+        const auto scoreDiff = std::abs(ranked[startIdx].points - ranked[j].points);
+        const auto ratingDiff = std::abs(ranked[startIdx].rating - ranked[j].rating);
         if (scoreDiff < bestScoreDiff || (scoreDiff == bestScoreDiff && ratingDiff < bestRatingDiff)) {
             bestScoreDiff = scoreDiff;
             bestRatingDiff = ratingDiff;
             bestIdx = j;
         }
     }
-    return bestIdx;
+    return static_cast<int>(bestIdx);
 }
 
 QPair<int, int> orientPairByBalance(int a, int b, const QMap<int, int> &colorBalance, int roundSalt)
 {
-    const int balA = colorBalance.value(a, 0);
-    const int balB = colorBalance.value(b, 0);
+    const auto balA = colorBalance.value(a, 0);
+    const auto balB = colorBalance.value(b, 0);
     if (balA < balB) {
         return qMakePair(a, b);
     }
@@ -143,9 +144,9 @@ QPair<int, int> orientPairByBalance(int a, int b, const QMap<int, int> &colorBal
 
 void rotateRoundRobinRing(QVector<int> &ring)
 {
-    const int n = ring.size();
-    const int last = ring.last();
-    for (int i = n - 1; i > 1; --i) {
+    const auto n = ring.size();
+    const auto last = ring.last();
+    for (qsizetype i = n - 1; i > 1; --i) {
         ring[i] = ring[i - 1];
     }
     ring[1] = last;
@@ -163,19 +164,19 @@ QVector<QVector<QPair<int, int>>> buildRoundRobinSchedule(const QVector<int> &pl
         ring.push_back(-1);
     }
 
-    const int n = ring.size();
-    const int numRounds = n - 1;
-    const int half = n / 2;
+    const auto n = ring.size();
+    const auto numRounds = n - 1;
+    const auto half = n / 2;
 
-    for (int r = 0; r < numRounds; ++r) {
+    for (qsizetype r = 0; r < numRounds; ++r) {
         QVector<QPair<int, int>> roundPairs;
-        for (int i = 0; i < half; ++i) {
-            const int a = ring[i];
-            const int b = ring[n - 1 - i];
+        for (qsizetype i = 0; i < half; ++i) {
+            const auto a = ring[i];
+            const auto b = ring[n - 1 - i];
             if (a <= 0 || b <= 0 || a == b) {
                 continue;
             }
-            const bool swapColors = (i == 0) ? ((r % 2) == 1) : (((r + i) % 2) == 1);
+            const auto swapColors = (i == 0) ? ((r % 2) == 1) : (((r + i) % 2) == 1);
             roundPairs.push_back(swapColors ? qMakePair(b, a) : qMakePair(a, b));
         }
         if (!roundPairs.isEmpty()) {
@@ -190,7 +191,7 @@ QVector<QVector<QPair<int, int>>> buildRoundRobinSchedule(const QVector<int> &pl
 int initialKnockoutStageSize(const std::shared_ptr<Tournament> &tournament, int matchCount)
 {
     if (tournament && tournament->getParticipants().size() >= 2) {
-        const int n = static_cast<int>(tournament->getParticipants().size());
+        const auto n = static_cast<int>(tournament->getParticipants().size());
         int p = 2;
         while (p * 2 <= n) {
             p *= 2;
@@ -210,11 +211,11 @@ QVector<QVector<std::shared_ptr<Match>>> splitKnockoutStages(
 {
     QVector<QVector<std::shared_ptr<Match>>> stages;
     int expectedSize = initialKnockoutStageSize(tournament, static_cast<int>(validMatches.size()));
-    int idx = 0;
+    qsizetype idx = 0;
     while (idx < validMatches.size()) {
-        const int take = std::min(expectedSize, static_cast<int>(validMatches.size()) - idx);
+        const auto take = std::min(static_cast<qsizetype>(expectedSize), validMatches.size() - idx);
         QVector<std::shared_ptr<Match>> stage;
-        for (int k = 0; k < take; ++k, ++idx) {
+        for (qsizetype k = 0; k < take; ++k, ++idx) {
             stage.push_back(validMatches[idx]);
         }
         stages.push_back(stage);
@@ -231,8 +232,8 @@ QVector<QVector<std::shared_ptr<Match>>> splitByDisjointPlayers(
     QSet<int> busyPlayers;
 
     for (const auto &m : validMatches) {
-        const int wId = (m && m->getWhitePlayer()) ? m->getWhitePlayer()->getId() : -1;
-        const int bId = (m && m->getBlackPlayer()) ? m->getBlackPlayer()->getId() : -1;
+        const auto wId = (m && m->getWhitePlayer()) ? m->getWhitePlayer()->getId() : -1;
+        const auto bId = (m && m->getBlackPlayer()) ? m->getBlackPlayer()->getId() : -1;
 
         if (!currentRound.isEmpty()
             && ((wId > 0 && busyPlayers.contains(wId)) || (bId > 0 && busyPlayers.contains(bId)))) {
@@ -283,10 +284,10 @@ QVector<std::shared_ptr<Match>> validTournamentMatches(const std::shared_ptr<Tou
 int pickMatchWinnerOrHigherRated(const std::shared_ptr<Match> &match,
                                  const QVector<std::shared_ptr<Player>> &seeded)
 {
-    const int wId = match->getWhitePlayer()->getId();
-    const int bId = match->getBlackPlayer()->getId();
-    const double ws = match->getResult().getWhiteScore();
-    const double bs = match->getResult().getBlackScore();
+    const auto wId = match->getWhitePlayer()->getId();
+    const auto bId = match->getBlackPlayer()->getId();
+    const auto ws = match->getResult().getWhiteScore();
+    const auto bs = match->getResult().getBlackScore();
     if (ws > bs) {
         return wId;
     }
@@ -295,7 +296,7 @@ int pickMatchWinnerOrHigherRated(const std::shared_ptr<Match> &match,
     }
 
     auto ratingForId = [&seeded](int pid) {
-        const auto it = std::find_if(seeded.begin(), seeded.end(),
+        const auto it = std::ranges::find_if(seeded,
             [pid](const std::shared_ptr<Player> &p) { return p->getId() == pid; });
         return (it != seeded.end()) ? (*it)->getRatings().getClassical() : 0;
     };
@@ -309,15 +310,15 @@ QVector<QPair<int, int>> generateKnockoutPairs(const std::shared_ptr<Tournament>
 {
     QVector<QPair<int, int>> pairs;
     QVector<std::shared_ptr<Player>> seeded = players;
-    std::sort(seeded.begin(), seeded.end(),
-              [](const std::shared_ptr<Player> &lhs, const std::shared_ptr<Player> &rhs) {
-                  return lhs->getRatings().getClassical() > rhs->getRatings().getClassical();
-              });
+    std::ranges::sort(seeded,
+                      [](const std::shared_ptr<Player> &lhs, const std::shared_ptr<Player> &rhs) {
+                          return lhs->getRatings().getClassical() > rhs->getRatings().getClassical();
+                      });
 
     if (validMatches.isEmpty()) {
-        const int n = seeded.size();
-        const int half = n / 2;
-        for (int i = 0; i < half; ++i) {
+        const auto n = seeded.size();
+        const auto half = n / 2;
+        for (qsizetype i = 0; i < half; ++i) {
             pairs.push_back(qMakePair(seeded[i]->getId(), seeded[n - 1 - i]->getId()));
         }
         return pairs;
@@ -333,9 +334,9 @@ QVector<QPair<int, int>> generateKnockoutPairs(const std::shared_ptr<Tournament>
         winners.push_back(pickMatchWinnerOrHigherRated(m, seeded));
     }
 
-    for (int i = 0; i + 1 < winners.size(); i += 2) {
-        const int a = winners[i];
-        const int b = winners[i + 1];
+    for (qsizetype i = 0; i + 1 < winners.size(); i += 2) {
+        const auto a = winners[i];
+        const auto b = winners[i + 1];
         if (a != b && !existingUnordered.contains(unorderedPairKey(a, b))) {
             pairs.push_back(qMakePair(a, b));
         }
@@ -350,8 +351,8 @@ QVector<QPair<int, int>> generateSwissPairs(const std::shared_ptr<Tournament> &t
                                            const QMap<int, int> &colorBalance)
 {
     QVector<QPair<int, int>> pairs;
-    const int targetRounds = swissTargetRounds(static_cast<int>(players.size()));
-    const int completedRounds = static_cast<int>(tournament_draw::splitTournamentStages(tournament, validMatches).size());
+    const auto targetRounds = swissTargetRounds(static_cast<int>(players.size()));
+    const auto completedRounds = static_cast<int>(tournament_draw::splitTournamentStages(tournament, validMatches).size());
     if (completedRounds >= targetRounds) {
         return pairs;
     }
@@ -377,23 +378,23 @@ QVector<QPair<int, int>> generateSwissPairs(const std::shared_ptr<Tournament> &t
         }
     }
 
-    std::stable_sort(ranked.begin(), ranked.end(),
-                     [](const SwissEntry &lhs, const SwissEntry &rhs) {
-                         if (lhs.points != rhs.points) {
-                             return lhs.points > rhs.points;
-                         }
-                         return lhs.rating > rhs.rating;
-                     });
+    std::ranges::stable_sort(ranked,
+                             [](const SwissEntry &lhs, const SwissEntry &rhs) {
+                                 if (lhs.points != rhs.points) {
+                                     return lhs.points > rhs.points;
+                                 }
+                                 return lhs.rating > rhs.rating;
+                             });
 
     QSet<int> pairedIds;
-    for (int i = 0; i < ranked.size(); ++i) {
-        const int a = ranked[i].id;
+    for (qsizetype i = 0; i < ranked.size(); ++i) {
+        const auto a = ranked[i].id;
         if (pairedIds.contains(a)) {
             continue;
         }
-        const int bestIdx = selectSwissOpponent(ranked, i, pairedIds, existingUnordered);
+        const auto bestIdx = selectSwissOpponent(ranked, i, pairedIds, existingUnordered);
         if (bestIdx >= 0) {
-            const int b = ranked[bestIdx].id;
+            const auto b = ranked[bestIdx].id;
             pairedIds.insert(a);
             pairedIds.insert(b);
             pairs.push_back(orientPairByBalance(a, b, colorBalance, completedRounds + static_cast<int>(pairs.size())));
@@ -451,13 +452,13 @@ QVector<QVector<std::shared_ptr<Match>>> splitTournamentStages(
     }
 
     QVector<QVector<std::shared_ptr<Match>>> stages;
-    const int nPlayers = static_cast<int>(tournament ? tournament->getParticipants().size() : 0);
-    const int stageChunk = std::max(1, nPlayers / 2);
-    int idx = 0;
+    const auto nPlayers = static_cast<int>(tournament ? tournament->getParticipants().size() : 0);
+    const auto stageChunk = std::max(1, nPlayers / 2);
+    qsizetype idx = 0;
     while (idx < validMatches.size()) {
-        const int take = std::min(stageChunk, static_cast<int>(validMatches.size()) - idx);
+        const auto take = std::min(static_cast<qsizetype>(stageChunk), validMatches.size() - idx);
         QVector<std::shared_ptr<Match>> stage;
-        for (int k = 0; k < take; ++k, ++idx) {
+        for (qsizetype k = 0; k < take; ++k, ++idx) {
             stage.push_back(validMatches[idx]);
         }
         stages.push_back(stage);
@@ -485,8 +486,8 @@ QVector<QPair<int, int>> generateDrawPairs(const std::shared_ptr<Tournament> &to
         colorBalance[p->getId()] = 0;
     }
     for (const auto &m : validMatches) {
-        const int wId = m->getWhitePlayer()->getId();
-        const int bId = m->getBlackPlayer()->getId();
+        const auto wId = m->getWhitePlayer()->getId();
+        const auto bId = m->getBlackPlayer()->getId();
         existingUnordered.insert(unorderedPairKey(wId, bId));
         colorBalance[wId] = colorBalance.value(wId, 0) + 1;
         colorBalance[bId] = colorBalance.value(bId, 0) - 1;
@@ -526,9 +527,9 @@ bool isTournamentCompleted(const std::shared_ptr<Tournament> &tournament)
     }
 
     if (isSwissTournament(tournament)) {
-        const int playerCount = static_cast<int>(tournament->getParticipants().size());
-        const int targetRounds = swissTargetRounds(playerCount);
-        const int completedRounds = static_cast<int>(splitTournamentStages(tournament, validMatches).size());
+        const auto playerCount = static_cast<int>(tournament->getParticipants().size());
+        const auto targetRounds = swissTargetRounds(playerCount);
+        const auto completedRounds = static_cast<int>(splitTournamentStages(tournament, validMatches).size());
         if (targetRounds > 0 && completedRounds >= targetRounds) {
             return true;
         }
@@ -543,7 +544,7 @@ void applyTournamentEloIfCompleted(const std::shared_ptr<Tournament> &tournament
         return;
     }
 
-    const int tid = tournament->getId();
+    const auto tid = tournament->getId();
     if (eloAppliedTournaments().contains(tid)) {
         return;
     }
@@ -553,8 +554,8 @@ void applyTournamentEloIfCompleted(const std::shared_ptr<Tournament> &tournament
     QMap<int, int> gamesPlayed;
     QMap<int, int> initialRating;
 
-    const Elo::Discipline disc = disciplineForControl(tournament->getTimeControl());
-    const int k = Elo::kFactor(static_cast<int>(tournament->getTimeControl()));
+    const auto disc = disciplineForControl(tournament->getTimeControl());
+    const auto k = Elo::kFactor(static_cast<int>(tournament->getTimeControl()));
 
     for (const auto &player : tournament->getParticipants()) {
         if (!player) {
@@ -570,8 +571,8 @@ void applyTournamentEloIfCompleted(const std::shared_ptr<Tournament> &tournament
         if (!m || !m->getResult().isPlayed() || !m->getWhitePlayer() || !m->getBlackPlayer()) {
             continue;
         }
-        const int wId = m->getWhitePlayer()->getId();
-        const int bId = m->getBlackPlayer()->getId();
+        const auto wId = m->getWhitePlayer()->getId();
+        const auto bId = m->getBlackPlayer()->getId();
         if (actualPoints.contains(wId)) {
             actualPoints[wId] += m->getResult().getWhiteScore();
             gamesPlayed[wId] += 1;
@@ -583,24 +584,24 @@ void applyTournamentEloIfCompleted(const std::shared_ptr<Tournament> &tournament
     }
 
     for (const auto &p : players) {
-        const int pid = p->getId();
-        const int gp = gamesPlayed.value(pid, 0);
+        const auto pid = p->getId();
+        const auto gp = gamesPlayed.value(pid, 0);
         if (gp <= 0) {
             continue;
         }
 
-        const int rSelf = initialRating.value(pid, 1200);
-        double expectedSum = 0.0;
+        const auto rSelf = initialRating.value(pid, 1200);
+        auto expectedSum = 0.0;
         for (const auto &opp : players) {
             if (opp->getId() == pid) {
                 continue;
             }
-            const int rOpp = initialRating.value(opp->getId(), 1200);
+            const auto rOpp = initialRating.value(opp->getId(), 1200);
             expectedSum += 1.0 / (1.0 + std::pow(10.0, (rOpp - rSelf) / 400.0));
         }
 
-        const double scale = static_cast<double>(gp) / std::max(1, static_cast<int>(players.size()) - 1);
-        const int delta = static_cast<int>(std::lround(k * (actualPoints.value(pid, 0.0) - expectedSum * scale)));
+        const auto scale = static_cast<double>(gp) / std::max(1, static_cast<int>(players.size()) - 1);
+        const auto delta = static_cast<int>(std::lround(k * (actualPoints.value(pid, 0.0) - expectedSum * scale)));
         p->setRatings(applyDeltaByDiscipline(p->getRatings(), disc, delta));
     }
 
