@@ -57,7 +57,7 @@ QSpinBox *makeEditableIntSpin(QWidget *parent, int minVal, int maxVal, int value
     return spin;
 }
 
-} // namespace
+}
 
 AddPlayerDialog::AddPlayerDialog(QWidget *parent)
     : QDialog(parent)

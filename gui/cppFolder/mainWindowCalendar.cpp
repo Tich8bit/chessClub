@@ -95,39 +95,14 @@ QVector<CalEvent> collectWeekEvents(
     return events;
 }
 
-void handleCalendarEventClick(
-    MainWindow &window,
-    const ChessClub &club,
-    const QMap<int, Tournament::TimeControl> &standaloneMatchControls,
-    int evId)
-{
-    auto m = club.findMatchById(evId);
-    if (!m) {
-        return;
-    }
-
-    if (m->getTournamentId() > 0) {
-        window.openTournamentMatch(&window, m->getTournamentId(), evId);
-    } else {
-        const Tournament::TimeControl ctrl =
-            standaloneMatchControls.value(evId, Tournament::TimeControl::Rapid);
-        window.openStandaloneMatch(evId, ctrl);
-    }
-}
-
-QPushButton *makeEventChip(
-    MainWindow &window,
-    const ChessClub &club,
-    const QMap<int, Tournament::TimeControl> &standaloneMatchControls,
-    QWidget *slotCell,
-    const CalEvent &ev)
+QLabel *makeEventChip(QWidget *slotCell, const CalEvent &ev)
 {
     constexpr int squareSize = 14;
 
-    auto *chip = makeOwned<QPushButton>(slotCell);
+    auto *chip = makeOwned<QLabel>(slotCell);
     chip->setFixedSize(squareSize, squareSize);
-    chip->setCursor(Qt::PointingHandCursor);
     chip->setText(QString());
+    chip->setAttribute(Qt::WA_TransparentForMouseEvents, false);
 
     const QString kindLabel = (ev.kind == 1)
         ? QString("Турнирная партия")
@@ -150,19 +125,15 @@ QPushButton *makeEventChip(
     }
 
     chip->setStyleSheet(QString(
-        "QPushButton { background-color: %1; border: 1px solid %2; "
-        "border-radius: 3px; padding: 0px; margin: 0px; min-height: 0px; }"
-        "QPushButton:hover { border: 2px solid #eef1ea; }")
+        "QLabel { background-color: %1; border: 1px solid %2; "
+        "border-radius: 3px; padding: 0px; margin: 0px; }"
+        "QLabel:hover { border: 2px solid #eef1ea; }")
         .arg(bg, border));
 
-    const int evId = ev.id;
-    QObject::connect(chip, &QPushButton::clicked, slotCell, [&window, &club, standaloneMatchControls, evId]() {
-        handleCalendarEventClick(window, club, standaloneMatchControls, evId);
-    });
     return chip;
 }
 
-} // namespace
+}
 
 namespace main_window_calendar {
 
@@ -307,6 +278,8 @@ void refreshCalendar(
     QDate &weekStart,
     const QMap<int, Tournament::TimeControl> &standaloneMatchControls)
 {
+    Q_UNUSED(window);
+
     if (!calendarScroll || !club) {
         return;
     }
@@ -413,8 +386,7 @@ void refreshCalendar(
                     && (kindFilter == 0 || ev.kind == kindFilter)
                     && (memberFilterId <= 0 || ev.memberIds.contains(memberFilterId));
                 if (matchesSlot) {
-                    cellLayout->addWidget(makeEventChip(
-                        window, *club, standaloneMatchControls, slotCell, ev));
+                    cellLayout->addWidget(makeEventChip(slotCell, ev));
                 }
             }
 
@@ -426,4 +398,4 @@ void refreshCalendar(
     calendarScroll->setWidget(gridContainer);
 }
 
-} // namespace main_window_calendar
+}

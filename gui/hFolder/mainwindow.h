@@ -50,6 +50,7 @@ private slots:
     void finishTournament();
     void deleteTournament();
     void enrollPlayer();
+    void enrollPlayerForId(int tournamentId);
     void showTournamentInfo();
     void addMatch();
     void playMatch();

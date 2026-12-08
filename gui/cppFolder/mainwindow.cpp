@@ -320,7 +320,7 @@ bool findNextFreeTournamentSlot(const ChessClub &club,
     return false;
 }
 
-} // namespace
+}
 
 MainWindow::MainWindow(const QString &clubName, QWidget *parent)
     : QMainWindow(parent)
@@ -1563,7 +1563,11 @@ void MainWindow::deleteTournament()
 
 void MainWindow::enrollPlayer()
 {
-    const int tournamentId = selectedId(_tournamentsTab);
+    enrollPlayerForId(selectedId(_tournamentsTab));
+}
+
+void MainWindow::enrollPlayerForId(int tournamentId)
+{
     if (tournamentId < 0) {
         message(QStringLiteral("Выберите турнир в таблице."));
         return;
@@ -2134,9 +2138,8 @@ void MainWindow::showTournamentInfo()
         reloadTournamentView();
     });
 
-    connect(managePlayersBtn, &QPushButton::clicked, &dialog, [this, reloadTournamentView]() {
-        _tournamentsTab.view->setFocus();
-        enrollPlayer();
+    connect(managePlayersBtn, &QPushButton::clicked, &dialog, [this, tournamentId, reloadTournamentView]() {
+        enrollPlayerForId(tournamentId);
         reloadTournamentView();
     });
 
