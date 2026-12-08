@@ -303,11 +303,9 @@ bool ChessGame::replay(const std::vector<std::string>& moves)
 
     _impl->resetAll();
 
-    const bool ok = std::ranges::all_of(moves, [this](const std::string& m) {
-        return makeMove(m);
-    });
-
-    if (!ok) {
+    if (const bool ok = std::ranges::all_of(moves, [this](const std::string& m) {
+            return makeMove(m);
+        }); !ok) {
         _impl->resetAll();
         return false;
     }

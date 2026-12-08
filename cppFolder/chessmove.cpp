@@ -6,27 +6,29 @@ namespace {
 
 char promoChar(PieceType p)
 {
+    using enum PieceType;
     switch (p) {
-    case PieceType::Queen:  return 'q';
-    case PieceType::Rook:   return 'r';
-    case PieceType::Bishop: return 'b';
-    case PieceType::Knight: return 'n';
-    default:                return '\0';
+    case Queen:  return 'q';
+    case Rook:   return 'r';
+    case Bishop: return 'b';
+    case Knight: return 'n';
+    default:     return '\0';
     }
 }
 
 PieceType charToPromo(char c)
 {
+    using enum PieceType;
     switch (static_cast<char>(std::tolower(static_cast<unsigned char>(c)))) {
-    case 'q': return PieceType::Queen;
-    case 'r': return PieceType::Rook;
-    case 'b': return PieceType::Bishop;
-    case 'n': return PieceType::Knight;
-    default:  return PieceType::None;
+    case 'q': return Queen;
+    case 'r': return Rook;
+    case 'b': return Bishop;
+    case 'n': return Knight;
+    default:  return None;
     }
 }
 
-} // namespace
+}
 
 std::string ChessMove::toUci() const
 {
@@ -40,8 +42,7 @@ std::string ChessMove::toUci() const
     res.push_back(static_cast<char>('a' + (to % 8)));
     res.push_back(static_cast<char>('1' + (to / 8)));
 
-    const char pr = promoChar(promotion);
-    if (pr != '\0') {
+    if (const char pr = promoChar(promotion); pr != '\0') {
         res.push_back(pr);
     }
 
