@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <numeric>
+#include <ranges>
 #include <string>
+#include <string_view>
 
 std::map<std::string, std::vector<std::shared_ptr<Player>>, std::less<>>
 ClubAnalytics::groupPlayersByRole(const ChessClub& club)
@@ -25,7 +27,7 @@ ClubAnalytics::getUniqueEventTitles(const ChessClub& club)
         if (!tournament) {
             continue;
         }
-        titles.insert(std::string(tournament->getTitle()));
+        titles.emplace(tournament->getTitle());
     }
     return titles;
 }
@@ -40,10 +42,10 @@ ClubAnalytics::findTopNByMetric(const ChessClub& club, size_t n)
         }
     }
 
-    std::sort(players.begin(), players.end(),
-              [](const std::shared_ptr<Player>& a, const std::shared_ptr<Player>& b) {
-                  return a->calculateMetric() > b->calculateMetric();
-              });
+    std::ranges::sort(players,
+                      [](const std::shared_ptr<Player>& a, const std::shared_ptr<Player>& b) {
+                          return a->calculateMetric() > b->calculateMetric();
+                      });
 
     if (players.size() > n) {
         players.resize(n);
@@ -76,15 +78,15 @@ size_t
 ClubAnalytics::countPlayersWithRatingAbove(const ChessClub& club, int minRating)
 {
     const auto& items = club.getPlayers().getItems();
-    return static_cast<size_t>(std::count_if(
-        items.begin(), items.end(),
+    return static_cast<size_t>(std::ranges::count_if(
+        items,
         [minRating](const std::shared_ptr<Player>& player) {
             return player && player->getRatings().getClassical() > minRating;
         }));
 }
 
 std::vector<std::shared_ptr<Player>>
-ClubAnalytics::filterPlayersByRole(const ChessClub& club, const std::string& role)
+ClubAnalytics::filterPlayersByRole(const ChessClub& club, std::string_view role)
 {
     std::vector<std::shared_ptr<Player>> result;
     for (const auto& player : club.getPlayers()) {
@@ -116,13 +118,13 @@ ClubAnalytics::sortByTwoCriteria(const ChessClub& club)
         }
     }
 
-    std::sort(players.begin(), players.end(),
-              [](const std::shared_ptr<Player>& a, const std::shared_ptr<Player>& b) {
-                  if (a->getScore() != b->getScore()) {
-                      return a->getScore() > b->getScore();
-                  }
-                  return a->getFullName() < b->getFullName();
-              });
+    std::ranges::sort(players,
+                      [](const std::shared_ptr<Player>& a, const std::shared_ptr<Player>& b) {
+                          if (a->getScore() != b->getScore()) {
+                              return a->getScore() > b->getScore();
+                          }
+                          return a->getFullName() < b->getFullName();
+                      });
 
     return players;
 }

@@ -5,6 +5,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -29,7 +30,7 @@ public:
     countPlayersWithRatingAbove(const ChessClub& club, int minRating);
 
     static std::vector<std::shared_ptr<Player>>
-    filterPlayersByRole(const ChessClub& club, const std::string& role);
+    filterPlayersByRole(const ChessClub& club, std::string_view role);
 
     static int
     sumRatings(const ChessClub& club);
