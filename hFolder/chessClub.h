@@ -46,9 +46,9 @@ public:
     bool archivePlayer(int id) const;
     bool unarchivePlayer(int id) const;
     bool archiveEvent(int id) const;
-    bool unarchiveEvent(int id);
+    bool unarchiveEvent(int id) const;
     bool archiveMatch(int id) const;
-    bool unarchiveMatch(int id);
+    bool unarchiveMatch(int id) const;
 
     bool enrollPlayer(int tournamentId, int playerId) const;
     bool withdrawPlayer(int tournamentId, int playerId);
@@ -87,7 +87,7 @@ private:
     std::string findMatchConflict(int whiteId, int blackId, const DateTime& date,
                                   Tournament::TimeControl control, int ignoreMatchId = -1) const;
 
-    void applyElo(const Match& match, int kOverride = 0);
+    void applyElo(const Match& match, int kOverride = 0) const;
     void applyGameResult(Match& match);
 
     std::string _clubName;

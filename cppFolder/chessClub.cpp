@@ -365,7 +365,7 @@ bool ChessClub::archiveEvent(int id) const
     return true;
 }
 
-bool ChessClub::unarchiveEvent(int id)
+bool ChessClub::unarchiveEvent(int id) const
 {
     auto event = findEventById(id);
     if (!event) {
@@ -398,7 +398,7 @@ bool ChessClub::archiveMatch(int id) const
     return true;
 }
 
-bool ChessClub::unarchiveMatch(int id)
+bool ChessClub::unarchiveMatch(int id) const
 {
     auto match = findMatchById(id);
     if (!match) {
@@ -522,7 +522,7 @@ bool ChessClub::setMatchResult(int matchId, MatchResult::Result result, int kOve
     return true;
 }
 
-void ChessClub::applyElo(const Match& match, int kOverride)
+void ChessClub::applyElo(const Match& match, int kOverride) const
 {
     int k = 20;
     Elo::Discipline discipline = Elo::Discipline::Classical;
