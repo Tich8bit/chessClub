@@ -7,7 +7,8 @@
 #include <memory>
 #include <sstream>
 #include <string>
-#include <type_traits>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "chessgame.h"
@@ -19,11 +20,6 @@
 
 namespace {
 
-template <typename Enum>
-constexpr auto toUnderlying(Enum value) noexcept {
-    return static_cast<std::underlying_type_t<Enum>>(value);
-}
-
 std::string formatMatchContext(int prevMatchId) {
     if (prevMatchId >= 0) {
         return std::format(" (после партии ID={})", prevMatchId);
@@ -31,7 +27,7 @@ std::string formatMatchContext(int prevMatchId) {
     return " (в начале блока партий)";
 }
 
-int parseMatchId(std::ifstream& ifs, const std::string& firstToken, const std::string& prefixMatch, const std::string& afterInfo) {
+int parseMatchId(std::ifstream& ifs, const std::string& firstToken, std::string_view prefixMatch, const std::string& afterInfo) {
     if (firstToken == prefixMatch || firstToken == "MATCH") {
         int id = -1;
         if (!(ifs >> id)) {
@@ -56,9 +52,8 @@ DateTime parseMatchDate(const std::string& dateStr, int id) {
     int s = 0;
     char dot1 = '\0';
     char dot2 = '\0';
-    std::stringstream ss(dateStr);
 
-    if (ss >> d >> dot1 >> m >> dot2 >> y) {
+    if (std::stringstream ss(dateStr); ss >> d >> dot1 >> m >> dot2 >> y) {
         if (ss >> h) {
             char colon1 = '\0';
             char colon2 = '\0';
@@ -71,8 +66,7 @@ DateTime parseMatchDate(const std::string& dateStr, int id) {
 }
 
 std::vector<std::string> parseMovesLine(std::ifstream& ifs, int id, const std::string& afterInfo) {
-    std::size_t declaredMovesCount = 0;
-    if (!(ifs >> declaredMovesCount)) {
+    if (std::size_t declaredMovesCount = 0; !(ifs >> declaredMovesCount)) {
         throw InvalidDataException(std::format("ошибка чтения количества ходов партии ID={}{}", id, afterInfo));
     }
 
@@ -87,7 +81,7 @@ std::vector<std::string> parseMovesLine(std::ifstream& ifs, int id, const std::s
     return moves;
 }
 
-} // namespace
+}
 
 void StorageManager::saveState(const std::string& filename, const ChessClub& club) {
     std::ofstream ofs(filename);
@@ -126,7 +120,7 @@ void StorageManager::saveEvents(std::ofstream& ofs, const ChessClub& club) {
         }
         auto title = std::string(t->getTitle());
         ofs << PREFIX_TOURNAMENT << " " << t->getId() << " " << std::quoted(title) << " "
-            << toUnderlying(t->getTimeControl()) << " " << t->getSystem()->getTypeId() << " "
+            << static_cast<int>(t->getTimeControl()) << " " << t->getSystem()->getTypeId() << " "
             << t->getMaxPlayers() << " " << t->getParticipants().size();
 
         for (const auto& participant : t->getParticipants()) {
@@ -148,8 +142,8 @@ void StorageManager::saveMatches(std::ofstream& ofs, const ChessClub& club) {
 
         ofs << PREFIX_MATCH << " " << m->getId() << " " << m->getWhitePlayer()->getId() << " "
             << m->getBlackPlayer()->getId() << " " << std::quoted(m->getDate().toString()) << " "
-            << toUnderlying(m->getResult().getResult()) << " "
-            << toUnderlying(m->getResult().getReason()) << " "
+            << static_cast<int>(m->getResult().getResult()) << " "
+            << static_cast<int>(m->getResult().getReason()) << " "
             << m->getTournamentId() << " " << (m->isArchived() ? 1 : 0) << " " << moves.size();
 
         for (const auto& uci : moves) {
