@@ -8,16 +8,14 @@ int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
 
-    QTranslator qtTranslator;
-    if (qtTranslator.load(QStringLiteral("qt_ru"),
-                          QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
-        app.installTranslator(&qtTranslator);
+    if (QTranslator qtTranslator; qtTranslator.load(QStringLiteral("qt_ru"),
+        QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+        QApplication::installTranslator(&qtTranslator);
     }
 
-    QTranslator qtBaseTranslator;
-    if (qtBaseTranslator.load(QStringLiteral("qtbase_ru"),
-                              QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
-        app.installTranslator(&qtBaseTranslator);
+    if (QTranslator qtBaseTranslator; qtBaseTranslator.load(QStringLiteral("qtbase_ru"),
+            QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+        QApplication::installTranslator(&qtBaseTranslator);
     }
 
     const int mode = MainWindow::startupChoice();
@@ -28,5 +26,5 @@ int main(int argc, char *argv[])
     MainWindow w(QStringLiteral("Гамбит"));
     w.applyStartup(mode);
     w.show();
-    return app.exec();
+    return QApplication::exec();
 }

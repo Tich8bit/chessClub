@@ -8,7 +8,10 @@ public:
     int getRapid() const;
     int getBlitz() const;
     int getMax() const;
-    friend std::ostream& operator<<(std::ostream& os, const Ratings& r);
+    friend std::ostream& operator<<(std::ostream& os, const Ratings& r) {
+        os << "Классика: " << r._classical << " | Рапид: " << r._rapid << " | Блиц: " << r._blitz;
+        return os;
+    }
 private:
     int _classical;
     int _rapid;

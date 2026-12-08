@@ -18,8 +18,3 @@ int Ratings::getMax() const {
     if (_blitz > maxVal) maxVal = _blitz;
     return maxVal;
 }
-
-std::ostream& operator<<(std::ostream& os, const Ratings& r) {
-    os << "Классика: " << r._classical << " | Рапид: " << r._rapid << " | Блиц: " << r._blitz;
-    return os;
-}
