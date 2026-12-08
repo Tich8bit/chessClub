@@ -46,13 +46,14 @@ inline bool onBoard(int file, int rank)
 
 inline PieceColor oppositeColor(PieceColor c)
 {
-    if (c == PieceColor::White) {
-        return PieceColor::Black;
+    using enum PieceColor;
+    if (c == White) {
+        return Black;
     }
-    if (c == PieceColor::Black) {
-        return PieceColor::White;
+    if (c == Black) {
+        return White;
     }
-    return PieceColor::None;
+    return None;
 }
 
 inline bool isKingCastleStep(const ChessPiece& movedPiece, int fromSq, int toSq)
@@ -353,6 +354,26 @@ void ChessBoard::generateKnightMoves(int sq, std::vector<ChessMove>& out) const
     }
 }
 
+void ChessBoard::stepSlidingRay(int sq, const ChessPiece& piece, int toSq, const ChessPiece& target, std::vector<ChessMove>& out, bool& stop)
+{
+    if (target.color == PieceColor::None) {
+        ChessMove m;
+        m.from = sq;
+        m.to = toSq;
+        out.push_back(m);
+        stop = false;
+        return;
+    }
+    if (target.color != piece.color && target.type != PieceType::King) {
+        ChessMove m;
+        m.from = sq;
+        m.to = toSq;
+        m.captured = target;
+        out.push_back(m);
+    }
+    stop = true;
+}
+
 template <std::size_t N>
 void ChessBoard::generateSlidingMoves(int sq,
                                       const std::array<int, N>& dFile,
@@ -371,20 +392,9 @@ void ChessBoard::generateSlidingMoves(int sq,
         int nr = r + dRank[d];
         while (onBoard(nf, nr)) {
             const int toSq = makeSq(nf, nr);
-            const ChessPiece target = pieceAt(toSq);
-            if (target.color == PieceColor::None) {
-                ChessMove m;
-                m.from = sq;
-                m.to = toSq;
-                out.push_back(m);
-            } else {
-                if (target.color != piece.color && target.type != PieceType::King) {
-                    ChessMove m;
-                    m.from = sq;
-                    m.to = toSq;
-                    m.captured = target;
-                    out.push_back(m);
-                }
+            bool stop = false;
+            stepSlidingRay(sq, piece, toSq, pieceAt(toSq), out, stop);
+            if (stop) {
                 break;
             }
             nf += dFile[d];
@@ -529,6 +539,44 @@ std::vector<ChessMove> ChessBoard::legalMoves() const
     return legal;
 }
 
+void ChessBoard::applyCastlingOnBoard(const ChessMove& move)
+{
+    const int rRank = rankOf(move.to);
+    if (fileOf(move.to) == 6) {
+        _squares[static_cast<size_t>(makeSq(5, rRank))] = pieceAt(makeSq(7, rRank));
+        _squares[static_cast<size_t>(makeSq(7, rRank))] = ChessPiece{};
+    } else if (fileOf(move.to) == 2) {
+        _squares[static_cast<size_t>(makeSq(3, rRank))] = pieceAt(makeSq(0, rRank));
+        _squares[static_cast<size_t>(makeSq(0, rRank))] = ChessPiece{};
+    }
+}
+
+void ChessBoard::updateCastlingRights(const ChessPiece& piece, const ChessMove& move)
+{
+    if (piece.type == PieceType::King) {
+        if (piece.color == PieceColor::White) {
+            _wCastleK = false;
+            _wCastleQ = false;
+        } else if (piece.color == PieceColor::Black) {
+            _bCastleK = false;
+            _bCastleQ = false;
+        }
+    }
+
+    if (move.from == makeSq(0, 0) || move.to == makeSq(0, 0)) {
+        _wCastleQ = false;
+    }
+    if (move.from == makeSq(7, 0) || move.to == makeSq(7, 0)) {
+        _wCastleK = false;
+    }
+    if (move.from == makeSq(0, 7) || move.to == makeSq(0, 7)) {
+        _bCastleQ = false;
+    }
+    if (move.from == makeSq(7, 7) || move.to == makeSq(7, 7)) {
+        _bCastleK = false;
+    }
+}
+
 void ChessBoard::applyMoveRaw(const ChessMove& move)
 {
     UndoRecord rec;
@@ -558,14 +606,7 @@ void ChessBoard::applyMoveRaw(const ChessMove& move)
     _squares[static_cast<size_t>(move.to)] = placed;
 
     if (move.isCastling || isKingCastleStep(piece, move.from, move.to)) {
-        const int rRank = rankOf(move.to);
-        if (fileOf(move.to) == 6) {
-            _squares[static_cast<size_t>(makeSq(5, rRank))] = pieceAt(makeSq(7, rRank));
-            _squares[static_cast<size_t>(makeSq(7, rRank))] = ChessPiece{};
-        } else if (fileOf(move.to) == 2) {
-            _squares[static_cast<size_t>(makeSq(3, rRank))] = pieceAt(makeSq(0, rRank));
-            _squares[static_cast<size_t>(makeSq(0, rRank))] = ChessPiece{};
-        }
+        applyCastlingOnBoard(move);
     }
 
     if (piece.type == PieceType::Pawn && std::abs(rankOf(move.to) - rankOf(move.from)) == 2) {
@@ -573,29 +614,7 @@ void ChessBoard::applyMoveRaw(const ChessMove& move)
         _enPassantSquare = makeSq(fileOf(move.from), midRank);
     }
 
-    if (piece.type == PieceType::King) {
-        if (piece.color == PieceColor::White) {
-            _wCastleK = false;
-            _wCastleQ = false;
-        } else if (piece.color == PieceColor::Black) {
-            _bCastleK = false;
-            _bCastleQ = false;
-        }
-    }
-
-    if (move.from == makeSq(0, 0) || move.to == makeSq(0, 0)) {
-        _wCastleQ = false;
-    }
-    if (move.from == makeSq(7, 0) || move.to == makeSq(7, 0)) {
-        _wCastleK = false;
-    }
-    if (move.from == makeSq(0, 7) || move.to == makeSq(0, 7)) {
-        _bCastleQ = false;
-    }
-    if (move.from == makeSq(7, 7) || move.to == makeSq(7, 7)) {
-        _bCastleK = false;
-    }
-
+    updateCastlingRights(piece, move);
     _whiteTurn = !_whiteTurn;
 }
 
@@ -605,8 +624,7 @@ bool ChessBoard::makeMove(const ChessMove& move)
         return false;
     }
 
-    const ChessPiece destPiece = pieceAt(move.to);
-    if (destPiece.type == PieceType::King) {
+    if (pieceAt(move.to).type == PieceType::King) {
         return false;
     }
 
@@ -628,6 +646,21 @@ bool ChessBoard::makeMove(const ChessMove& move)
 
     applyMoveRaw(chosen);
     return true;
+}
+
+void ChessBoard::undoCastlingOnBoard(const ChessPiece& movedPiece, const ChessMove& move)
+{
+    if (!move.isCastling && !isKingCastleStep(movedPiece, move.from, move.to)) {
+        return;
+    }
+    const int rRank = rankOf(move.to);
+    if (fileOf(move.to) == 6) {
+        _squares[static_cast<size_t>(makeSq(7, rRank))] = pieceAt(makeSq(5, rRank));
+        _squares[static_cast<size_t>(makeSq(5, rRank))] = ChessPiece{};
+    } else if (fileOf(move.to) == 2) {
+        _squares[static_cast<size_t>(makeSq(0, rRank))] = pieceAt(makeSq(3, rRank));
+        _squares[static_cast<size_t>(makeSq(3, rRank))] = ChessPiece{};
+    }
 }
 
 bool ChessBoard::undoMove()
@@ -656,18 +689,34 @@ bool ChessBoard::undoMove()
         _squares[static_cast<size_t>(capSq)] = move.captured;
     }
 
-    if (move.isCastling || isKingCastleStep(rec.movedPiece, move.from, move.to)) {
-        const int rRank = rankOf(move.to);
-        if (fileOf(move.to) == 6) {
-            _squares[static_cast<size_t>(makeSq(7, rRank))] = pieceAt(makeSq(5, rRank));
-            _squares[static_cast<size_t>(makeSq(5, rRank))] = ChessPiece{};
-        } else if (fileOf(move.to) == 2) {
-            _squares[static_cast<size_t>(makeSq(0, rRank))] = pieceAt(makeSq(3, rRank));
-            _squares[static_cast<size_t>(makeSq(3, rRank))] = ChessPiece{};
-        }
-    }
-
+    undoCastlingOnBoard(rec.movedPiece, move);
     return true;
+}
+
+void ChessBoard::countMinorPiece(int sq,
+                                 const ChessPiece& p,
+                                 int& wKnights,
+                                 int& bKnights,
+                                 int& wLightBishops,
+                                 int& wDarkBishops,
+                                 int& bLightBishops,
+                                 int& bDarkBishops)
+{
+    using enum PieceType;
+    const bool lightSq = ((fileOf(sq) + rankOf(sq)) % 2) == 1;
+    if (p.color == PieceColor::White) {
+        if (p.type == Knight) {
+            ++wKnights;
+        } else if (p.type == Bishop) {
+            (lightSq ? wLightBishops : wDarkBishops)++;
+        }
+        return;
+    }
+    if (p.type == Knight) {
+        ++bKnights;
+    } else if (p.type == Bishop) {
+        (lightSq ? bLightBishops : bDarkBishops)++;
+    }
 }
 
 ChessBoard::PositionState ChessBoard::evaluateState() const
@@ -692,28 +741,7 @@ ChessBoard::PositionState ChessBoard::evaluateState() const
         if (p.type == Pawn || p.type == Rook || p.type == Queen) {
             return PositionState::Normal;
         }
-        const bool lightSq = ((fileOf(sq) + rankOf(sq)) % 2) == 1;
-        if (p.color == PieceColor::White) {
-            if (p.type == Knight) {
-                ++wKnights;
-            } else if (p.type == Bishop) {
-                if (lightSq) {
-                    ++wLightBishops;
-                } else {
-                    ++wDarkBishops;
-                }
-            }
-        } else {
-            if (p.type == Knight) {
-                ++bKnights;
-            } else if (p.type == Bishop) {
-                if (lightSq) {
-                    ++bLightBishops;
-                } else {
-                    ++bDarkBishops;
-                }
-            }
-        }
+        countMinorPiece(sq, p, wKnights, bKnights, wLightBishops, wDarkBishops, bLightBishops, bDarkBishops);
     }
 
     if (isInsufficientMinorPieceSet(wKnights, bKnights, wLightBishops, wDarkBishops, bLightBishops, bDarkBishops)) {
@@ -771,8 +799,8 @@ std::string ChessBoard::toFen() const
     out << (castling.empty() ? "-" : castling) << ' ';
 
     if (_enPassantSquare >= 0 && _enPassantSquare < 64) {
-        const char epFile = static_cast<char>('a' + fileOf(_enPassantSquare));
-        const char epRank = static_cast<char>('1' + rankOf(_enPassantSquare));
+        const auto epFile = static_cast<char>('a' + fileOf(_enPassantSquare));
+        const auto epRank = static_cast<char>('1' + rankOf(_enPassantSquare));
         out << epFile << epRank;
     } else {
         out << '-';

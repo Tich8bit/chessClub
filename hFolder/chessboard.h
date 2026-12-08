@@ -77,6 +77,7 @@ private:
     void generatePawnCaptureMoves(int sq, int f, int r, int oneRank, PieceColor enemy, int promoRank, std::vector<ChessMove>& out) const;
     void generatePawnMoves(int sq, std::vector<ChessMove>& out) const;
     void generateKnightMoves(int sq, std::vector<ChessMove>& out) const;
+    static void stepSlidingRay(int sq, const ChessPiece& piece, int toSq, const ChessPiece& target, std::vector<ChessMove>& out, bool& stop);
     template <std::size_t N>
     void generateSlidingMoves(int sq,
                               const std::array<int, N>& dFile,
@@ -84,6 +85,17 @@ private:
                               std::vector<ChessMove>& out) const;
     void addCastlingMoves(int sq, PieceColor color, PieceColor enemy, std::vector<ChessMove>& out) const;
     void generateKingMoves(int sq, std::vector<ChessMove>& out) const;
+    void applyCastlingOnBoard(const ChessMove& move);
+    void updateCastlingRights(const ChessPiece& piece, const ChessMove& move);
     void applyMoveRaw(const ChessMove& move);
+    void undoCastlingOnBoard(const ChessPiece& movedPiece, const ChessMove& move);
+    static void countMinorPiece(int sq,
+                                const ChessPiece& p,
+                                int& wKnights,
+                                int& bKnights,
+                                int& wLightBishops,
+                                int& wDarkBishops,
+                                int& bLightBishops,
+                                int& bDarkBishops);
     void appendFenRank(std::ostringstream& out, int rank) const;
 };
