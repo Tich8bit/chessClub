@@ -1,7 +1,9 @@
 #include "chessgame.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <ranges>
 #include <utility>
 
 #include "chessboard.h"
@@ -15,7 +17,7 @@ int parseSquare(const std::string& s, size_t offset)
     if (offset + 1 >= s.size()) {
         return -1;
     }
-    const char fc = static_cast<char>(std::tolower(static_cast<unsigned char>(s[offset])));
+    const auto fc = static_cast<char>(std::tolower(static_cast<unsigned char>(s[offset])));
     const char rc = s[offset + 1];
     if (fc < 'a' || fc > 'h' || rc < '1' || rc > '8') {
         return -1;
@@ -25,20 +27,22 @@ int parseSquare(const std::string& s, size_t offset)
 
 PieceType parsePromotion(const std::string& uci)
 {
+    using enum PieceType;
     if (uci.size() < 5) {
-        return PieceType::None;
+        return None;
     }
     switch (std::tolower(static_cast<unsigned char>(uci[4]))) {
-    case 'q': return PieceType::Queen;
-    case 'r': return PieceType::Rook;
-    case 'b': return PieceType::Bishop;
-    case 'n': return PieceType::Knight;
-    default:  return PieceType::None;
+    case 'q': return Queen;
+    case 'r': return Rook;
+    case 'b': return Bishop;
+    case 'n': return Knight;
+    default:  return None;
     }
 }
 
 std::string formatUci(const ChessMove& m)
 {
+    using enum PieceType;
     if (m.from < 0 || m.from >= 64 || m.to < 0 || m.to >= 64) {
         return {};
     }
@@ -48,21 +52,21 @@ std::string formatUci(const ChessMove& m)
     out.push_back(static_cast<char>('a' + (m.to % 8)));
     out.push_back(static_cast<char>('1' + (m.to / 8)));
 
-    if (m.promotion != PieceType::None) {
+    if (m.promotion != None) {
         char pc = 'q';
         switch (m.promotion) {
-        case PieceType::Queen:  pc = 'q'; break;
-        case PieceType::Rook:   pc = 'r'; break;
-        case PieceType::Bishop: pc = 'b'; break;
-        case PieceType::Knight: pc = 'n'; break;
-        default:                pc = 'q'; break;
+        case Queen:  pc = 'q'; break;
+        case Rook:   pc = 'r'; break;
+        case Bishop: pc = 'b'; break;
+        case Knight: pc = 'n'; break;
+        default:     pc = 'q'; break;
         }
         out.push_back(pc);
     }
     return out;
 }
 
-} // namespace
+}
 
 struct ChessGame::Impl {
     ChessBoard board;
@@ -146,8 +150,8 @@ bool ChessGame::makeMove(const std::string& uci)
     move.to = toSq;
     move.promotion = parsePromotion(uci);
 
-    const ChessPiece movingPiece = _impl->board.pieceAt(fromSq);
-    if (movingPiece.type == PieceType::Pawn
+    if (const ChessPiece movingPiece = _impl->board.pieceAt(fromSq);
+        movingPiece.type == PieceType::Pawn
         && (toSq / 8 == 7 || toSq / 8 == 0)
         && move.promotion == PieceType::None) {
         move.promotion = PieceType::Queen;
@@ -299,11 +303,13 @@ bool ChessGame::replay(const std::vector<std::string>& moves)
 
     _impl->resetAll();
 
-    for (const auto& m : moves) {
-        if (!makeMove(m)) {
-            _impl->resetAll();
-            return false;
-        }
+    const bool ok = std::ranges::all_of(moves, [this](const std::string& m) {
+        return makeMove(m);
+    });
+
+    if (!ok) {
+        _impl->resetAll();
+        return false;
     }
 
     return true;
