@@ -33,7 +33,10 @@ public:
     std::string toString() const;
     std::string toDetailedString() const;
 
-    friend std::ostream& operator<<(std::ostream& os, const MatchResult& res);
+    friend std::ostream& operator<<(std::ostream& os, const MatchResult& res) {
+        os << res.toDetailedString();
+        return os;
+    }
 
 private:
     Result _result;

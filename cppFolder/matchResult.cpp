@@ -2,25 +2,25 @@
 
 namespace {
 MatchResult::Reason sanitizeReason(MatchResult::Result result, MatchResult::Reason reason) {
-    using Result = MatchResult::Result;
-    using Reason = MatchResult::Reason;
+    using enum MatchResult::Result;
+    using enum MatchResult::Reason;
 
-    if (result == Result::NotPlayed) {
-        return Reason::None;
+    if (result == NotPlayed) {
+        return None;
     }
 
     switch (reason) {
-    case Reason::None:
-    case Reason::Checkmate:
-    case Reason::Resignation:
-    case Reason::Timeout:
-    case Reason::DrawAgreement:
-    case Reason::Stalemate:
-    case Reason::Manual:
-    case Reason::InsufficientMaterial:
+    case None:
+    case Checkmate:
+    case Resignation:
+    case Timeout:
+    case DrawAgreement:
+    case Stalemate:
+    case Manual:
+    case InsufficientMaterial:
         return reason;
     default:
-        return Reason::None;
+        return None;
     }
 }
 }
@@ -91,9 +91,4 @@ std::string MatchResult::toDetailedString() const {
         return base;
     }
     return base + " (" + reasonStr + ")";
-}
-
-std::ostream& operator<<(std::ostream& os, const MatchResult& res) {
-    os << res.toDetailedString();
-    return os;
 }
