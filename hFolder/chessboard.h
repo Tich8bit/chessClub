@@ -17,6 +17,15 @@ public:
         InsufficientMaterial
     };
 
+    struct MinorPieceCounts {
+        int wKnights = 0;
+        int bKnights = 0;
+        int wLightBishops = 0;
+        int wDarkBishops = 0;
+        int bLightBishops = 0;
+        int bDarkBishops = 0;
+    };
+
     ChessBoard();
 
     void reset();
@@ -64,6 +73,7 @@ private:
                              PieceType pieceType,
                              const std::array<int, N>& dFile,
                              const std::array<int, N>& dRank) const;
+    bool checkRaySquare(int toSq, PieceColor byColor, PieceType firstType, PieceType secondType, bool& hitPiece) const;
     template <std::size_t N>
     bool isAttackedBySliding(int file,
                              int rank,
@@ -83,19 +93,13 @@ private:
                               const std::array<int, N>& dFile,
                               const std::array<int, N>& dRank,
                               std::vector<ChessMove>& out) const;
+    bool canCastleSide(int homeRank, int rookFile, int passFile1, int passFile2, PieceColor color, PieceColor enemy) const;
     void addCastlingMoves(int sq, PieceColor color, PieceColor enemy, std::vector<ChessMove>& out) const;
     void generateKingMoves(int sq, std::vector<ChessMove>& out) const;
     void applyCastlingOnBoard(const ChessMove& move);
     void updateCastlingRights(const ChessPiece& piece, const ChessMove& move);
     void applyMoveRaw(const ChessMove& move);
     void undoCastlingOnBoard(const ChessPiece& movedPiece, const ChessMove& move);
-    static void countMinorPiece(int sq,
-                                const ChessPiece& p,
-                                int& wKnights,
-                                int& bKnights,
-                                int& wLightBishops,
-                                int& wDarkBishops,
-                                int& bLightBishops,
-                                int& bDarkBishops);
+    static void countMinorPiece(int sq, const ChessPiece& p, MinorPieceCounts& counts);
     void appendFenRank(std::ostringstream& out, int rank) const;
 };
