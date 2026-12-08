@@ -59,9 +59,9 @@ public:
 
     bool setMatchResult(int matchId, MatchResult::Result result, int kOverride = 0) const;
 
-    bool playMove(int matchId, const std::string& uci);
-    bool resignMatch(int matchId, bool whiteSide);
-    bool agreeDraw(int matchId);
+    bool playMove(int matchId, const std::string& uci) const;
+    bool resignMatch(int matchId, bool whiteSide) const;
+    bool agreeDraw(int matchId) const;
     bool flagMatchByTimeout(int matchId, bool whiteTimedOut) const;
     bool undoMove(int matchId) const;
 

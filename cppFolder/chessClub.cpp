@@ -572,7 +572,7 @@ void ChessClub::applyGameResult(Match& match) const
     applyElo(match);
 }
 
-bool ChessClub::playMove(int matchId, const std::string& uci)
+bool ChessClub::playMove(int matchId, const std::string& uci) const
 {
     auto match = findMatchById(matchId);
     if (!match || !match->hasGame() || match->getResult().isPlayed()) {
@@ -590,7 +590,7 @@ bool ChessClub::playMove(int matchId, const std::string& uci)
     return true;
 }
 
-bool ChessClub::resignMatch(int matchId, bool whiteSide)
+bool ChessClub::resignMatch(int matchId, bool whiteSide) const
 {
     auto match = findMatchById(matchId);
     if (!match || !match->hasGame() || match->getResult().isPlayed()) {
@@ -602,7 +602,7 @@ bool ChessClub::resignMatch(int matchId, bool whiteSide)
     return true;
 }
 
-bool ChessClub::agreeDraw(int matchId)
+bool ChessClub::agreeDraw(int matchId) const
 {
     auto match = findMatchById(matchId);
     if (!match || !match->hasGame() || match->getResult().isPlayed()) {
