@@ -505,7 +505,7 @@ bool ChessClub::createMatchInTournament(int matchId, int tournamentId, int white
     return true;
 }
 
-bool ChessClub::setMatchResult(int matchId, MatchResult::Result result, int kOverride)
+bool ChessClub::setMatchResult(int matchId, MatchResult::Result result, int kOverride) const
 {
     auto match = findMatchById(matchId);
     if (!match || match->getResult().isPlayed()) {
@@ -551,7 +551,7 @@ void ChessClub::applyElo(const Match& match, int kOverride) const
     recalculateStatistics();
 }
 
-void ChessClub::applyGameResult(Match& match)
+void ChessClub::applyGameResult(Match& match) const
 {
     auto game = match.game();
     if (!game || !game->isOver()) {
@@ -614,7 +614,7 @@ bool ChessClub::agreeDraw(int matchId)
     return true;
 }
 
-bool ChessClub::flagMatchByTimeout(int matchId, bool whiteTimedOut)
+bool ChessClub::flagMatchByTimeout(int matchId, bool whiteTimedOut) const
 {
     auto match = findMatchById(matchId);
     if (!match || !match->hasGame() || match->getResult().isPlayed()) {
