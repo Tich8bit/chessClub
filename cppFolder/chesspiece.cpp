@@ -14,14 +14,15 @@ char ChessPiece::toChar() const
     }
 
     char ch = '?';
+    using enum PieceType;
     switch (type) {
-    case PieceType::Pawn:   ch = 'p'; break;
-    case PieceType::Knight: ch = 'n'; break;
-    case PieceType::Bishop: ch = 'b'; break;
-    case PieceType::Rook:   ch = 'r'; break;
-    case PieceType::Queen:  ch = 'q'; break;
-    case PieceType::King:   ch = 'k'; break;
-    case PieceType::None:   return '.';
+    case Pawn:   ch = 'p'; break;
+    case Knight: ch = 'n'; break;
+    case Bishop: ch = 'b'; break;
+    case Rook:   ch = 'r'; break;
+    case Queen:  ch = 'q'; break;
+    case King:   ch = 'k'; break;
+    case None:   return '.';
     }
 
     return color == PieceColor::White
@@ -36,7 +37,7 @@ ChessPiece ChessPiece::fromChar(char c)
     }
 
     const bool white = std::isupper(static_cast<unsigned char>(c)) != 0;
-    const char lower = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const auto lower = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 
     PieceType t = PieceType::None;
     switch (lower) {
