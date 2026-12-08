@@ -69,7 +69,7 @@ public:
 
     std::vector<std::shared_ptr<Match>> matchesOfPlayer(int playerId) const;
 
-    void renumberIds();
+    void renumberIds() const;
 
     void recalculateStatistics();
 

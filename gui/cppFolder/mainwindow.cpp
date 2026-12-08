@@ -687,9 +687,6 @@ void MainWindow::buildUi()
         playersTable->setSelectionMode(QAbstractItemView::SingleSelection);
         playersTable->verticalHeader()->setVisible(false);
 
-        auto *historyBtn = makeOwned<QPushButton>(archivePage, QStringLiteral("История"));
-        historyBtn->setFixedWidth(210);
-
         auto *restoreBtn = makeOwned<QPushButton>(archivePage, QStringLiteral("Восстановить из архива"));
         restoreBtn->setFixedWidth(210);
 
@@ -699,7 +696,6 @@ void MainWindow::buildUi()
 
         auto *sidePanel = makeManaged<QVBoxLayout>();
         sidePanel->setSpacing(10);
-        sidePanel->addWidget(historyBtn);
         sidePanel->addWidget(restoreBtn);
         sidePanel->addStretch();
 
@@ -722,7 +718,6 @@ void MainWindow::buildUi()
             showPlayerHistoryForId(id);
         };
 
-        connect(historyBtn, &QPushButton::clicked, this, openArchivedHistory);
         connect(playersTable, &QTableWidget::doubleClicked, this,
                 [openArchivedHistory](const QModelIndex &) { openArchivedHistory(); });
 
