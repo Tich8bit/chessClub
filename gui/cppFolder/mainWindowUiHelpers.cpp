@@ -8,6 +8,7 @@
 #include <QLineEdit>
 #include <QPalette>
 #include <QTime>
+#include <chrono>
 #include <ctime>
 #include <string>
 
@@ -43,14 +44,14 @@ bool isMatchInPast(const Match &match)
 {
     std::time_t matchEpoch = 0;
     QDate d;
-    QTime t;
-    if (!ScheduleValidator::parseDateTimeString(match.getDate().toString(), matchEpoch, d, t)) {
+    if (QTime t; !ScheduleValidator::parseDateTimeString(match.getDate().toString(), matchEpoch, d, t)) {
         return false;
     }
-    return matchEpoch < std::time(nullptr);
+    const auto nowEpoch = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    return matchEpoch < nowEpoch;
 }
 
-void prepareSpinAndEditWidgets(QWidget *root)
+void prepareSpinAndEditWidgets(const QWidget *root)
 {
     if (!root) {
         return;
@@ -74,10 +75,10 @@ void prepareSpinAndEditWidgets(QWidget *root)
 
 void applyBlueTheme()
 {
-    QPalette pal = qApp->palette();
+    QPalette pal = QApplication::palette();
     pal.setColor(QPalette::Highlight, QColor("#744f76"));
     pal.setColor(QPalette::HighlightedText, QColor("#ffffff"));
-    qApp->setPalette(pal);
+    QApplication::setPalette(pal);
 
     const QString style = R"(
 QWidget { background-color: #2e303a; color: #f2f1f7; font-size: 13px; }
@@ -223,7 +224,9 @@ QStatusBar {
 }
 )";
 
-    qApp->setStyleSheet(style);
+    if (qApp) {
+        qApp->setStyleSheet(style);
+    }
 }
 
 } // namespace main_window_ui

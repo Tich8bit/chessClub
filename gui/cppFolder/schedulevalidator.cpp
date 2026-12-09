@@ -3,6 +3,7 @@
 #include <QDate>
 #include <QTime>
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <ctime>
 #include <memory>
@@ -58,20 +59,27 @@ bool slotsShareMember(const QVector<int> &a, const QVector<int> &b, int &outShar
 
 std::time_t ScheduleValidator::toLocalEpoch(int y, int m, int d, int hh, int mm, int ss)
 {
-    std::tm tmVal{};
-    tmVal.tm_year = y - 1900;
-    tmVal.tm_mon = m - 1;
-    tmVal.tm_mday = d;
-    tmVal.tm_hour = hh;
-    tmVal.tm_min = mm;
-    tmVal.tm_sec = ss;
-    tmVal.tm_isdst = -1;
-    return std::mktime(&tmVal);
+    const std::chrono::year_month_day ymd{
+        std::chrono::year{y},
+        std::chrono::month{static_cast<unsigned>(m)},
+        std::chrono::day{static_cast<unsigned>(d)}
+    };
+    const auto localTime = std::chrono::local_days{ymd}
+        + std::chrono::hours{hh}
+        + std::chrono::minutes{mm}
+        + std::chrono::seconds{ss};
+    const auto sysTime = std::chrono::current_zone()->to_sys(localTime);
+    return std::chrono::system_clock::to_time_t(sysTime);
 }
 
 bool ScheduleValidator::parseDateTimeString(const std::string &s, std::time_t &outStart, QDate &outDate, QTime &outTime)
 {
-    int d = 0, mo = 0, y = 0, hh = 0, mm = 0, ss = 0;
+    int d = 0;
+    int mo = 0;
+    int y = 0;
+    int hh = 0;
+    int mm = 0;
+    int ss = 0;
     if (std::sscanf(s.c_str(), "%d.%d.%d %d:%d:%d", &d, &mo, &y, &hh, &mm, &ss) >= 5) {
         outStart = toLocalEpoch(y, mo, d, hh, mm, 0);
         outDate = QDate(y, mo, d);
@@ -83,10 +91,11 @@ bool ScheduleValidator::parseDateTimeString(const std::string &s, std::time_t &o
 
 int ScheduleValidator::estimatedMatchDurationMin(Tournament::TimeControl ctrl)
 {
+    using enum Tournament::TimeControl;
     switch (ctrl) {
-    case Tournament::TimeControl::Blitz:   return 15;
-    case Tournament::TimeControl::Rapid:   return 30;
-    case Tournament::TimeControl::Classic: return 90;
+    case Blitz:   return 15;
+    case Rapid:   return 30;
+    case Classic: return 90;
     }
     return 30;
 }
@@ -114,8 +123,7 @@ QVector<ScheduleSlot> ScheduleValidator::collectActiveSlots(const ChessClub &clu
 
         std::time_t start = 0;
         QDate d;
-        QTime t;
-        if (!parseDateTimeString(match->getDate().toString(), start, d, t)) {
+        if (QTime t; !parseDateTimeString(match->getDate().toString(), start, d, t)) {
             continue;
         }
 

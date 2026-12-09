@@ -33,7 +33,7 @@ QTableWidgetItem *makeCenteredTableItem(const QString &text);
 QString toQString(std::string_view sv);
 QString playerNameOrDash(const std::shared_ptr<Player> &player);
 bool isMatchInPast(const Match &match);
-void prepareSpinAndEditWidgets(QWidget *root);
+void prepareSpinAndEditWidgets(const QWidget *root);
 void applyBlueTheme();
 
 template <typename TableLike>
