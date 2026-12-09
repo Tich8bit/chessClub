@@ -1,10 +1,11 @@
 #pragma once
 #include <memory>
+#include <ostream>
 #include <string>
 #include "matchResult.h"
 #include "dateTime.h"
+#include "player.h"
 
-class Player;
 class ChessGame;
 
 class Match {
@@ -27,7 +28,13 @@ public:
     bool hasGame() const;
     std::shared_ptr<ChessGame> game() const;
     void setGame(std::shared_ptr<ChessGame> game);
-    friend std::ostream& operator<<(std::ostream& os, const Match& m);
+
+    friend std::ostream& operator<<(std::ostream& os, const Match& m) {
+        os << "ID: " << m._id << " | " << m._date << " | " << m._whitePlayer->getFullName()
+           << " vs " << m._blackPlayer->getFullName() << " | " << m._result;
+        return os;
+    }
+
 private:
     int _id;
     std::shared_ptr<Player> _whitePlayer;

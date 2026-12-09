@@ -21,7 +21,11 @@ namespace {
 template <typename Enum>
 constexpr auto toUnderlying(Enum e) noexcept
 {
+#if __cplusplus >= 202302L
+    return std::to_underlying(e);
+#else
     return static_cast<std::underlying_type_t<Enum>>(e);
+#endif
 }
 
 template <typename T, typename Parent, typename... Args>

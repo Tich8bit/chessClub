@@ -8,6 +8,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -19,6 +20,16 @@
 #include "tournamentSystem.h"
 
 namespace {
+
+template <typename Enum>
+constexpr auto toUnderlying(Enum e) noexcept
+{
+#if __cplusplus >= 202302L
+    return std::to_underlying(e);
+#else
+    return static_cast<std::underlying_type_t<Enum>>(e);
+#endif
+}
 
 std::string formatMatchContext(int prevMatchId) {
     if (prevMatchId >= 0) {
@@ -81,7 +92,7 @@ std::vector<std::string> parseMovesLine(std::ifstream& ifs, int id, const std::s
     return moves;
 }
 
-}
+} // namespace
 
 void StorageManager::saveState(const std::string& filename, const ChessClub& club) {
     std::ofstream ofs(filename);
@@ -120,7 +131,7 @@ void StorageManager::saveEvents(std::ofstream& ofs, const ChessClub& club) {
         }
         auto title = std::string(t->getTitle());
         ofs << PREFIX_TOURNAMENT << " " << t->getId() << " " << std::quoted(title) << " "
-            << static_cast<int>(t->getTimeControl()) << " " << t->getSystem()->getTypeId() << " "
+            << toUnderlying(t->getTimeControl()) << " " << t->getSystem()->getTypeId() << " "
             << t->getMaxPlayers() << " " << t->getParticipants().size();
 
         for (const auto& participant : t->getParticipants()) {
@@ -142,8 +153,8 @@ void StorageManager::saveMatches(std::ofstream& ofs, const ChessClub& club) {
 
         ofs << PREFIX_MATCH << " " << m->getId() << " " << m->getWhitePlayer()->getId() << " "
             << m->getBlackPlayer()->getId() << " " << std::quoted(m->getDate().toString()) << " "
-            << static_cast<int>(m->getResult().getResult()) << " "
-            << static_cast<int>(m->getResult().getReason()) << " "
+            << toUnderlying(m->getResult().getResult()) << " "
+            << toUnderlying(m->getResult().getReason()) << " "
             << m->getTournamentId() << " " << (m->isArchived() ? 1 : 0) << " " << moves.size();
 
         for (const auto& uci : moves) {
@@ -257,6 +268,7 @@ void StorageManager::loadTournament(std::ifstream& ifs, ChessClub& club, bool wi
                 try {
                     *tournament += player;
                 } catch (const ChessException&) {
+                    // Пропускаем некорректного или дублирующегося участника при загрузке сохранения.
                 }
             }
         }
