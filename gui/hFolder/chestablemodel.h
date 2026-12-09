@@ -11,7 +11,7 @@ class ChessTableModel : public QAbstractTableModel {
     Q_OBJECT
 
 public:
-    enum Roles {
+    enum class Roles : int {
         SortRole = Qt::UserRole + 10
     };
 

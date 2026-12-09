@@ -42,7 +42,7 @@ QVariant ChessTableModel::data(const QModelIndex &index, int role) const
         return r.text.at(col);
     }
 
-    if (role == SortRole) {
+    if (role == static_cast<int>(Roles::SortRole)) {
         if (col < r.values.size()) {
             return r.values.at(col);
         }

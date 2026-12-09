@@ -45,10 +45,11 @@
 #include <QWidget>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <ctime>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <utility>
 #include <vector>
@@ -91,6 +92,12 @@ using tournament_draw::splitTournamentStages;
 constexpr auto STATE_FILE  = "club.txt";
 constexpr auto LOG_FILE    = "journal.log";
 constexpr auto REPORT_FILE = "report.txt";
+
+std::time_t currentEpochSeconds()
+{
+    using namespace std::chrono;
+    return system_clock::to_time_t(system_clock::now());
+}
 
 bool askRuConfirm(QWidget *parent,
                   const QString &title,
@@ -136,10 +143,10 @@ QString extractReasonText(const MatchResult &res)
         return reason;
     }
     const QString detailed = QString::fromStdString(res.toDetailedString()).trimmed();
-    const int openIdx = detailed.indexOf('(');
-    const int closeIdx = detailed.lastIndexOf(')');
-    if (openIdx >= 0 && closeIdx > openIdx + 1) {
-        reason = detailed.mid(openIdx + 1, closeIdx - openIdx - 1).trimmed();
+    if (const int openIdx = detailed.indexOf('('); openIdx >= 0) {
+        if (const int closeIdx = detailed.lastIndexOf(')'); closeIdx > openIdx + 1) {
+            reason = detailed.mid(openIdx + 1, closeIdx - openIdx - 1).trimmed();
+        }
     }
     return reason.isEmpty() ? QStringLiteral("мат") : reason;
 }
@@ -223,12 +230,10 @@ bool tournamentHasPlayedMatches(const std::shared_ptr<Tournament> &tournament)
     if (!tournament) {
         return false;
     }
-    for (const auto &match : tournament->getMatches()) {
-        if (match && match->getResult().isPlayed()) {
-            return true;
-        }
-    }
-    return false;
+    const auto &matches = tournament->getMatches();
+    return std::ranges::any_of(matches, [](const auto &match) {
+        return match && match->getResult().isPlayed();
+    });
 }
 
 QString stateDirectory()
@@ -278,11 +283,10 @@ bool findNextFreeTournamentSlot(const ChessClub &club,
                                 DateTime &outDateTime)
 {
     const int durationMin = ScheduleValidator::estimatedMatchDurationMin(control);
-    const std::time_t nowEpoch = std::time(nullptr);
+    const std::time_t nowEpoch = currentEpochSeconds();
 
     QDateTime cursor = QDateTime::currentDateTime();
-    const int minute = cursor.time().minute();
-    if (minute == 0) {
+    if (const int minute = cursor.time().minute(); minute == 0) {
         cursor = cursor.addSecs(30 * 60);
     } else if (minute <= 30) {
         cursor.setTime(QTime(cursor.time().hour(), 30, 0));
@@ -388,9 +392,9 @@ void MainWindow::validateNoTimeConflictsInClubOrCrash() const
     const QVector<ScheduleConflict> conflicts = ScheduleValidator::findAllConflictsInClub(*_club);
     if (!conflicts.isEmpty()) {
         const ScheduleConflict &first = conflicts.first();
-        std::fprintf(stderr,
-                     "CRITICAL SCHEDULE CONFLICT ON LOAD: %s\n",
-                     first.reason.toUtf8().constData());
+        const QString msg = QStringLiteral("CRITICAL SCHEDULE CONFLICT ON LOAD: %1\n").arg(first.reason);
+        const QByteArray bytes = msg.toUtf8();
+        std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()), stderr);
         std::fflush(stderr);
         std::abort();
     }
@@ -453,14 +457,11 @@ void MainWindow::populateTournamentParticipantsFromMatches()
             if (pid <= 0) {
                 continue;
             }
-            bool exists = false;
-            for (const auto &p : tournament->getParticipants()) {
-                if (p && p->getId() == pid) {
-                    exists = true;
-                    break;
-                }
-            }
-            if (!exists && static_cast<int>(tournament->getParticipants().size()) < tournament->getMaxPlayers()) {
+            const auto &participants = tournament->getParticipants();
+            const bool exists = std::ranges::any_of(participants, [pid](const auto &p) {
+                return p && p->getId() == pid;
+            });
+            if (!exists && static_cast<int>(participants.size()) < tournament->getMaxPlayers()) {
                 if (auto player = _club->findPlayerById(pid)) {
                     *tournament += player;
                 }
@@ -773,8 +774,7 @@ void MainWindow::buildUi()
                 const QString path = filePath(REPORT_FILE);
                 StorageManager::generateReport(path.toStdString(), *_club);
                 logAction(QStringLiteral("сформирован отчёт report.txt"));
-                QFile f(path);
-                if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                if (QFile f(path); f.open(QIODevice::ReadOnly | QIODevice::Text)) {
                     reportView->setPlainText(QString::fromUtf8(f.readAll()));
                     f.close();
                 }
@@ -827,14 +827,12 @@ void MainWindow::buildUi()
     });
 }
 
-QWidget *MainWindow::buildTableTab(Tab &tab, const QStringList &headers, bool withMatchStatusFilter)
+QWidget *MainWindow::buildTableTab(Tab &tab, [[maybe_unused]] const QStringList &headers, bool withMatchStatusFilter)
 {
-    Q_UNUSED(headers);
-
     tab.model = makeOwned<ChessTableModel>(this);
     tab.proxy = makeOwned<QSortFilterProxyModel>(this);
     tab.proxy->setSourceModel(tab.model);
-    tab.proxy->setSortRole(ChessTableModel::SortRole);
+    tab.proxy->setSortRole(static_cast<int>(ChessTableModel::Roles::SortRole));
     tab.proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
     tab.proxy->setFilterKeyColumn(-1);
 
@@ -929,8 +927,7 @@ void MainWindow::openTextFileDialog(const QString &title, const QString &path)
     layout->addLayout(buttons);
 
     connect(refreshBtn, &QPushButton::clicked, &dialog, [&dialog, viewer, path]() {
-        QFile f(path);
-        if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        if (QFile f(path); f.open(QIODevice::ReadOnly | QIODevice::Text)) {
             viewer->setPlainText(QString::fromUtf8(f.readAll()));
             f.close();
         } else {
@@ -1014,26 +1011,26 @@ void MainWindow::refreshAll()
                     archPlayers.push_back(p);
                 }
             }
-            archiveTable->setRowCount(archPlayers.size());
-            for (int i = 0; i < archPlayers.size(); ++i) {
-                const auto &p = archPlayers[i];
+            archiveTable->setRowCount(static_cast<int>(archPlayers.size()));
+            int rowIdx = 0;
+            for (const auto &p : archPlayers) {
                 auto *idItem = makeCenteredTableItem(QString::number(p->getId()));
                 idItem->setData(Qt::UserRole, p->getId());
-                archiveTable->setItem(i, 0, idItem);
-                archiveTable->setItem(i, 1, makeTableItem(QString::fromStdString(p->getFullName())));
-                archiveTable->setItem(i, 2, makeCenteredTableItem(QString::number(p->getRatings().getClassical())));
-                archiveTable->setItem(i, 3, makeCenteredTableItem(QString::number(p->getRatings().getRapid())));
-                archiveTable->setItem(i, 4, makeCenteredTableItem(QString::number(p->getRatings().getBlitz())));
-                archiveTable->setItem(i, 5, makeCenteredTableItem(QString::number(p->getWins())));
-                archiveTable->setItem(i, 6, makeCenteredTableItem(QString::number(p->getDraws())));
-                archiveTable->setItem(i, 7, makeCenteredTableItem(QString::number(p->getLosses())));
+                archiveTable->setItem(rowIdx, 0, idItem);
+                archiveTable->setItem(rowIdx, 1, makeTableItem(QString::fromStdString(p->getFullName())));
+                archiveTable->setItem(rowIdx, 2, makeCenteredTableItem(QString::number(p->getRatings().getClassical())));
+                archiveTable->setItem(rowIdx, 3, makeCenteredTableItem(QString::number(p->getRatings().getRapid())));
+                archiveTable->setItem(rowIdx, 4, makeCenteredTableItem(QString::number(p->getRatings().getBlitz())));
+                archiveTable->setItem(rowIdx, 5, makeCenteredTableItem(QString::number(p->getWins())));
+                archiveTable->setItem(rowIdx, 6, makeCenteredTableItem(QString::number(p->getDraws())));
+                archiveTable->setItem(rowIdx, 7, makeCenteredTableItem(QString::number(p->getLosses())));
+                ++rowIdx;
             }
             configureFixedTable(archiveTable, {65, 280, 105, 105, 105, 65, 65, 65});
         }
 
         if (auto *reportView = _tabs->findChild<QTextEdit *>(QStringLiteral("reportTabViewer"))) {
-            QFile f(filePath(REPORT_FILE));
-            if (f.exists() && f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            if (QFile f(filePath(REPORT_FILE)); f.exists() && f.open(QIODevice::ReadOnly | QIODevice::Text)) {
                 reportView->setPlainText(QString::fromUtf8(f.readAll()));
                 f.close();
             } else {
@@ -1043,8 +1040,7 @@ void MainWindow::refreshAll()
         }
 
         if (auto *logsView = _tabs->findChild<QTextEdit *>(QStringLiteral("logsTabViewer"))) {
-            QFile f(filePath(LOG_FILE));
-            if (f.exists() && f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            if (QFile f(filePath(LOG_FILE)); f.exists() && f.open(QIODevice::ReadOnly | QIODevice::Text)) {
                 logsView->setPlainText(QString::fromUtf8(f.readAll()));
                 f.close();
             } else {
@@ -1241,6 +1237,7 @@ void MainWindow::logAction(const QString &action)
     try {
         StorageManager::logAction(filePath(LOG_FILE).toStdString(), action.toStdString());
     } catch (const ChessException &) {
+        // Игнорируем ошибку записи в журнал, чтобы не мешать основной работе GUI
     }
 }
 
@@ -1334,10 +1331,13 @@ void MainWindow::showPlayerHistoryForId(int id)
         QString outcome = QStringLiteral("—");
         QString reason = QStringLiteral("—");
         if (result.isPlayed()) {
-            const double score = isWhite ? result.getWhiteScore() : result.getBlackScore();
-            if (score >= 1.0) outcome = QStringLiteral("победа");
-            else if (score > 0.0) outcome = QStringLiteral("ничья");
-            else outcome = QStringLiteral("поражение");
+            if (const double score = isWhite ? result.getWhiteScore() : result.getBlackScore(); score >= 1.0) {
+                outcome = QStringLiteral("победа");
+            } else if (score > 0.0) {
+                outcome = QStringLiteral("ничья");
+            } else {
+                outcome = QStringLiteral("поражение");
+            }
             reason = extractReasonText(result);
         }
 
@@ -1642,13 +1642,10 @@ void MainWindow::enrollPlayerForId(int tournamentId)
             if (!player || player->isArchived()) {
                 continue;
             }
-            bool already = false;
-            for (const auto &p : tournament->getParticipants()) {
-                if (p && p->getId() == player->getId()) {
-                    already = true;
-                    break;
-                }
-            }
+            const auto &participants = tournament->getParticipants();
+            const bool already = std::ranges::any_of(participants, [&player](const auto &p) {
+                return p && p->getId() == player->getId();
+            });
             if (!already) {
                 combo->addItem(QStringLiteral("ID %1 · %2 (рейтинг %3)")
                                    .arg(player->getId())
@@ -1941,12 +1938,10 @@ void MainWindow::showTournamentInfo()
                 const QString sysName = (tournament && tournament->getSystem())
                     ? QString::fromStdString(tournament->getSystem()->getName()).toLower()
                     : QString();
-                const bool isKnockout = sysName.contains(QStringLiteral("knockout"))
+                if (const bool isKnockout = sysName.contains(QStringLiteral("knockout"))
                     || sysName.contains(QStringLiteral("олимп"))
                     || sysName.contains(QStringLiteral("плей-офф"))
-                    || sysName.contains(QStringLiteral("выбыван"));
-
-                if (isKnockout) {
+                    || sysName.contains(QStringLiteral("выбыван")); isKnockout) {
                     const int n = static_cast<int>(stages[rIdx].size());
                     if (n == 1 && stages.size() > 1) return QStringLiteral("Финал");
                     if (n == 2) return QStringLiteral("1/2 финала");
@@ -2098,14 +2093,11 @@ void MainWindow::showTournamentInfo()
             }
 
             const int newMatchId = _club->nextMatchId();
-            try {
-                if (_club->createMatchInTournament(newMatchId, tournamentId, wId, bId, dt)) {
-                    if (auto created = _club->findMatchById(newMatchId)) {
-                        created->setTournamentId(tournamentId);
-                    }
-                    ++createdCount;
+            if (_club->createMatchInTournament(newMatchId, tournamentId, wId, bId, dt)) {
+                if (auto created = _club->findMatchById(newMatchId)) {
+                    created->setTournamentId(tournamentId);
                 }
-            } catch (const ChessException &) {
+                ++createdCount;
             }
         }
 
@@ -2238,7 +2230,7 @@ void MainWindow::addMatch()
         const std::time_t startEpoch = ScheduleValidator::toLocalEpoch(
             dateEdit->date().year(), dateEdit->date().month(), dateEdit->date().day(),
             timeEdit->time().hour(), timeEdit->time().minute(), 0);
-        if (startEpoch < std::time(nullptr)) {
+        if (startEpoch < currentEpochSeconds()) {
             return false;
         }
         const std::time_t endEpoch = startEpoch
@@ -2284,7 +2276,7 @@ void MainWindow::addMatch()
 
         const bool inPast = ScheduleValidator::toLocalEpoch(
             dateEdit->date().year(), dateEdit->date().month(), dateEdit->date().day(),
-            timeEdit->time().hour(), timeEdit->time().minute(), 0) < std::time(nullptr);
+            timeEdit->time().hour(), timeEdit->time().minute(), 0) < currentEpochSeconds();
 
         if (inPast) {
             availabilityHint->setText(QStringLiteral("Выбрано прошедшее время: создание партии недоступно."));
@@ -2294,15 +2286,14 @@ void MainWindow::addMatch()
                                         .arg(allPlayers.size()));
         }
 
-        const int wIdx = whiteCombo->findData(prevWhiteId);
-        if (wIdx >= 0) {
+        if (const int wIdx = whiteCombo->findData(prevWhiteId); wIdx >= 0) {
             whiteCombo->setCurrentIndex(wIdx);
         } else if (whiteCombo->count() > 0) {
             whiteCombo->setCurrentIndex(0);
         }
 
-        const int bIdx = blackCombo->findData(prevBlackId);
-        if (bIdx >= 0 && blackCombo->itemData(bIdx).toInt() != whiteCombo->currentData().toInt()) {
+        if (const int bIdx = blackCombo->findData(prevBlackId);
+            bIdx >= 0 && blackCombo->itemData(bIdx).toInt() != whiteCombo->currentData().toInt()) {
             blackCombo->setCurrentIndex(bIdx);
         } else if (blackCombo->count() > 1) {
             blackCombo->setCurrentIndex(whiteCombo->currentIndex() == 0 ? 1 : 0);
@@ -2330,8 +2321,8 @@ void MainWindow::addMatch()
     connect(timeEdit, &QTimeEdit::timeChanged, &dialog, rebuildPlayerCombos);
     connect(controlCombo, &QComboBox::currentIndexChanged, &dialog, rebuildPlayerCombos);
     connect(whiteCombo, &QComboBox::currentIndexChanged, &dialog, [whiteCombo, blackCombo, okBtn]() {
-        const int wId = whiteCombo->currentData().toInt();
-        if (blackCombo->currentData().toInt() == wId && blackCombo->count() > 1) {
+        if (const int wId = whiteCombo->currentData().toInt();
+            blackCombo->currentData().toInt() == wId && blackCombo->count() > 1) {
             for (int i = 0; i < blackCombo->count(); ++i) {
                 if (blackCombo->itemData(i).toInt() != wId) {
                     blackCombo->setCurrentIndex(i);
@@ -2375,7 +2366,7 @@ void MainWindow::addMatch()
         const std::time_t startEpoch = ScheduleValidator::toLocalEpoch(
             dateEdit->date().year(), dateEdit->date().month(), dateEdit->date().day(),
             timeEdit->time().hour(), timeEdit->time().minute(), 0);
-        if (startEpoch < std::time(nullptr)) {
+        if (startEpoch < currentEpochSeconds()) {
             throw ChessException("Нельзя создать партию в прошлом времени.");
         }
 
