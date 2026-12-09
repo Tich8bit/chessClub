@@ -117,10 +117,11 @@ QMap<int, Tournament::TimeControl> &standaloneMatchControls()
 
 QString timeControlName(Tournament::TimeControl control)
 {
+    using enum Tournament::TimeControl;
     switch (control) {
-    case Tournament::TimeControl::Blitz:   return QStringLiteral("Блиц");
-    case Tournament::TimeControl::Rapid:   return QStringLiteral("Рапид");
-    case Tournament::TimeControl::Classic: return QStringLiteral("Классика");
+    case Blitz:   return QStringLiteral("Блиц");
+    case Rapid:   return QStringLiteral("Рапид");
+    case Classic: return QStringLiteral("Классика");
     }
     return QStringLiteral("?");
 }
@@ -148,10 +149,11 @@ QString outcomeOnlyLabel(const MatchResult &res)
     if (!res.isPlayed()) {
         return QStringLiteral("—");
     }
+    using enum MatchResult::Result;
     switch (res.getResult()) {
-    case MatchResult::Result::WhiteWin: return QStringLiteral("победа белых");
-    case MatchResult::Result::BlackWin: return QStringLiteral("победа чёрных");
-    case MatchResult::Result::Draw:     return QStringLiteral("ничья");
+    case WhiteWin: return QStringLiteral("победа белых");
+    case BlackWin: return QStringLiteral("победа чёрных");
+    case Draw:     return QStringLiteral("ничья");
     default: {
         const QString detailed = QString::fromStdString(res.toDetailedString()).trimmed();
         return detailed.isEmpty() ? QStringLiteral("завершена") : detailed;
@@ -181,9 +183,8 @@ QString formattedResultWithReason(const MatchResult &res)
     return base;
 }
 
-void ensureMatchHasReason(const std::shared_ptr<Match> &match)
+void ensureMatchHasReason([[maybe_unused]] const std::shared_ptr<Match> &match)
 {
-    Q_UNUSED(match);
 }
 
 QString matchResultLabel(const Match &match)
@@ -320,7 +321,7 @@ bool findNextFreeTournamentSlot(const ChessClub &club,
     return false;
 }
 
-}
+} // namespace
 
 MainWindow::MainWindow(const QString &clubName, QWidget *parent)
     : QMainWindow(parent)
@@ -367,9 +368,9 @@ int MainWindow::startupChoice()
                        "QPushButton:default { background-color: #967395; color: #ffffff; border: 1px solid #b592b4; }"
                        "QPushButton:default:hover { background-color: #ab86aa; }"));
 
-    auto *loadButton = box.addButton(QStringLiteral("Загрузить club.txt"), QMessageBox::AcceptRole);
-    auto *newButton = box.addButton(QStringLiteral("Новый клуб"), QMessageBox::RejectRole);
-    box.setDefaultButton(loadButton);
+    const auto *loadButton = box.addButton(QStringLiteral("Загрузить club.txt"), QMessageBox::AcceptRole);
+    const auto *newButton = box.addButton(QStringLiteral("Новый клуб"), QMessageBox::RejectRole);
+    box.setDefaultButton(const_cast<QPushButton *>(loadButton));
     box.exec();
 
     if (box.clickedButton() == loadButton) return 1;
@@ -508,8 +509,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
     box.setText(QStringLiteral("Есть несохранённые изменения."));
     box.setInformativeText(QStringLiteral("Сохранить изменения в club.txt перед выходом?"));
 
-    auto *saveBtn = box.addButton(QStringLiteral("Сохранить и выйти"), QMessageBox::AcceptRole);
-    auto *discardBtn = box.addButton(QStringLiteral("Не сохранять"), QMessageBox::DestructiveRole);
+    const auto *saveBtn = box.addButton(QStringLiteral("Сохранить и выйти"), QMessageBox::AcceptRole);
+    const auto *discardBtn = box.addButton(QStringLiteral("Не сохранять"), QMessageBox::DestructiveRole);
     box.addButton(QStringLiteral("Отмена"), QMessageBox::RejectRole);
     box.exec();
 
@@ -530,10 +531,9 @@ bool MainWindow::isTournamentFinished(int tournamentId) const
 
 QString MainWindow::tournamentStatusLabel(int tournamentId) const
 {
-    if (auto t = _club ? _club->findTournamentById(tournamentId) : nullptr) {
-        if (isTournamentCompleted(t)) {
-            return QStringLiteral("Завершён");
-        }
+    if (const auto t = _club ? _club->findTournamentById(tournamentId) : nullptr;
+        t && isTournamentCompleted(t)) {
+        return QStringLiteral("Завершён");
     }
     return isTournamentFinished(tournamentId) ? QStringLiteral("Сформирован") : QStringLiteral("Набор состава");
 }
@@ -575,12 +575,12 @@ void MainWindow::buildUi()
     setCentralWidget(rootContainer);
 
     auto attachSideActions = [](QWidget *page, QTableView *view, const QVector<QPushButton *> &buttons) {
-        auto *rootLayout = qobject_cast<QVBoxLayout *>(page->layout());
-        if (!rootLayout || !view) {
+        auto *pageLayout = qobject_cast<QVBoxLayout *>(page->layout());
+        if (!pageLayout || !view) {
             return;
         }
 
-        rootLayout->removeWidget(view);
+        pageLayout->removeWidget(view);
 
         auto *bodyLayout = makeManaged<QHBoxLayout>();
         bodyLayout->setSpacing(14);
@@ -600,7 +600,7 @@ void MainWindow::buildUi()
         panelWrapper->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
         bodyLayout->addWidget(panelWrapper, 0);
 
-        rootLayout->addLayout(bodyLayout, 1);
+        pageLayout->addLayout(bodyLayout, 1);
     };
 
     {
@@ -1260,9 +1260,9 @@ void MainWindow::addPlayer()
     try {
         const int id = _club->nextPlayerId();
         _club->addPlayer(std::make_shared<Player>(
-            id, dialog.firstName.toStdString(), dialog.lastName.toStdString(),
-            dialog.middleName.toStdString(),
-            Ratings(dialog.classical, dialog.rapid, dialog.blitz), 0, 0, 0));
+            id, dialog.firstName().toStdString(), dialog.lastName().toStdString(),
+            dialog.middleName().toStdString(),
+            Ratings(dialog.classical(), dialog.rapid(), dialog.blitz()), 0, 0, 0));
 
         logAction(QStringLiteral("добавлен игрок ID=%1").arg(id));
         autoPersist();
@@ -1441,9 +1441,9 @@ void MainWindow::addTournament()
     }
 
     std::shared_ptr<TournamentSystem> system;
-    if (dialog.system == 0) {
+    if (dialog.system() == 0) {
         system = std::make_shared<RoundRobinSystem>(1, true);
-    } else if (dialog.system == 1) {
+    } else if (dialog.system() == 1) {
         system = std::make_shared<SwissSystem>(5, true);
     } else {
         system = std::make_shared<KnockoutSystem>(false);
@@ -1452,15 +1452,15 @@ void MainWindow::addTournament()
     try {
         const int id = _club->nextEventId();
         _club->addEvent(std::make_shared<Tournament>(
-            id, dialog.title.toStdString(),
-            static_cast<Tournament::TimeControl>(dialog.timeControl),
-            system, dialog.maxPlayers));
+            id, dialog.title().toStdString(),
+            static_cast<Tournament::TimeControl>(dialog.timeControl()),
+            system, dialog.maxPlayers()));
 
-        logAction(QStringLiteral("добавлен турнир ID=%1, нужно игроков=%2").arg(id).arg(dialog.maxPlayers));
+        logAction(QStringLiteral("добавлен турнир ID=%1, нужно игроков=%2").arg(id).arg(dialog.maxPlayers()));
         autoPersist();
         refreshAll();
         statusBar()->showMessage(
-            QStringLiteral("Турнир добавлен, ID %1 (обязательно игроков: %2)").arg(id).arg(dialog.maxPlayers), 4000);
+            QStringLiteral("Турнир добавлен, ID %1 (обязательно игроков: %2)").arg(id).arg(dialog.maxPlayers()), 4000);
     } catch (const ChessException &e) {
         QMessageBox::warning(this, QStringLiteral("Ошибка"), e.what());
     }
@@ -1938,7 +1938,7 @@ void MainWindow::showTournamentInfo()
             const auto stages = splitTournamentStages(tournament, validMatches);
 
             auto stageTitle = [&stages, tournament](int rIdx) -> QString {
-                const QString sysName = tournament && tournament->getSystem()
+                const QString sysName = (tournament && tournament->getSystem())
                     ? QString::fromStdString(tournament->getSystem()->getName()).toLower()
                     : QString();
                 const bool isKnockout = sysName.contains(QStringLiteral("knockout"))
@@ -2227,11 +2227,11 @@ void MainWindow::addMatch()
 
     prepareSpinAndEditWidgets(&dialog);
 
-    auto currentControl = [controlCombo]() -> Tournament::TimeControl {
+    auto currentControl = [controlCombo]() {
         return static_cast<Tournament::TimeControl>(controlCombo->currentData().toInt());
     };
 
-    auto isFreeAtSlot = [this, &dialog, dateEdit, timeEdit, currentControl](int playerId) -> bool {
+    auto isFreeAtSlot = [this, &dialog, dateEdit, timeEdit, currentControl](int playerId) {
         if (!_club || playerId <= 0) {
             return false;
         }
@@ -2389,8 +2389,8 @@ void MainWindow::addMatch()
         candidate.memberIds = {whiteId, blackId};
         candidate.label = QStringLiteral("Партия вне турнира");
 
-        const ScheduleConflict conflict = ScheduleValidator::findConflict(*_club, candidate);
-        if (conflict.hasConflict) {
+        if (const ScheduleConflict conflict = ScheduleValidator::findConflict(*_club, candidate);
+            conflict.hasConflict) {
             QMessageBox::warning(this, QStringLiteral("Время занято"), conflict.reason);
             return;
         }
@@ -2545,8 +2545,8 @@ void MainWindow::viewMatchProtocolAction()
         return;
     }
 
-    const QString path = QString::fromStdString(match_protocol::defaultProtocolFilePath(id));
-    if (QFile::exists(path)) {
+    if (const QString path = QString::fromStdString(match_protocol::defaultProtocolFilePath(id));
+        QFile::exists(path)) {
         openTextFileDialog(QStringLiteral("Протокол партии #%1").arg(id), path);
         return;
     }

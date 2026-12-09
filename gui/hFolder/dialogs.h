@@ -16,17 +16,24 @@ class AddPlayerDialog : public QDialog
 public:
     explicit AddPlayerDialog(QWidget *parent = nullptr);
 
-    QString lastName;
-    QString firstName;
-    QString middleName;
-    int classical = 1000;
-    int rapid = 1000;
-    int blitz = 1000;
+    const QString &lastName() const noexcept { return m_lastNameVal; }
+    const QString &firstName() const noexcept { return m_firstNameVal; }
+    const QString &middleName() const noexcept { return m_middleNameVal; }
+    int classical() const noexcept { return m_classicalVal; }
+    int rapid() const noexcept { return m_rapidVal; }
+    int blitz() const noexcept { return m_blitzVal; }
 
 protected:
     void accept() override;
 
 private:
+    QString m_lastNameVal;
+    QString m_firstNameVal;
+    QString m_middleNameVal;
+    int m_classicalVal = 1000;
+    int m_rapidVal = 1000;
+    int m_blitzVal = 1000;
+
     QLineEdit *m_lastName = nullptr;
     QLineEdit *m_firstName = nullptr;
     QLineEdit *m_middleName = nullptr;
@@ -40,15 +47,20 @@ class AddTournamentDialog : public QDialog
 public:
     explicit AddTournamentDialog(QWidget *parent = nullptr);
 
-    QString title;
-    int timeControl = 2;
-    int system = 0;
-    int maxPlayers = 8;
+    const QString &title() const noexcept { return m_titleVal; }
+    int timeControl() const noexcept { return m_timeControlVal; }
+    int system() const noexcept { return m_systemVal; }
+    int maxPlayers() const noexcept { return m_maxPlayersVal; }
 
 protected:
     void accept() override;
 
 private:
+    QString m_titleVal;
+    int m_timeControlVal = 2;
+    int m_systemVal = 0;
+    int m_maxPlayersVal = 8;
+
     QLineEdit *m_title = nullptr;
     QComboBox *m_timeControl = nullptr;
     QComboBox *m_system = nullptr;
@@ -60,16 +72,22 @@ class CreateMatchDialog : public QDialog
 public:
     explicit CreateMatchDialog(QWidget *parent = nullptr);
 
-    int tournamentId = 0;
-    int whiteId = 1;
-    int blackId = 1;
-    QDate date = QDate::currentDate();
-    QTime time = QTime::currentTime();
+    int tournamentId() const noexcept { return m_tournamentIdVal; }
+    int whiteId() const noexcept { return m_whiteIdVal; }
+    int blackId() const noexcept { return m_blackIdVal; }
+    const QDate &date() const noexcept { return m_dateVal; }
+    const QTime &time() const noexcept { return m_timeVal; }
 
 protected:
     void accept() override;
 
 private:
+    int m_tournamentIdVal = 0;
+    int m_whiteIdVal = 1;
+    int m_blackIdVal = 1;
+    QDate m_dateVal = QDate::currentDate();
+    QTime m_timeVal = QTime::currentTime();
+
     QSpinBox *m_tournamentId = nullptr;
     QSpinBox *m_whiteId = nullptr;
     QSpinBox *m_blackId = nullptr;
@@ -82,11 +100,14 @@ class ResultDialog : public QDialog
 public:
     explicit ResultDialog(QWidget *parent = nullptr);
 
-    int result = 0;
-    int reason = 6;
+    int result() const noexcept { return m_resultVal; }
+    int reason() const noexcept { return m_reasonVal; }
 
 private:
     void rebuildReasons();
+
+    int m_resultVal = 0;
+    int m_reasonVal = 6;
 
     QComboBox *m_result = nullptr;
     QComboBox *m_reason = nullptr;

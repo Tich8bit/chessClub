@@ -20,7 +20,7 @@ QWidget *buildCalendarTab(
     QScrollArea *&calendarScroll);
 
 void refreshCalendar(
-    const MainWindow &window,
+    [[maybe_unused]] const MainWindow &window,
     const ChessClub *club,
     QScrollArea *calendarScroll,
     const QWidget *calendarPage,

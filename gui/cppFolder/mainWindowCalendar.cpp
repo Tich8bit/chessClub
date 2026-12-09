@@ -399,7 +399,7 @@ QWidget *buildCalendarTab(
 }
 
 void refreshCalendar(
-    const MainWindow &window,
+    [[maybe_unused]] const MainWindow &window,
     const ChessClub *club,
     QScrollArea *calendarScroll,
     const QWidget *calendarPage,
@@ -435,4 +435,4 @@ void refreshCalendar(
     calendarScroll->setWidget(buildCalendarGrid(resolvedWeekStart, events, filter));
 }
 
-} // namespace main_window_calendar& 'C:\Qt\Tools\CMake_64\bin\cmake.exe' --build build
+} // namespace main_window_calendar

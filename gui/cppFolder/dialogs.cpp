@@ -103,12 +103,12 @@ void AddPlayerDialog::accept()
         return;
     }
 
-    lastName = m_lastName->text().trimmed();
-    firstName = m_firstName->text().trimmed();
-    middleName = m_middleName->text().trimmed();
-    classical = m_classical->value();
-    rapid = m_rapid->value();
-    blitz = m_blitz->value();
+    m_lastNameVal = m_lastName->text().trimmed();
+    m_firstNameVal = m_firstName->text().trimmed();
+    m_middleNameVal = m_middleName->text().trimmed();
+    m_classicalVal = m_classical->value();
+    m_rapidVal = m_rapid->value();
+    m_blitzVal = m_blitz->value();
 
     QDialog::accept();
 }
@@ -149,10 +149,10 @@ void AddTournamentDialog::accept()
         return;
     }
 
-    title = m_title->text().trimmed();
-    timeControl = m_timeControl->currentIndex();
-    system = m_system->currentIndex();
-    maxPlayers = m_maxPlayers->value();
+    m_titleVal = m_title->text().trimmed();
+    m_timeControlVal = m_timeControl->currentIndex();
+    m_systemVal = m_system->currentIndex();
+    m_maxPlayersVal = m_maxPlayers->value();
 
     QDialog::accept();
 }
@@ -193,11 +193,11 @@ CreateMatchDialog::CreateMatchDialog(QWidget *parent)
 
 void CreateMatchDialog::accept()
 {
-    tournamentId = m_tournamentId->value();
-    whiteId = m_whiteId->value();
-    blackId = m_blackId->value();
-    date = m_date->date();
-    time = m_time->time();
+    m_tournamentIdVal = m_tournamentId->value();
+    m_whiteIdVal = m_whiteId->value();
+    m_blackIdVal = m_blackId->value();
+    m_dateVal = m_date->date();
+    m_timeVal = m_time->time();
 
     QDialog::accept();
 }
@@ -230,8 +230,8 @@ ResultDialog::ResultDialog(QWidget *parent)
 
     auto *buttons = makeButtons(this);
     QObject::connect(buttons, &QDialogButtonBox::accepted, this, [this]() {
-        result = m_result->currentData().toInt();
-        reason = m_reason->currentData().toInt();
+        m_resultVal = m_result->currentData().toInt();
+        m_reasonVal = m_reason->currentData().toInt();
         QDialog::accept();
     });
     layout->addWidget(buttons);

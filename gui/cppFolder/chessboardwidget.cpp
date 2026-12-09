@@ -44,10 +44,10 @@ void drawBoardSquares(QPainter &painter, const ChessBoardWidget &widget)
     for (int square = 0; square < 64; ++square) {
         const QRect rect(
             (widget.width() - std::max(1, std::min(widget.width(), widget.height()) / 8) * 8) / 2
-                + (((widget.isFlipped() ? 7 - (square % 8) : (square % 8)))
+                + ((widget.isFlipped() ? 7 - (square % 8) : (square % 8))
                    * std::max(1, std::min(widget.width(), widget.height()) / 8)),
             (widget.height() - std::max(1, std::min(widget.width(), widget.height()) / 8) * 8) / 2
-                + (((widget.isFlipped() ? (square / 8) : 7 - (square / 8)))
+                + ((widget.isFlipped() ? (square / 8) : 7 - (square / 8))
                    * std::max(1, std::min(widget.width(), widget.height()) / 8)),
             std::max(1, std::min(widget.width(), widget.height()) / 8),
             std::max(1, std::min(widget.width(), widget.height()) / 8));
