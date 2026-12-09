@@ -20,10 +20,10 @@ QWidget *buildCalendarTab(
     QScrollArea *&calendarScroll);
 
 void refreshCalendar(
-    MainWindow &window,
+    const MainWindow &window,
     const ChessClub *club,
     QScrollArea *calendarScroll,
-    QWidget *calendarPage,
+    const QWidget *calendarPage,
     QDate &weekStart,
     const QMap<int, Tournament::TimeControl> &standaloneMatchControls);
 

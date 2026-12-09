@@ -32,6 +32,11 @@ using main_window_ui::isMatchInPast;
 using main_window_ui::makeManaged;
 using main_window_ui::makeOwned;
 
+constexpr int CALENDAR_START_HOUR = 8;
+constexpr int CALENDAR_END_HOUR = 21;
+constexpr int CALENDAR_CELL_HEIGHT = 32;
+constexpr int CALENDAR_SQUARE_SPACING = 3;
+
 struct CalEvent {
     int kind = 1;
     int id = -1;
@@ -42,6 +47,11 @@ struct CalEvent {
     QString subtitle;
     bool muted = false;
     QVector<int> memberIds;
+};
+
+struct CalendarFilter {
+    int kind = 0;
+    int memberId = -1;
 };
 
 QVector<CalEvent> collectWeekEvents(
@@ -133,7 +143,125 @@ QLabel *makeEventChip(QWidget *slotCell, const CalEvent &ev)
     return chip;
 }
 
+void syncMemberCombo(QComboBox *memberCombo, const ChessClub &club)
+{
+    if (!memberCombo) {
+        return;
+    }
+
+    const int prevMember = memberCombo->currentData().toInt();
+    const QSignalBlocker blocker(memberCombo);
+    memberCombo->clear();
+    memberCombo->addItem("Все участники", -1);
+    for (const auto &m : club.getPlayers()) {
+        if (m && !m->isArchived()) {
+            memberCombo->addItem(
+                QString("ID %1 · %2").arg(m->getId()).arg(QString::fromStdString(m->getFullName())),
+                m->getId());
+        }
+    }
+    const int idx = memberCombo->findData(prevMember);
+    memberCombo->setCurrentIndex(idx >= 0 ? idx : 0);
 }
+
+void populateGridHeaders(QGridLayout *grid, QWidget *gridContainer, const QDate &weekStart)
+{
+    auto *corner = makeOwned<QLabel>(gridContainer, "Время");
+    corner->setFixedWidth(52);
+    corner->setAlignment(Qt::AlignCenter);
+    corner->setStyleSheet("font-size: 11px; font-weight: 700; color: #b8b5c8; padding: 2px;");
+    grid->addWidget(corner, 0, 0);
+
+    const QStringList dayNames = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
+    const QDate today = QDate::currentDate();
+
+    for (int col = 0; col < 7; ++col) {
+        const QDate dayDate = weekStart.addDays(col);
+        const bool isToday = (dayDate == today);
+        auto *dayHdr = makeOwned<QLabel>(gridContainer,
+            QString("%1 %2").arg(dayNames[col], dayDate.toString("dd.MM")));
+        dayHdr->setAlignment(Qt::AlignCenter);
+        dayHdr->setMinimumWidth(110);
+        dayHdr->setStyleSheet(isToday
+            ? "background-color: #744f76; color: #ffffff; font-size: 11px; font-weight: 700; border-radius: 5px; padding: 3px;"
+            : "background-color: #454858; color: #f2f1f7; font-size: 11px; font-weight: 600; border-radius: 5px; padding: 3px;");
+        grid->addWidget(dayHdr, 0, col + 1);
+    }
+}
+
+QWidget *buildSlotCell(
+    QWidget *gridContainer,
+    const QDate &dayDate,
+    int hour,
+    const QVector<CalEvent> &events,
+    const CalendarFilter &filter)
+{
+    auto *slotCell = makeOwned<QWidget>(gridContainer);
+    slotCell->setMinimumSize(110, CALENDAR_CELL_HEIGHT);
+    slotCell->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    slotCell->setStyleSheet(
+        "QWidget#calSlotCell { background-color: #353846; border: 1px solid #484c5e; border-radius: 5px; }");
+    slotCell->setObjectName("calSlotCell");
+
+    auto *cellLayout = makeOwned<QHBoxLayout>(slotCell);
+    cellLayout->setContentsMargins(5, 3, 5, 3);
+    cellLayout->setSpacing(CALENDAR_SQUARE_SPACING);
+    cellLayout->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+
+    for (const auto &ev : events) {
+        const bool matchesSlot = (ev.date == dayDate)
+            && (ev.startTime.hour() == hour)
+            && (filter.kind == 0 || ev.kind == filter.kind)
+            && (filter.memberId <= 0 || ev.memberIds.contains(filter.memberId));
+        if (matchesSlot) {
+            cellLayout->addWidget(makeEventChip(slotCell, ev));
+        }
+    }
+
+    cellLayout->addStretch();
+    return slotCell;
+}
+
+QWidget *buildCalendarGrid(
+    const QDate &weekStart,
+    const QVector<CalEvent> &events,
+    const CalendarFilter &filter)
+{
+    constexpr int numHours = CALENDAR_END_HOUR - CALENDAR_START_HOUR + 1;
+
+    auto *gridContainer = makeManaged<QWidget>();
+    auto *grid = makeOwned<QGridLayout>(gridContainer);
+    grid->setSpacing(3);
+    grid->setContentsMargins(2, 2, 2, 2);
+
+    for (int h = 0; h < numHours; ++h) {
+        grid->setRowMinimumHeight(h + 1, CALENDAR_CELL_HEIGHT);
+        grid->setRowStretch(h + 1, 1);
+    }
+    for (int c = 0; c < 7; ++c) {
+        grid->setColumnStretch(c + 1, 1);
+    }
+
+    populateGridHeaders(grid, gridContainer, weekStart);
+
+    for (int h = CALENDAR_START_HOUR; h <= CALENDAR_END_HOUR; ++h) {
+        const int rowIdx = h - CALENDAR_START_HOUR + 1;
+        auto *timeLbl = makeOwned<QLabel>(gridContainer, QString("%1:00").arg(h, 2, 10, QChar('0')));
+        timeLbl->setFixedWidth(52);
+        timeLbl->setAlignment(Qt::AlignVCenter | Qt::AlignHCenter);
+        timeLbl->setStyleSheet("font-size: 11px; color: #b8b5c8; font-weight: 600;");
+        grid->addWidget(timeLbl, rowIdx, 0);
+
+        for (int col = 0; col < 7; ++col) {
+            const QDate dayDate = weekStart.addDays(col);
+            grid->addWidget(buildSlotCell(gridContainer, dayDate, h, events, filter), rowIdx, col + 1);
+        }
+    }
+
+    return gridContainer;
+}
+
+} // namespace
 
 namespace main_window_calendar {
 
@@ -271,38 +399,22 @@ QWidget *buildCalendarTab(
 }
 
 void refreshCalendar(
-    MainWindow &window,
+    const MainWindow &window,
     const ChessClub *club,
     QScrollArea *calendarScroll,
-    QWidget *calendarPage,
+    const QWidget *calendarPage,
     QDate &weekStart,
     const QMap<int, Tournament::TimeControl> &standaloneMatchControls)
 {
-    Q_UNUSED(window);
-
     if (!calendarScroll || !club) {
         return;
     }
 
     auto *memberCombo = calendarPage ? calendarPage->findChild<QComboBox *>("calendarMemberCombo") : nullptr;
-    auto *kindCombo = calendarPage ? calendarPage->findChild<QComboBox *>("calendarKindCombo") : nullptr;
+    const auto *kindCombo = calendarPage ? calendarPage->findChild<QComboBox *>("calendarKindCombo") : nullptr;
     auto *weekTitleLabel = calendarPage ? calendarPage->findChild<QLabel *>("calendarWeekTitleLabel") : nullptr;
 
-    if (memberCombo) {
-        const int prevMember = memberCombo->currentData().toInt();
-        const QSignalBlocker blocker(memberCombo);
-        memberCombo->clear();
-        memberCombo->addItem("Все участники", -1);
-        for (const auto &m : club->getPlayers()) {
-            if (m && !m->isArchived()) {
-                memberCombo->addItem(
-                    QString("ID %1 · %2").arg(m->getId()).arg(QString::fromStdString(m->getFullName())),
-                    m->getId());
-            }
-        }
-        const int idx = memberCombo->findData(prevMember);
-        memberCombo->setCurrentIndex(idx >= 0 ? idx : 0);
-    }
+    syncMemberCombo(memberCombo, *club);
 
     const QDate resolvedWeekStart = mondayOfWeek(weekStart.isValid() ? weekStart : QDate::currentDate());
     weekStart = resolvedWeekStart;
@@ -313,89 +425,14 @@ void refreshCalendar(
                                   .arg(resolvedWeekStart.toString("dd.MM.yyyy"), weekEnd.toString("dd.MM.yyyy")));
     }
 
-    const int kindFilter = kindCombo ? kindCombo->currentData().toInt() : 0;
-    const int memberFilterId = memberCombo ? memberCombo->currentData().toInt() : -1;
+    const CalendarFilter filter{
+        kindCombo ? kindCombo->currentData().toInt() : 0,
+        memberCombo ? memberCombo->currentData().toInt() : -1
+    };
     const QVector<CalEvent> events = collectWeekEvents(
         *club, resolvedWeekStart, weekEnd, standaloneMatchControls);
 
-    auto *gridContainer = makeManaged<QWidget>();
-    auto *grid = makeOwned<QGridLayout>(gridContainer);
-    grid->setSpacing(3);
-    grid->setContentsMargins(2, 2, 2, 2);
-
-    constexpr int startHour = 8;
-    constexpr int endHour = 21;
-    constexpr int numHours = endHour - startHour + 1;
-    constexpr int cellHeight = 32;
-    constexpr int squareSpacing = 3;
-
-    for (int h = 0; h < numHours; ++h) {
-        grid->setRowMinimumHeight(h + 1, cellHeight);
-        grid->setRowStretch(h + 1, 1);
-    }
-    for (int c = 0; c < 7; ++c) {
-        grid->setColumnStretch(c + 1, 1);
-    }
-
-    auto *corner = makeOwned<QLabel>(gridContainer, "Время");
-    corner->setFixedWidth(52);
-    corner->setAlignment(Qt::AlignCenter);
-    corner->setStyleSheet("font-size: 11px; font-weight: 700; color: #b8b5c8; padding: 2px;");
-    grid->addWidget(corner, 0, 0);
-
-    const QStringList dayNames = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
-    const QDate today = QDate::currentDate();
-
-    for (int col = 0; col < 7; ++col) {
-        const QDate dayDate = resolvedWeekStart.addDays(col);
-        const bool isToday = (dayDate == today);
-        auto *dayHdr = makeOwned<QLabel>(gridContainer,
-            QString("%1 %2").arg(dayNames[col], dayDate.toString("dd.MM")));
-        dayHdr->setAlignment(Qt::AlignCenter);
-        dayHdr->setMinimumWidth(110);
-        dayHdr->setStyleSheet(isToday
-            ? "background-color: #744f76; color: #ffffff; font-size: 11px; font-weight: 700; border-radius: 5px; padding: 3px;"
-            : "background-color: #454858; color: #f2f1f7; font-size: 11px; font-weight: 600; border-radius: 5px; padding: 3px;");
-        grid->addWidget(dayHdr, 0, col + 1);
-    }
-
-    for (int h = startHour; h <= endHour; ++h) {
-        const int rowIdx = h - startHour + 1;
-        auto *timeLbl = makeOwned<QLabel>(gridContainer, QString("%1:00").arg(h, 2, 10, QChar('0')));
-        timeLbl->setFixedWidth(52);
-        timeLbl->setAlignment(Qt::AlignVCenter | Qt::AlignHCenter);
-        timeLbl->setStyleSheet("font-size: 11px; color: #b8b5c8; font-weight: 600;");
-        grid->addWidget(timeLbl, rowIdx, 0);
-
-        for (int col = 0; col < 7; ++col) {
-            const QDate dayDate = resolvedWeekStart.addDays(col);
-            auto *slotCell = makeOwned<QWidget>(gridContainer);
-            slotCell->setMinimumSize(110, cellHeight);
-            slotCell->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-            slotCell->setStyleSheet(
-                "QWidget#calSlotCell { background-color: #353846; border: 1px solid #484c5e; border-radius: 5px; }");
-            slotCell->setObjectName("calSlotCell");
-
-            auto *cellLayout = makeOwned<QHBoxLayout>(slotCell);
-            cellLayout->setContentsMargins(5, 3, 5, 3);
-            cellLayout->setSpacing(squareSpacing);
-            cellLayout->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-
-            for (const auto &ev : events) {
-                const bool matchesSlot = (ev.date == dayDate) && (ev.startTime.hour() == h)
-                    && (kindFilter == 0 || ev.kind == kindFilter)
-                    && (memberFilterId <= 0 || ev.memberIds.contains(memberFilterId));
-                if (matchesSlot) {
-                    cellLayout->addWidget(makeEventChip(slotCell, ev));
-                }
-            }
-
-            cellLayout->addStretch();
-            grid->addWidget(slotCell, rowIdx, col + 1);
-        }
-    }
-
-    calendarScroll->setWidget(gridContainer);
+    calendarScroll->setWidget(buildCalendarGrid(resolvedWeekStart, events, filter));
 }
 
-}
+} // namespace main_window_calendar& 'C:\Qt\Tools\CMake_64\bin\cmake.exe' --build build
