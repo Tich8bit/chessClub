@@ -11,11 +11,18 @@
 #include <QVBoxLayout>
 
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #include "matchResult.h"
 
 namespace {
+
+template <typename Enum>
+constexpr auto toUnderlying(Enum e) noexcept
+{
+    return static_cast<std::underlying_type_t<Enum>>(e);
+}
 
 template <typename T, typename Parent, typename... Args>
 T *makeOwned(Parent *parent, Args &&...args)
@@ -57,7 +64,7 @@ QSpinBox *makeEditableIntSpin(QWidget *parent, int minVal, int maxVal, int value
     return spin;
 }
 
-}
+} // namespace
 
 AddPlayerDialog::AddPlayerDialog(QWidget *parent)
     : QDialog(parent)
@@ -198,10 +205,11 @@ ResultDialog::ResultDialog(QWidget *parent)
 
     auto *form = makeLayout<QFormLayout>();
 
+    using enum MatchResult::Result;
     m_result = makeOwned<QComboBox>(this);
-    m_result->addItem("Ничья", static_cast<int>(MatchResult::Result::Draw));
-    m_result->addItem("Победа белых", static_cast<int>(MatchResult::Result::WhiteWin));
-    m_result->addItem("Победа чёрных", static_cast<int>(MatchResult::Result::BlackWin));
+    m_result->addItem("Ничья", toUnderlying(Draw));
+    m_result->addItem("Победа белых", toUnderlying(WhiteWin));
+    m_result->addItem("Победа чёрных", toUnderlying(BlackWin));
 
     m_reason = makeOwned<QComboBox>(this);
     rebuildReasons();
@@ -231,17 +239,18 @@ void ResultDialog::rebuildReasons()
         return;
     }
 
+    using enum MatchResult::Reason;
     const int resVal = m_result->currentData().toInt();
     m_reason->clear();
 
-    if (resVal == static_cast<int>(MatchResult::Result::Draw)) {
-        m_reason->addItem("Вручную", static_cast<int>(MatchResult::Reason::Manual));
-        m_reason->addItem("По соглашению", static_cast<int>(MatchResult::Reason::DrawAgreement));
-        m_reason->addItem("Пат", static_cast<int>(MatchResult::Reason::Stalemate));
+    if (resVal == toUnderlying(MatchResult::Result::Draw)) {
+        m_reason->addItem("Вручную", toUnderlying(Manual));
+        m_reason->addItem("По соглашению", toUnderlying(DrawAgreement));
+        m_reason->addItem("Пат", toUnderlying(Stalemate));
     } else {
-        m_reason->addItem("Вручную", static_cast<int>(MatchResult::Reason::Manual));
-        m_reason->addItem("Мат", static_cast<int>(MatchResult::Reason::Checkmate));
-        m_reason->addItem("Сдача", static_cast<int>(MatchResult::Reason::Resignation));
-        m_reason->addItem("Время вышло", static_cast<int>(MatchResult::Reason::Timeout));
+        m_reason->addItem("Вручную", toUnderlying(Manual));
+        m_reason->addItem("Мат", toUnderlying(Checkmate));
+        m_reason->addItem("Сдача", toUnderlying(Resignation));
+        m_reason->addItem("Время вышло", toUnderlying(Timeout));
     }
 }
