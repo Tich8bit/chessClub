@@ -1,6 +1,6 @@
 #pragma once
 #include <compare>
-#include <iostream>
+#include <ostream>
 #include <string>
 
 class DateTime {
@@ -10,7 +10,12 @@ public:
     std::string toString() const;
     bool operator==(const DateTime&) const = default;
     std::strong_ordering operator<=>(const DateTime& other) const;
-    friend std::ostream& operator<<(std::ostream& os, const DateTime& dt);
+
+    friend std::ostream& operator<<(std::ostream& os, const DateTime& dt) {
+        os << dt.toString();
+        return os;
+    }
+
 private:
     int _day;
     int _month;

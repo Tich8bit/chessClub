@@ -1,6 +1,7 @@
 #include "matchprotocol.h"
 
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <sstream>
 #include <vector>
@@ -41,24 +42,26 @@ std::string formatResultSummary(const MatchResult &res)
     if (!res.isPlayed()) {
         return "Не сыграна";
     }
+
+    using enum MatchResult::Result;
     std::string base;
     switch (res.getResult()) {
-    case MatchResult::Result::WhiteWin:
+    case WhiteWin:
         base = "Победа белых";
         break;
-    case MatchResult::Result::BlackWin:
+    case BlackWin:
         base = "Победа чёрных";
         break;
-    case MatchResult::Result::Draw:
+    case Draw:
         base = "Ничья";
         break;
     default:
         base = res.toDetailedString();
         break;
     }
-    const std::string reason = res.reasonToString();
-    if (!reason.empty()) {
-        base += " (" + reason + ")";
+
+    if (const std::string reason = res.reasonToString(); !reason.empty()) {
+        base += std::format(" ({})", reason);
     }
     return base;
 }
@@ -69,24 +72,27 @@ std::string formatTournamentLine(const ChessClub &club, const Match &match)
     if (tid <= 0) {
         return "Вне турнира";
     }
+
     auto tournament = club.findTournamentById(tid);
     if (!tournament) {
-        return "Турнир #" + std::to_string(tid);
+        return std::format("Турнир #{}", tid);
     }
+
+    using enum Tournament::TimeControl;
     std::string ctrl = "Рапид";
     switch (tournament->getTimeControl()) {
-    case Tournament::TimeControl::Blitz:
+    case Blitz:
         ctrl = "Блиц";
         break;
-    case Tournament::TimeControl::Rapid:
+    case Rapid:
         ctrl = "Рапид";
         break;
-    case Tournament::TimeControl::Classic:
+    case Classic:
         ctrl = "Классика";
         break;
     }
-    return std::string(tournament->getTitle())
-        + " (ID " + std::to_string(tid) + ", контроль: " + ctrl + ")";
+
+    return std::format("{} (ID {}, контроль: {})", tournament->getTitle(), tid, ctrl);
 }
 
 void appendMovesSection(std::ostringstream &out, const Match &match)
@@ -137,8 +143,8 @@ std::string buildProtocolText(const ChessClub &club, const Match &match)
 
 std::string defaultProtocolFilePath(int matchId)
 {
-    const fs::path dir = fs::path("protocols");
-    return (dir / ("match_" + std::to_string(matchId) + ".txt")).string();
+    auto dir = fs::path("protocols");
+    return (dir / std::format("match_{}.txt", matchId)).string();
 }
 
 std::string saveMatchProtocol(const ChessClub &club, const Match &match, const std::string &customPath)
@@ -163,4 +169,4 @@ std::string saveMatchProtocol(const ChessClub &club, const Match &match, const s
     return targetPath.string();
 }
 
-} // namespace match_protocol
+}
