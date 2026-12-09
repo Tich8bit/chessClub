@@ -65,10 +65,11 @@ int squareIndex(const QString &name)
 
 QString controlLabel(Tournament::TimeControl control)
 {
+    using enum Tournament::TimeControl;
     switch (control) {
-    case Tournament::TimeControl::Blitz:   return "Блиц";
-    case Tournament::TimeControl::Rapid:   return "Рапид";
-    case Tournament::TimeControl::Classic: return "Классика";
+    case Blitz:   return "Блиц";
+    case Rapid:   return "Рапид";
+    case Classic: return "Классика";
     }
     return "Рапид";
 }
@@ -77,10 +78,11 @@ QString controlLabel(Tournament::TimeControl control)
 
 int GameDialog::initialSecondsForControl(Tournament::TimeControl control)
 {
+    using enum Tournament::TimeControl;
     switch (control) {
-    case Tournament::TimeControl::Blitz:   return 3 * 60;
-    case Tournament::TimeControl::Rapid:   return 10 * 60;
-    case Tournament::TimeControl::Classic: return 30 * 60;
+    case Blitz:   return 3 * 60;
+    case Rapid:   return 10 * 60;
+    case Classic: return 30 * 60;
     }
     return 10 * 60;
 }
@@ -362,7 +364,7 @@ void GameDialog::toggleAutoPlay()
         return;
     }
 
-    const int total = static_cast<int>(_game->history().size());
+    const auto total = static_cast<int>(_game->history().size());
     if (total == 0) {
         return;
     }
@@ -387,7 +389,7 @@ void GameDialog::onAutoPlayTick()
         return;
     }
 
-    const int total = static_cast<int>(_game->history().size());
+    const auto total = static_cast<int>(_game->history().size());
     if (_ply < total) {
         ++_ply;
         refresh();
@@ -398,9 +400,8 @@ void GameDialog::onAutoPlayTick()
     }
 }
 
-void GameDialog::onAutoIntervalChanged(int index)
+void GameDialog::onAutoIntervalChanged([[maybe_unused]] int index)
 {
-    Q_UNUSED(index);
     if (!_intervalCombo || !_autoPlayTimer) {
         return;
     }
@@ -510,14 +511,15 @@ void GameDialog::rebuildView()
 
 void GameDialog::syncBoardOrientation()
 {
+    using enum OrientationMode;
     switch (_orientationMode) {
-    case OrientationMode::WhiteBottom:
+    case WhiteBottom:
         _flipped = false;
         break;
-    case OrientationMode::BlackBottom:
+    case BlackBottom:
         _flipped = true;
         break;
-    case OrientationMode::AutoFlip:
+    case AutoFlip:
         if (_editable && _game && !_game->isOver()) {
             _flipped = !_game->whiteToMove();
         } else if (!_editable) {
@@ -532,12 +534,89 @@ void GameDialog::syncBoardOrientation()
         QSignalBlocker b1(_whiteAction);
         QSignalBlocker b2(_blackAction);
         QSignalBlocker b3(_autoFlipAction);
-        _whiteAction->setChecked(_orientationMode == OrientationMode::WhiteBottom);
-        _blackAction->setChecked(_orientationMode == OrientationMode::BlackBottom);
-        _autoFlipAction->setChecked(_orientationMode == OrientationMode::AutoFlip);
+        _whiteAction->setChecked(_orientationMode == WhiteBottom);
+        _blackAction->setChecked(_orientationMode == BlackBottom);
+        _autoFlipAction->setChecked(_orientationMode == AutoFlip);
     }
 
     _board->setFlipped(_flipped);
+}
+
+void GameDialog::updateBoardState(const std::vector<std::string> &history)
+{
+    _board->setSelectedSquare(_selected);
+    _board->setLegalTargets(_targets);
+
+    if (_ply > 0) {
+        const QString last = QString::fromStdString(history[_ply - 1]);
+        _board->setLastMove(squareIndex(last.left(2)), squareIndex(last.mid(2, 2)));
+    } else {
+        _board->setLastMove(-1, -1);
+    }
+
+    _board->setCheckSquare(_viewGame && _viewGame->inCheck()
+                               ? _viewGame->kingSquare(_viewGame->whiteToMove())
+                               : -1);
+}
+
+void GameDialog::updateMoveList(const std::vector<std::string> &history)
+{
+    QListWidget *list = _moveList;
+    const QSignalBlocker blocker(list);
+    list->clear();
+    for (size_t i = 0; i < history.size(); ++i) {
+        list->addItem(QString("%1. %2").arg(i + 1).arg(QString::fromStdString(history[i])));
+    }
+    if (!_editable && _ply > 0) {
+        list->setCurrentRow(_ply - 1);
+    } else if (_editable) {
+        list->scrollToBottom();
+    }
+}
+
+void GameDialog::updateStatusLabel(const std::vector<std::string> &history)
+{
+    const auto match = _club ? _club->findMatchById(_matchId) : nullptr;
+    if (match && match->getResult().isPlayed()) {
+        _editable = false;
+    }
+
+    if (!_editable) {
+        QString result;
+        if (match && match->getResult().isPlayed()) {
+            result = QString(" · результат: %1").arg(QString::fromStdString(match->getResult().toDetailedString()));
+        }
+        const QString autoTag = _autoPlaying ? " · автопросмотр" : QString();
+        _status->setText(QString("Просмотр: ход %1 из %2%3%4")
+                             .arg(_ply)
+                             .arg(history.size())
+                             .arg(result)
+                             .arg(autoTag));
+        return;
+    }
+
+    if (_game->isOver()) {
+        QString resultText = "Партия окончена.";
+        if (match && match->getResult().isPlayed()) {
+            resultText = QString("Партия окончена: %1.")
+                             .arg(QString::fromStdString(match->getResult().toDetailedString()));
+        }
+        _status->setText(resultText);
+        return;
+    }
+
+    QString text = _game->whiteToMove() ? "Ход белых." : "Ход чёрных.";
+    if (_game->inCheck()) {
+        text += " Шах!";
+    }
+    _status->setText(text);
+}
+
+void GameDialog::updateActionButtons(const std::vector<std::string> &history)
+{
+    _undoButton->setEnabled(_editable && !_game->isOver() && !history.empty());
+    _resignButton->setEnabled(_editable && !_game->isOver());
+    _drawButton->setEnabled(_editable && !_game->isOver());
 }
 
 void GameDialog::refresh()
@@ -557,67 +636,10 @@ void GameDialog::refresh()
 
     rebuildView();
     syncBoardOrientation();
-
-    _board->setSelectedSquare(_selected);
-    _board->setLegalTargets(_targets);
-
-    if (_ply > 0) {
-        const QString last = QString::fromStdString(history[_ply - 1]);
-        _board->setLastMove(squareIndex(last.left(2)), squareIndex(last.mid(2, 2)));
-    } else {
-        _board->setLastMove(-1, -1);
-    }
-
-    _board->setCheckSquare(_viewGame && _viewGame->inCheck()
-                               ? _viewGame->kingSquare(_viewGame->whiteToMove())
-                               : -1);
-
-    QListWidget *list = _moveList;
-    const QSignalBlocker blocker(list);
-    list->clear();
-    for (size_t i = 0; i < history.size(); ++i) {
-        list->addItem(QString("%1. %2").arg(i + 1).arg(QString::fromStdString(history[i])));
-    }
-    if (!_editable && _ply > 0) {
-        list->setCurrentRow(_ply - 1);
-    } else if (_editable) {
-        list->scrollToBottom();
-    }
-
-    const auto match = _club ? _club->findMatchById(_matchId) : nullptr;
-    if (match && match->getResult().isPlayed()) {
-        _editable = false;
-    }
-
-    if (!_editable) {
-        QString result;
-        if (match && match->getResult().isPlayed()) {
-            result = QString(" · результат: %1").arg(QString::fromStdString(match->getResult().toDetailedString()));
-        }
-        const QString autoTag = _autoPlaying ? " · автопросмотр" : QString();
-        _status->setText(QString("Просмотр: ход %1 из %2%3%4")
-                             .arg(_ply)
-                             .arg(history.size())
-                             .arg(result)
-                             .arg(autoTag));
-    } else if (_game->isOver()) {
-        QString resultText = "Партия окончена.";
-        if (match && match->getResult().isPlayed()) {
-            resultText = QString("Партия окончена: %1.")
-                             .arg(QString::fromStdString(match->getResult().toDetailedString()));
-        }
-        _status->setText(resultText);
-    } else {
-        QString text = _game->whiteToMove() ? "Ход белых." : "Ход чёрных.";
-        if (_game->inCheck()) {
-            text += " Шах!";
-        }
-        _status->setText(text);
-    }
-
-    _undoButton->setEnabled(_editable && !_game->isOver() && !history.empty());
-    _resignButton->setEnabled(_editable && !_game->isOver());
-    _drawButton->setEnabled(_editable && !_game->isOver());
+    updateBoardState(history);
+    updateMoveList(history);
+    updateStatusLabel(history);
+    updateActionButtons(history);
 
     updateClocks();
     syncClockTimer();
@@ -630,7 +652,7 @@ void GameDialog::updateNavigation()
         return;
     }
 
-    const int total = static_cast<int>(_game->history().size());
+    const auto total = static_cast<int>(_game->history().size());
     const bool reviewButtons = !_editable;
 
     _startButton->setEnabled(reviewButtons && _ply > 0);
@@ -655,7 +677,7 @@ void GameDialog::clearSelection()
     _targets.clear();
 }
 
-QString GameDialog::askPromotion() const
+QString GameDialog::askPromotion()
 {
     const bool wasRunning = _clockTimer && _clockTimer->isActive();
     if (wasRunning) {
@@ -664,7 +686,7 @@ QString GameDialog::askPromotion() const
 
     const QStringList options{"Ферзь", "Ладья", "Слон", "Конь"};
     bool ok = false;
-    const QString choice = QInputDialog::getItem(const_cast<GameDialog *>(this), "Превращение",
+    const QString choice = QInputDialog::getItem(this, "Превращение",
                                                  "Выберите фигуру:", options, 0, false, &ok);
 
     if (wasRunning && _clockTimer) {
@@ -681,6 +703,69 @@ QString GameDialog::askPromotion() const
     return "n";
 }
 
+QString GameDialog::findUciMove(int targetSquare) const
+{
+    const QString from = squareName(_selected);
+    const QString to = squareName(targetSquare);
+
+    for (const auto &candidate : _game->legalMoves()) {
+        const QString text = QString::fromStdString(candidate);
+        if (text.startsWith(from + to)) {
+            return text;
+        }
+    }
+    return QString();
+}
+
+void GameDialog::handleTargetClick(int square)
+{
+    QString uci = findUciMove(square);
+    if (!uci.isEmpty()) {
+        if (uci.size() == 5) {
+            const QString promotion = askPromotion();
+            if (promotion.isEmpty()) {
+                clearSelection();
+                refresh();
+                return;
+            }
+            uci = uci.left(4) + promotion;
+        }
+
+        try {
+            if (_club) {
+                _club->playMove(_matchId, uci.toStdString());
+            }
+        } catch (const ChessException &e) {
+            QMessageBox::warning(this, "Ход", e.what());
+        }
+    }
+
+    clearSelection();
+    refresh();
+}
+
+void GameDialog::selectPieceAt(int square)
+{
+    const char piece = _game->pieceAt(square);
+    const bool whitePiece = piece >= 'A' && piece <= 'Z';
+
+    if (piece == '.' || whitePiece != _game->whiteToMove()) {
+        clearSelection();
+        return;
+    }
+
+    _selected = square;
+    _targets.clear();
+
+    const QString from = squareName(square);
+    for (const auto &candidate : _game->legalMoves()) {
+        const QString text = QString::fromStdString(candidate);
+        if (text.startsWith(from)) {
+            _targets.insert(squareIndex(text.mid(2, 2)));
+        }
+    }
+}
+
 void GameDialog::onSquareClicked(int square)
 {
     if (!_editable || !_game || _game->isOver()) {
@@ -688,61 +773,11 @@ void GameDialog::onSquareClicked(int square)
     }
 
     if (_selected >= 0 && _targets.contains(square)) {
-        const QString from = squareName(_selected);
-        const QString to = squareName(square);
-
-        QString uci;
-        for (const auto &candidate : _game->legalMoves()) {
-            const QString text = QString::fromStdString(candidate);
-            if (text.startsWith(from + to)) {
-                uci = text;
-                break;
-            }
-        }
-
-        if (!uci.isEmpty()) {
-            if (uci.size() == 5) {
-                const QString promotion = askPromotion();
-                if (promotion.isEmpty()) {
-                    clearSelection();
-                    refresh();
-                    return;
-                }
-                uci = uci.left(4) + promotion;
-            }
-
-            try {
-                if (_club) {
-                    _club->playMove(_matchId, uci.toStdString());
-                }
-            } catch (const ChessException &e) {
-                QMessageBox::warning(this, "Ход", e.what());
-            }
-        }
-
-        clearSelection();
-        refresh();
+        handleTargetClick(square);
         return;
     }
 
-    const char piece = _game->pieceAt(square);
-    const bool whitePiece = piece >= 'A' && piece <= 'Z';
-
-    if (piece != '.' && whitePiece == _game->whiteToMove()) {
-        _selected = square;
-        _targets.clear();
-
-        const QString from = squareName(square);
-        for (const auto &candidate : _game->legalMoves()) {
-            const QString text = QString::fromStdString(candidate);
-            if (text.startsWith(from)) {
-                _targets.insert(squareIndex(text.mid(2, 2)));
-            }
-        }
-    } else {
-        clearSelection();
-    }
-
+    selectPieceAt(square);
     refresh();
 }
 
@@ -756,15 +791,18 @@ void GameDialog::undoMove()
 
 void GameDialog::resign()
 {
+    if (!_game) {
+        return;
+    }
+
     const bool wasRunning = _clockTimer && _clockTimer->isActive();
     if (wasRunning) {
         _clockTimer->stop();
     }
 
     const bool whiteResigns = _game->whiteToMove();
-    const QString who = whiteResigns ? "белые" : "чёрные";
-
-    if (QMessageBox::question(this, "Сдача",
+    if (const QString who = whiteResigns ? "белые" : "чёрные";
+        QMessageBox::question(this, "Сдача",
                               QString("Сдать партию (%1)?\nЭто зачтётся как поражение.").arg(who))
         != QMessageBox::Yes) {
         if (wasRunning && _clockTimer) {

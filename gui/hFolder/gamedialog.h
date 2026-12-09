@@ -69,11 +69,18 @@ private:
     void rebuildView();
     void syncBoardOrientation();
     void refresh();
+    void updateBoardState(const std::vector<std::string> &history);
+    void updateMoveList(const std::vector<std::string> &history);
+    void updateStatusLabel(const std::vector<std::string> &history);
+    void updateActionButtons(const std::vector<std::string> &history);
     void updateClocks();
     void syncClockTimer();
     void stopAutoPlay();
     void clearSelection();
-    QString askPromotion() const;
+    QString askPromotion();
+    QString findUciMove(int targetSquare) const;
+    void handleTargetClick(int square);
+    void selectPieceAt(int square);
     void updateNavigation();
 
     ChessClub *_club = nullptr;
