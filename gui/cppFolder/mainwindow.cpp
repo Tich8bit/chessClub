@@ -299,9 +299,8 @@ bool findNextFreeTournamentSlot(const ChessClub &club,
         const QDate d = cursor.date();
         const QTime t = cursor.time();
         const int totalStartMin = t.hour() * 60 + t.minute();
-        const int totalEndMin = totalStartMin + durationMin;
 
-        if (t.hour() >= 10 && totalEndMin <= 22 * 60) {
+        if (const int totalEndMin = totalStartMin + durationMin; t.hour() >= 10 && totalEndMin <= 22 * 60) {
             const std::time_t startEpoch = ScheduleValidator::toLocalEpoch(
                 d.year(), d.month(), d.day(), t.hour(), t.minute(), 0);
             if (startEpoch >= nowEpoch) {
@@ -1184,8 +1183,8 @@ void MainWindow::refreshMatches()
             continue;
         }
 
-        const bool played = match->getResult().isPlayed();
-        if ((filterMode == 1 && played) || (filterMode == 2 && !played)) {
+        if (const bool played = match->getResult().isPlayed();
+            (filterMode == 1 && played) || (filterMode == 2 && !played)) {
             continue;
         }
 
@@ -1234,11 +1233,7 @@ int MainWindow::selectedId(const Tab &tab) const
 
 void MainWindow::logAction(const QString &action)
 {
-    try {
-        StorageManager::logAction(filePath(LOG_FILE).toStdString(), action.toStdString());
-    } catch (const ChessException &) {
-        // Игнорируем ошибку записи в журнал, чтобы не мешать основной работе GUI
-    }
+    StorageManager::logAction(filePath(LOG_FILE).toStdString(), action.toStdString());
 }
 
 void MainWindow::message(const QString &text)
@@ -1328,8 +1323,8 @@ void MainWindow::showPlayerHistoryForId(int id)
         const bool oppArchived = isArchivedPlayer(opponent);
         const auto result = match->getResult();
 
-        QString outcome = QStringLiteral("—");
-        QString reason = QStringLiteral("—");
+        auto outcome = QStringLiteral("—");
+        auto reason = QStringLiteral("—");
         if (result.isPlayed()) {
             if (const double score = isWhite ? result.getWhiteScore() : result.getBlackScore(); score >= 1.0) {
                 outcome = QStringLiteral("победа");
@@ -1934,7 +1929,7 @@ void MainWindow::showTournamentInfo()
         } else {
             const auto stages = splitTournamentStages(tournament, validMatches);
 
-            auto stageTitle = [&stages, tournament](int rIdx) -> QString {
+            auto stageTitle = [&stages, tournament](int rIdx) {
                 const QString sysName = (tournament && tournament->getSystem())
                     ? QString::fromStdString(tournament->getSystem()->getName()).toLower()
                     : QString();
