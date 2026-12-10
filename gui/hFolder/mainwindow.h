@@ -49,13 +49,6 @@ public:
 protected:
     void closeEvent(QCloseEvent *event) override;
 
-private slots:
-    void addMatch();
-    void playMatch();
-    void deleteMatch();
-    void saveMatchProtocolAction();
-    void viewMatchProtocolAction();
-
 private:
     using Tab = MainWindowTab;
 
