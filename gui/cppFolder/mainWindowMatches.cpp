@@ -60,6 +60,24 @@ using tournament_draw::applyTournamentEloIfCompleted;
 using tournament_draw::eloAppliedTournaments;
 using tournament_draw::isTournamentCompleted;
 
+struct SlotWidgets {
+    const QDateEdit *dateEdit = nullptr;
+    const QTimeEdit *timeEdit = nullptr;
+    const QComboBox *controlCombo = nullptr;
+    QComboBox *whiteCombo = nullptr;
+    QComboBox *blackCombo = nullptr;
+    QLabel *availabilityHint = nullptr;
+    QPushButton *okBtn = nullptr;
+};
+
+struct NewMatchDraft {
+    int whiteId = -1;
+    int blackId = -1;
+    Tournament::TimeControl control = Tournament::TimeControl::Rapid;
+    QDate dateVal;
+    QTime timeVal;
+};
+
 std::time_t currentEpochSeconds()
 {
     using namespace std::chrono;
@@ -314,8 +332,8 @@ bool matchesFilterCriteria(const Match &match, int filterMode, int tournamentFil
     if (match.isArchived()) {
         return false;
     }
-    const int tid = match.getTournamentId();
-    if ((tournamentFilterId == 0 && tid > 0) || (tournamentFilterId > 0 && tid != tournamentFilterId)) {
+    if (const int tid = match.getTournamentId();
+        (tournamentFilterId == 0 && tid > 0) || (tournamentFilterId > 0 && tid != tournamentFilterId)) {
         return false;
     }
     const bool played = match.getResult().isPlayed();
@@ -350,7 +368,11 @@ ChessTableModel::Row buildMatchRow(const Match &match)
     return row;
 }
 
-void updateOkButtonState(QComboBox *whiteCombo, QComboBox *blackCombo, QPushButton *okBtn, bool inPast, int freeCount)
+void updateOkButtonState(const QComboBox *whiteCombo,
+                         const QComboBox *blackCombo,
+                         QPushButton *okBtn,
+                         bool inPast,
+                         int freeCount)
 {
     if (!okBtn) {
         return;
@@ -360,7 +382,7 @@ void updateOkButtonState(QComboBox *whiteCombo, QComboBox *blackCombo, QPushButt
     okBtn->setEnabled(ok);
 }
 
-void ensureDifferentBlackPlayer(QComboBox *whiteCombo, QComboBox *blackCombo)
+void ensureDifferentBlackPlayer(const QComboBox *whiteCombo, QComboBox *blackCombo)
 {
     if (const int wId = whiteCombo->currentData().toInt();
         blackCombo->currentData().toInt() == wId && blackCombo->count() > 1) {
@@ -376,63 +398,55 @@ void ensureDifferentBlackPlayer(QComboBox *whiteCombo, QComboBox *blackCombo)
 void populateFreePlayers(const chessClub &club,
                          const QString &label,
                          const QVector<std::shared_ptr<Player>> &allPlayers,
-                         const QDateEdit *dateEdit,
-                         const QTimeEdit *timeEdit,
-                         QComboBox *controlCombo,
-                         QComboBox *whiteCombo,
-                         QComboBox *blackCombo,
-                         QLabel *availabilityHint,
-                         QPushButton *okBtn)
+                         const SlotWidgets &widgets)
 {
-    const int prevWhiteId = whiteCombo->currentData().toInt();
-    const int prevBlackId = blackCombo->currentData().toInt();
-    const auto ctrl = static_cast<Tournament::TimeControl>(controlCombo->currentData().toInt());
+    const int prevWhiteId = widgets.whiteCombo->currentData().toInt();
+    const int prevBlackId = widgets.blackCombo->currentData().toInt();
+    const auto ctrl = static_cast<Tournament::TimeControl>(widgets.controlCombo->currentData().toInt());
 
     QVector<std::shared_ptr<Player>> freePlayers;
     for (const auto &p : allPlayers) {
-        if (isPlayerFreeAtSlot(club, label, dateEdit, timeEdit, ctrl, p->getId())) {
+        if (isPlayerFreeAtSlot(club, label, widgets.dateEdit, widgets.timeEdit, ctrl, p->getId())) {
             freePlayers.push_back(p);
         }
     }
 
-    fillPlayerCombo(whiteCombo, freePlayers, prevWhiteId);
-    fillPlayerCombo(blackCombo, freePlayers, prevBlackId, whiteCombo->currentData().toInt());
+    fillPlayerCombo(widgets.whiteCombo, freePlayers, prevWhiteId);
+    fillPlayerCombo(widgets.blackCombo, freePlayers, prevBlackId, widgets.whiteCombo->currentData().toInt());
 
-    const bool inPast = slotStartEpoch(dateEdit, timeEdit) < currentEpochSeconds();
+    const bool inPast = slotStartEpoch(widgets.dateEdit, widgets.timeEdit) < currentEpochSeconds();
     if (inPast) {
-        availabilityHint->setText(QStringLiteral("Выбрано прошедшее время: создание партии недоступно."));
+        widgets.availabilityHint->setText(QStringLiteral("Выбрано прошедшее время: создание партии недоступно."));
     } else {
-        availabilityHint->setText(QStringLiteral("Свободных игроков на выбранный интервал: %1 из %2")
-                                    .arg(freePlayers.size())
-                                    .arg(allPlayers.size()));
+        widgets.availabilityHint->setText(QStringLiteral("Свободных игроков на выбранный интервал: %1 из %2")
+                                              .arg(freePlayers.size())
+                                              .arg(allPlayers.size()));
     }
 
-    updateOkButtonState(whiteCombo, blackCombo, okBtn, inPast, static_cast<int>(freePlayers.size()));
+    updateOkButtonState(widgets.whiteCombo, widgets.blackCombo, widgets.okBtn, inPast,
+                        static_cast<int>(freePlayers.size()));
 }
 
 void persistCreatedStandaloneMatch(MainWindow &win,
                                    chessClub &club,
                                    QMap<int, Tournament::TimeControl> &standaloneControls,
-                                   int whiteId,
-                                   int blackId,
-                                   Tournament::TimeControl chosenControl,
-                                   const QDate &dateVal,
-                                   const QTime &timeVal)
+                                   const NewMatchDraft &draft)
 {
     const std::time_t startEpoch = ScheduleValidator::toLocalEpoch(
-        dateVal.year(), dateVal.month(), dateVal.day(), timeVal.hour(), timeVal.minute(), 0);
+        draft.dateVal.year(), draft.dateVal.month(), draft.dateVal.day(),
+        draft.timeVal.hour(), draft.timeVal.minute(), 0);
     if (startEpoch < currentEpochSeconds()) {
         throw ChessException("Нельзя создать партию в прошлом времени.");
     }
 
     const std::time_t endEpoch = startEpoch
-        + static_cast<std::time_t>(ScheduleValidator::estimatedMatchDurationMin(chosenControl)) * 60;
+        + static_cast<std::time_t>(ScheduleValidator::estimatedMatchDurationMin(draft.control)) * 60;
 
     ScheduleSlot candidate;
     candidate.kind = ScheduleEventKind::Match;
     candidate.start = startEpoch;
     candidate.end = endEpoch;
-    candidate.memberIds = {whiteId, blackId};
+    candidate.memberIds = {draft.whiteId, draft.blackId};
     candidate.label = QStringLiteral("Партия вне турнира");
 
     if (const ScheduleConflict conflict = ScheduleValidator::findConflict(club, candidate);
@@ -441,18 +455,18 @@ void persistCreatedStandaloneMatch(MainWindow &win,
         return;
     }
 
-    auto white = club.findPlayerById(whiteId);
-    auto black = club.findPlayerById(blackId);
+    auto white = club.findPlayerById(draft.whiteId);
+    auto black = club.findPlayerById(draft.blackId);
     if (!white || !black) {
         QMessageBox::information(&win, QStringLiteral("chessClub"), QStringLiteral("Игроки не найдены."));
         return;
     }
 
     const int id = club.nextMatchId();
-    const DateTime date(dateVal.day(), dateVal.month(), dateVal.year(),
-                        timeVal.hour(), timeVal.minute(), 0);
+    const DateTime date(draft.dateVal.day(), draft.dateVal.month(), draft.dateVal.year(),
+                        draft.timeVal.hour(), draft.timeVal.minute(), 0);
     club.matchesService().createMatch(id, white, black, date);
-    standaloneControls.insert(id, chosenControl);
+    standaloneControls.insert(id, draft.control);
 
     win.logAction(QStringLiteral("создана партия вне турнира ID=%1").arg(id));
     win.autoPersist();
@@ -514,10 +528,10 @@ void addMatch(MainWindow &win,
     layout->addWidget(availabilityHint);
     layout->addWidget(btnBox);
 
-    auto refreshCombos = [&club, &dialog, &allPlayers, dateEdit, timeEdit,
-                          controlCombo, whiteCombo, blackCombo, availabilityHint, okBtn]() {
-        populateFreePlayers(club, dialog.windowTitle(), allPlayers, dateEdit, timeEdit,
-                            controlCombo, whiteCombo, blackCombo, availabilityHint, okBtn);
+    const SlotWidgets slotUi{dateEdit, timeEdit, controlCombo, whiteCombo, blackCombo, availabilityHint, okBtn};
+
+    auto refreshCombos = [&club, &dialog, &allPlayers, slotUi]() {
+        populateFreePlayers(club, dialog.windowTitle(), allPlayers, slotUi);
     };
 
     QObject::connect(dateEdit, &QDateEdit::dateChanged, &dialog, refreshCombos);
@@ -552,22 +566,21 @@ void addMatch(MainWindow &win,
     }
 
     try {
-        persistCreatedStandaloneMatch(
-            win,
-            club,
-            standaloneControls,
+        const NewMatchDraft draft{
             whiteCombo->currentData().toInt(),
             blackCombo->currentData().toInt(),
             static_cast<Tournament::TimeControl>(controlCombo->currentData().toInt()),
             dateEdit->date(),
-            timeEdit->time());
+            timeEdit->time()
+        };
+        persistCreatedStandaloneMatch(win, club, standaloneControls, draft);
     } catch (const ChessException &e) {
         QMessageBox::warning(&win, QStringLiteral("Ошибка создания партии"), e.what());
     }
 }
 
 void playMatch(MainWindow &win,
-               const chessClub &club,
+               chessClub &club,
                const MainWindowTab &matchesTab,
                const QMap<int, Tournament::TimeControl> &standaloneControls)
 {
@@ -597,7 +610,7 @@ void playMatch(MainWindow &win,
     const Tournament::TimeControl control = resolveMatchControl(club, id, match, standaloneControls);
     const bool readOnly = isMatchInPast(*match);
 
-    GameDialog dialog(const_cast<chessClub *>(&club), id, control, &win, readOnly);
+    GameDialog dialog(&club, id, control, &win, readOnly);
     dialog.exec();
 
     applyEloIfTournamentFinished(win, club, match, readOnly);
@@ -645,31 +658,34 @@ void deleteMatch(MainWindow &win,
     win.statusBar()->showMessage(QStringLiteral("Партия удалена."), 4000);
 }
 
-void saveMatchProtocolAction(MainWindow &win,
+void saveMatchProtocolAction(const MainWindow &win,
                              const chessClub &club,
                              const MainWindowTab &matchesTab)
 {
+    auto &mutableWin = const_cast<MainWindow &>(win);
     const int id = selectedMatchId(matchesTab);
     if (id < 0) {
-        QMessageBox::information(&win, QStringLiteral("chessClub"), QStringLiteral("Выберите партию в таблице."));
+        QMessageBox::information(&mutableWin, QStringLiteral("chessClub"),
+                               QStringLiteral("Выберите партию в таблице."));
         return;
     }
 
     auto match = club.findMatchById(id);
     if (!match) {
-        QMessageBox::information(&win, QStringLiteral("chessClub"), QStringLiteral("Партия не найдена."));
+        QMessageBox::information(&mutableWin, QStringLiteral("chessClub"),
+                               QStringLiteral("Партия не найдена."));
         return;
     }
 
     try {
         const std::string savedPath = match_protocol::saveMatchProtocol(club, *match);
         const QString nativePath = QDir::toNativeSeparators(QString::fromStdString(savedPath));
-        win.logAction(QStringLiteral("сохранён протокол партии ID=%1").arg(id));
-        win.statusBar()->showMessage(QStringLiteral("Протокол сохранён: %1").arg(nativePath), 5000);
-        QMessageBox::information(&win, QStringLiteral("chessClub"),
+        mutableWin.logAction(QStringLiteral("сохранён протокол партии ID=%1").arg(id));
+        mutableWin.statusBar()->showMessage(QStringLiteral("Протокол сохранён: %1").arg(nativePath), 5000);
+        QMessageBox::information(&mutableWin, QStringLiteral("chessClub"),
                                QStringLiteral("Протокол сохранён в файл:\n%1").arg(nativePath));
     } catch (const ChessException &e) {
-        QMessageBox::warning(&win, QStringLiteral("Ошибка протокола"), e.what());
+        QMessageBox::warning(&mutableWin, QStringLiteral("Ошибка протокола"), e.what());
     }
 }
 
@@ -689,8 +705,8 @@ void viewMatchProtocolAction(MainWindow &win,
         return;
     }
 
-    const QString path = QString::fromStdString(match_protocol::defaultProtocolFilePath(id));
-    if (QFile::exists(path)) {
+    if (const QString path = QString::fromStdString(match_protocol::defaultProtocolFilePath(id));
+        QFile::exists(path)) {
         if (QFile file(path); file.open(QIODevice::ReadOnly | QIODevice::Text)) {
             showProtocolTextDialog(win, QStringLiteral("Протокол партии #%1").arg(id),
                                    QString::fromUtf8(file.readAll()));
@@ -705,11 +721,9 @@ void viewMatchProtocolAction(MainWindow &win,
                            QString::fromStdString(match_protocol::buildProtocolText(club, *match)));
 }
 
-void refreshMatches(MainWindow &win,
-                    const chessClub &club,
+void refreshMatches(const chessClub &club,
                     MainWindowTab &matchesTab)
 {
-    Q_UNUSED(win);
     if (!matchesTab.model || !matchesTab.view) {
         return;
     }
@@ -736,4 +750,4 @@ void refreshMatches(MainWindow &win,
     configureFixedTable(matchesTab.view, {65, 195, 195, 160, 115, 145, 140, 85});
 }
 
-} // namespace main_window_matches
+} 

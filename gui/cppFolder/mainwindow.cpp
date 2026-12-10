@@ -424,7 +424,7 @@ QWidget *MainWindow::buildMatchesTabWidget()
     });
     connect(saveProto, &QPushButton::clicked, this, [this]() {
         if (_club) {
-            main_window_matches::saveMatchProtocolAction(*this, *_club, _matchesTab);
+            main_window_matches::saveMatchProtocolAction(std::as_const(*this), *_club, _matchesTab);
         }
     });
     connect(viewProto, &QPushButton::clicked, this, [this]() {
@@ -572,7 +572,7 @@ void MainWindow::refreshAll()
 void MainWindow::refreshMatches()
 {
     if (_club) {
-        main_window_matches::refreshMatches(*this, *_club, _matchesTab);
+        main_window_matches::refreshMatches(*_club, _matchesTab);
     }
 }
 

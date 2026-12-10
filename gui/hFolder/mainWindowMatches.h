@@ -15,7 +15,7 @@ void addMatch(MainWindow &win,
               QMap<int, Tournament::TimeControl> &standaloneControls);
 
 void playMatch(MainWindow &win,
-               const chessClub &club,
+               chessClub &club,
                const MainWindowTab &matchesTab,
                const QMap<int, Tournament::TimeControl> &standaloneControls);
 
@@ -24,7 +24,7 @@ void deleteMatch(MainWindow &win,
                  const MainWindowTab &matchesTab,
                  QMap<int, Tournament::TimeControl> &standaloneControls);
 
-void saveMatchProtocolAction(MainWindow &win,
+void saveMatchProtocolAction(const MainWindow &win,
                              const chessClub &club,
                              const MainWindowTab &matchesTab);
 
@@ -32,8 +32,7 @@ void viewMatchProtocolAction(MainWindow &win,
                              const chessClub &club,
                              const MainWindowTab &matchesTab);
 
-void refreshMatches(MainWindow &win,
-                    const chessClub &club,
+void refreshMatches(const chessClub &club,
                     MainWindowTab &matchesTab);
 
-} // namespace main_window_matches
+} 
