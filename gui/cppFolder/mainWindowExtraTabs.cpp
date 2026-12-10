@@ -96,6 +96,22 @@ int selectedArchivedPlayerId(MainWindow &win, const QTableWidget *table)
     return table->item(row, 0)->data(Qt::UserRole).toInt();
 }
 
+bool restoreArchivedPlayer(MainWindow &win, const chessClub *club, int playerId)
+{
+    if (!club || playerId <= 0) {
+        return false;
+    }
+    auto *targetClub = const_cast<chessClub *>(club);
+    if (!ClubAnalytics::unarchivePlayer(*targetClub, playerId)) {
+        return false;
+    }
+    win.logAction(QStringLiteral("восстановлен из архива игрок ID=%1").arg(playerId));
+    win.autoPersist();
+    win.refreshAll();
+    win.statusBar()->showMessage(QStringLiteral("Игрок ID %1 восстановлен.").arg(playerId), 4000);
+    return true;
+}
+
 void buildArchiveTab(MainWindow &win, const chessClub *club, QTabWidget &tabs)
 {
     auto *playersTable = makeManaged<QTableWidget>();
@@ -131,12 +147,7 @@ void buildArchiveTab(MainWindow &win, const chessClub *club, QTabWidget &tabs)
             return;
         }
         const int id = selectedArchivedPlayerId(win, playersTable);
-        if (id > 0 && ClubAnalytics::unarchivePlayer(const_cast<chessClub &>(*club), id)) {
-            win.logAction(QStringLiteral("восстановлен из архива игрок ID=%1").arg(id));
-            win.autoPersist();
-            win.refreshAll();
-            win.statusBar()->showMessage(QStringLiteral("Игрок ID %1 восстановлен.").arg(id), 4000);
-        }
+        restoreArchivedPlayer(win, club, id);
     });
 
     tabs.addTab(page, QStringLiteral("Архив"));
@@ -234,7 +245,7 @@ void refreshTextViewer(QTextEdit *viewer, const char *fileName, const QString &e
 
 namespace main_window_extra_tabs {
 
-void appendExtraTabs(MainWindow &win, chessClub *club, QTabWidget &tabs)
+void appendExtraTabs(MainWindow &win, const chessClub *club, QTabWidget &tabs)
 {
     buildArchiveTab(win, club, tabs);
     buildReportTab(win, club, tabs);
@@ -309,4 +320,4 @@ void openTextFileDialog(MainWindow &win, const QString &title, const QString &pa
     dialog.exec();
 }
 
-}
+} // namespace main_window_extra_tabs

@@ -49,30 +49,56 @@ private slots:
     void drawAgree();
     void onClockTick();
 
-    void toStart();
-    void stepBack();
-    void stepForward();
-    void toEnd();
+    void stepPly(int delta);
+    void jumpToPly(bool toEndPos);
     void toggleAutoPlay();
     void onAutoPlayTick();
     void onAutoIntervalChanged([[maybe_unused]] int index);
 
     void onMoveActivated(int row);
-    void setWhiteBottomMode();
-    void setBlackBottomMode();
-    void setAutoFlipMode();
+    void applyOrientationMode(OrientationMode mode);
 
 private:
+    struct ClockState {
+        int whiteSec = 600;
+        int blackSec = 600;
+        bool flagged = false;
+        QTimer *clockTimer = nullptr;
+        QTimer *autoTimer = nullptr;
+        bool autoPlaying = false;
+    };
+
+    struct BoardUi {
+        ChessBoardWidget *board = nullptr;
+        QListWidget *moveList = nullptr;
+        QLabel *whiteClock = nullptr;
+        QLabel *blackClock = nullptr;
+        QLabel *status = nullptr;
+        QAction *whiteAction = nullptr;
+        QAction *blackAction = nullptr;
+        QAction *autoFlipAction = nullptr;
+    };
+
+    struct ControlsUi {
+        QPushButton *undo = nullptr;
+        QPushButton *resign = nullptr;
+        QPushButton *draw = nullptr;
+        QPushButton *start = nullptr;
+        QPushButton *prev = nullptr;
+        QPushButton *next = nullptr;
+        QPushButton *end = nullptr;
+        QPushButton *autoPlay = nullptr;
+        QComboBox *interval = nullptr;
+    };
+
     bool hasUnfinishedProgress() const;
     bool confirmDiscardProgress();
     void buildDialogUi();
-    void rebuildView();
     void syncBoardOrientation();
     void refresh();
     void updateBoardState(const std::vector<std::string> &history);
     void updateMoveList(const std::vector<std::string> &history);
     void updateStatusLabel(const std::vector<std::string> &history);
-    void updateActionButtons(const std::vector<std::string> &history);
     void updateClocks();
     void syncClockTimer();
     void stopAutoPlay();
@@ -90,37 +116,13 @@ private:
     bool _flipped = false;
     OrientationMode _orientationMode = OrientationMode::WhiteBottom;
     int _ply = 0;
-
-    int _whiteSecondsLeft = 600;
-    int _blackSecondsLeft = 600;
-    bool _flagged = false;
-    QTimer *_clockTimer = nullptr;
-
-    QTimer *_autoPlayTimer = nullptr;
-    bool _autoPlaying = false;
+    int _selected = -1;
+    QSet<int> _targets;
 
     std::shared_ptr<ChessGame> _game;
     std::shared_ptr<ChessGame> _viewGame;
 
-    QAction *_whiteAction = nullptr;
-    QAction *_blackAction = nullptr;
-    QAction *_autoFlipAction = nullptr;
-
-    ChessBoardWidget *_board = nullptr;
-    QListWidget *_moveList = nullptr;
-    QLabel *_whiteClockLabel = nullptr;
-    QLabel *_blackClockLabel = nullptr;
-    QLabel *_status = nullptr;
-    QPushButton *_undoButton = nullptr;
-    QPushButton *_resignButton = nullptr;
-    QPushButton *_drawButton = nullptr;
-    QPushButton *_startButton = nullptr;
-    QPushButton *_prevButton = nullptr;
-    QPushButton *_nextButton = nullptr;
-    QPushButton *_endButton = nullptr;
-    QPushButton *_autoPlayButton = nullptr;
-    QComboBox *_intervalCombo = nullptr;
-
-    int _selected = -1;
-    QSet<int> _targets;
+    ClockState _clock;
+    BoardUi _ui;
+    ControlsUi _controls;
 };

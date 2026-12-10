@@ -84,8 +84,8 @@ GameDialog::GameDialog(chessClub *club,
     _ply = _game ? static_cast<int>(_game->history().size()) : 0;
 
     const int initSec = initialSecondsForControl(_timeControl);
-    _whiteSecondsLeft = initSec;
-    _blackSecondsLeft = initSec;
+    _clock.whiteSec = initSec;
+    _clock.blackSec = initSec;
 
     setWindowTitle(QStringLiteral("Партия #%1 · %2").arg(matchId).arg(controlLabel(_timeControl)));
     resize(1140, 790);
@@ -97,8 +97,8 @@ GameDialog::GameDialog(chessClub *club,
 
 GameDialog::~GameDialog()
 {
-    if (_clockTimer) {
-        _clockTimer->stop();
+    if (_clock.clockTimer) {
+        _clock.clockTimer->stop();
     }
     stopAutoPlay();
 }
@@ -156,113 +156,113 @@ QMenu::item:selected { background-color: #9f7e9e; color: #ffffff; }
     auto *group = makeOwned<QActionGroup>(this);
     group->setExclusive(true);
 
-    _whiteAction = viewMenu->addAction(QStringLiteral("Белые снизу"));
-    _whiteAction->setCheckable(true);
-    _whiteAction->setChecked(true);
-    group->addAction(_whiteAction);
+    _ui.whiteAction = viewMenu->addAction(QStringLiteral("Белые снизу"));
+    _ui.whiteAction->setCheckable(true);
+    _ui.whiteAction->setChecked(true);
+    group->addAction(_ui.whiteAction);
 
-    _blackAction = viewMenu->addAction(QStringLiteral("Чёрные снизу"));
-    _blackAction->setCheckable(true);
-    group->addAction(_blackAction);
+    _ui.blackAction = viewMenu->addAction(QStringLiteral("Чёрные снизу"));
+    _ui.blackAction->setCheckable(true);
+    group->addAction(_ui.blackAction);
 
-    _autoFlipAction = viewMenu->addAction(QStringLiteral("Переворачивать после хода"));
-    _autoFlipAction->setCheckable(true);
-    group->addAction(_autoFlipAction);
+    _ui.autoFlipAction = viewMenu->addAction(QStringLiteral("Переворачивать после хода"));
+    _ui.autoFlipAction->setCheckable(true);
+    group->addAction(_ui.autoFlipAction);
 
-    connect(_whiteAction, &QAction::triggered, this, &GameDialog::setWhiteBottomMode);
-    connect(_blackAction, &QAction::triggered, this, &GameDialog::setBlackBottomMode);
-    connect(_autoFlipAction, &QAction::triggered, this, &GameDialog::setAutoFlipMode);
+    connect(_ui.whiteAction, &QAction::triggered, this, [this]() { applyOrientationMode(OrientationMode::WhiteBottom); });
+    connect(_ui.blackAction, &QAction::triggered, this, [this]() { applyOrientationMode(OrientationMode::BlackBottom); });
+    connect(_ui.autoFlipAction, &QAction::triggered, this, [this]() { applyOrientationMode(OrientationMode::AutoFlip); });
 
-    _board = makeOwned<ChessBoardWidget>(this);
-    _moveList = makeOwned<QListWidget>(this);
-    _moveList->setMinimumWidth(260);
+    _ui.board = makeOwned<ChessBoardWidget>(this);
+    _ui.moveList = makeOwned<QListWidget>(this);
+    _ui.moveList->setMinimumWidth(260);
 
-    _whiteClockLabel = makeOwned<QLabel>(this);
-    _blackClockLabel = makeOwned<QLabel>(this);
+    _ui.whiteClock = makeOwned<QLabel>(this);
+    _ui.blackClock = makeOwned<QLabel>(this);
 
     auto *clocksRow = makeLayout<QHBoxLayout>();
     clocksRow->setSpacing(10);
-    clocksRow->addWidget(_whiteClockLabel, 1);
-    clocksRow->addWidget(_blackClockLabel, 1);
+    clocksRow->addWidget(_ui.whiteClock, 1);
+    clocksRow->addWidget(_ui.blackClock, 1);
 
-    _status = makeOwned<QLabel>(this);
-    _status->setWordWrap(true);
+    _ui.status = makeOwned<QLabel>(this);
+    _ui.status->setWordWrap(true);
 
-    _undoButton = makeOwned<QPushButton>(this, QStringLiteral("Отменить ход"));
-    _resignButton = makeOwned<QPushButton>(this, QStringLiteral("Сдаться"));
-    _drawButton = makeOwned<QPushButton>(this, QStringLiteral("Ничья"));
+    _controls.undo = makeOwned<QPushButton>(this, QStringLiteral("Отменить ход"));
+    _controls.resign = makeOwned<QPushButton>(this, QStringLiteral("Сдаться"));
+    _controls.draw = makeOwned<QPushButton>(this, QStringLiteral("Ничья"));
     auto *closeButton = makeOwned<QPushButton>(this, QStringLiteral("Закрыть"));
 
-    _startButton = makeOwned<QPushButton>(this, QStringLiteral("|<"));
-    _prevButton = makeOwned<QPushButton>(this, QStringLiteral("<"));
-    _nextButton = makeOwned<QPushButton>(this, QStringLiteral(">"));
-    _endButton = makeOwned<QPushButton>(this, QStringLiteral(">|"));
+    _controls.start = makeOwned<QPushButton>(this, QStringLiteral("|<"));
+    _controls.prev = makeOwned<QPushButton>(this, QStringLiteral("<"));
+    _controls.next = makeOwned<QPushButton>(this, QStringLiteral(">"));
+    _controls.end = makeOwned<QPushButton>(this, QStringLiteral(">|"));
 
     auto *navLayout = makeLayout<QHBoxLayout>();
     navLayout->setSpacing(8);
-    navLayout->addWidget(_startButton);
-    navLayout->addWidget(_prevButton);
-    navLayout->addWidget(_nextButton);
-    navLayout->addWidget(_endButton);
+    navLayout->addWidget(_controls.start);
+    navLayout->addWidget(_controls.prev);
+    navLayout->addWidget(_controls.next);
+    navLayout->addWidget(_controls.end);
 
-    _autoPlayButton = makeOwned<QPushButton>(this, QStringLiteral("Авто"));
-    _intervalCombo = makeOwned<QComboBox>(this);
-    _intervalCombo->addItem(QStringLiteral("0.5 сек"), 500);
-    _intervalCombo->addItem(QStringLiteral("1 сек"), 1000);
-    _intervalCombo->addItem(QStringLiteral("1.5 сек"), 1500);
-    _intervalCombo->addItem(QStringLiteral("2 сек"), 2000);
-    _intervalCombo->setCurrentIndex(1);
+    _controls.autoPlay = makeOwned<QPushButton>(this, QStringLiteral("Авто"));
+    _controls.interval = makeOwned<QComboBox>(this);
+    _controls.interval->addItem(QStringLiteral("0.5 сек"), 500);
+    _controls.interval->addItem(QStringLiteral("1 сек"), 1000);
+    _controls.interval->addItem(QStringLiteral("1.5 сек"), 1500);
+    _controls.interval->addItem(QStringLiteral("2 сек"), 2000);
+    _controls.interval->setCurrentIndex(1);
 
     auto *autoLayout = makeLayout<QHBoxLayout>();
     autoLayout->setSpacing(8);
-    autoLayout->addWidget(_autoPlayButton, 1);
+    autoLayout->addWidget(_controls.autoPlay, 1);
     autoLayout->addWidget(makeOwned<QLabel>(this, QStringLiteral("Интервал:")));
-    autoLayout->addWidget(_intervalCombo);
+    autoLayout->addWidget(_controls.interval);
 
     auto *right = makeLayout<QVBoxLayout>();
     right->setSpacing(10);
     right->addWidget(makeOwned<QLabel>(this, QStringLiteral("Контроль: %1").arg(controlLabel(_timeControl))));
     right->addLayout(clocksRow);
     right->addWidget(makeOwned<QLabel>(this, QStringLiteral("Ходы:")));
-    right->addWidget(_moveList, 1);
+    right->addWidget(_ui.moveList, 1);
     right->addLayout(navLayout);
     right->addLayout(autoLayout);
-    right->addWidget(_status);
-    right->addWidget(_undoButton);
-    right->addWidget(_resignButton);
-    right->addWidget(_drawButton);
+    right->addWidget(_ui.status);
+    right->addWidget(_controls.undo);
+    right->addWidget(_controls.resign);
+    right->addWidget(_controls.draw);
     right->addWidget(closeButton);
 
     auto *content = makeLayout<QHBoxLayout>();
     content->setSpacing(16);
-    content->addWidget(_board, 3);
+    content->addWidget(_ui.board, 3);
     content->addLayout(right, 1);
 
     auto *root = makeLayout<QVBoxLayout>(this);
     root->setMenuBar(menuBar);
     root->addLayout(content);
 
-    _clockTimer = makeOwned<QTimer>(this);
-    _clockTimer->setInterval(1000);
-    connect(_clockTimer, &QTimer::timeout, this, &GameDialog::onClockTick);
+    _clock.clockTimer = makeOwned<QTimer>(this);
+    _clock.clockTimer->setInterval(1000);
+    connect(_clock.clockTimer, &QTimer::timeout, this, &GameDialog::onClockTick);
 
-    _autoPlayTimer = makeOwned<QTimer>(this);
-    _autoPlayTimer->setInterval(_intervalCombo->currentData().toInt());
-    connect(_autoPlayTimer, &QTimer::timeout, this, &GameDialog::onAutoPlayTick);
+    _clock.autoTimer = makeOwned<QTimer>(this);
+    _clock.autoTimer->setInterval(_controls.interval->currentData().toInt());
+    connect(_clock.autoTimer, &QTimer::timeout, this, &GameDialog::onAutoPlayTick);
 
-    connect(_board, &ChessBoardWidget::squareClicked, this, &GameDialog::onSquareClicked);
-    connect(_undoButton, &QPushButton::clicked, this, &GameDialog::undoMove);
-    connect(_resignButton, &QPushButton::clicked, this, &GameDialog::resign);
-    connect(_drawButton, &QPushButton::clicked, this, &GameDialog::drawAgree);
+    connect(_ui.board, &ChessBoardWidget::squareClicked, this, &GameDialog::onSquareClicked);
+    connect(_controls.undo, &QPushButton::clicked, this, &GameDialog::undoMove);
+    connect(_controls.resign, &QPushButton::clicked, this, &GameDialog::resign);
+    connect(_controls.draw, &QPushButton::clicked, this, &GameDialog::drawAgree);
     connect(closeButton, &QPushButton::clicked, this, &GameDialog::close);
 
-    connect(_startButton, &QPushButton::clicked, this, &GameDialog::toStart);
-    connect(_prevButton, &QPushButton::clicked, this, &GameDialog::stepBack);
-    connect(_nextButton, &QPushButton::clicked, this, &GameDialog::stepForward);
-    connect(_endButton, &QPushButton::clicked, this, &GameDialog::toEnd);
-    connect(_autoPlayButton, &QPushButton::clicked, this, &GameDialog::toggleAutoPlay);
-    connect(_intervalCombo, &QComboBox::currentIndexChanged, this, &GameDialog::onAutoIntervalChanged);
-    connect(_moveList, &QListWidget::currentRowChanged, this, &GameDialog::onMoveActivated);
+    connect(_controls.start, &QPushButton::clicked, this, [this]() { jumpToPly(false); });
+    connect(_controls.prev, &QPushButton::clicked, this, [this]() { stepPly(-1); });
+    connect(_controls.next, &QPushButton::clicked, this, [this]() { stepPly(1); });
+    connect(_controls.end, &QPushButton::clicked, this, [this]() { jumpToPly(true); });
+    connect(_controls.autoPlay, &QPushButton::clicked, this, &GameDialog::toggleAutoPlay);
+    connect(_controls.interval, &QComboBox::currentIndexChanged, this, &GameDialog::onAutoIntervalChanged);
+    connect(_ui.moveList, &QListWidget::currentRowChanged, this, &GameDialog::onMoveActivated);
 }
 
 bool GameDialog::hasUnfinishedProgress() const
@@ -279,9 +279,9 @@ bool GameDialog::confirmDiscardProgress()
         return true;
     }
 
-    const bool wasRunning = _clockTimer && _clockTimer->isActive();
+    const bool wasRunning = _clock.clockTimer && _clock.clockTimer->isActive();
     if (wasRunning) {
-        _clockTimer->stop();
+        _clock.clockTimer->stop();
     }
 
     if (const QMessageBox::StandardButton answer = QMessageBox::question(
@@ -291,8 +291,8 @@ bool GameDialog::confirmDiscardProgress()
             QMessageBox::Yes | QMessageBox::No,
             QMessageBox::No);
         answer != QMessageBox::Yes) {
-        if (wasRunning && _clockTimer) {
-            _clockTimer->start();
+        if (wasRunning && _clock.clockTimer) {
+            _clock.clockTimer->start();
         }
         return false;
     }
@@ -313,20 +313,20 @@ void GameDialog::closeEvent(QCloseEvent *event)
         return;
     }
     stopAutoPlay();
-    if (_clockTimer) {
-        _clockTimer->stop();
+    if (_clock.clockTimer) {
+        _clock.clockTimer->stop();
     }
     QDialog::closeEvent(event);
 }
 
 void GameDialog::stopAutoPlay()
 {
-    _autoPlaying = false;
-    if (_autoPlayTimer && _autoPlayTimer->isActive()) {
-        _autoPlayTimer->stop();
+    _clock.autoPlaying = false;
+    if (_clock.autoTimer && _clock.autoTimer->isActive()) {
+        _clock.autoTimer->stop();
     }
-    if (_autoPlayButton) {
-        _autoPlayButton->setText(QStringLiteral("Авто"));
+    if (_controls.autoPlay) {
+        _controls.autoPlay->setText(QStringLiteral("Авто"));
     }
 }
 
@@ -336,7 +336,7 @@ void GameDialog::toggleAutoPlay()
         return;
     }
 
-    if (_autoPlaying) {
+    if (_clock.autoPlaying) {
         stopAutoPlay();
         return;
     }
@@ -351,17 +351,17 @@ void GameDialog::toggleAutoPlay()
         refresh();
     }
 
-    _autoPlaying = true;
-    _autoPlayButton->setText(QStringLiteral("Пауза"));
-    if (_autoPlayTimer) {
-        _autoPlayTimer->setInterval(_intervalCombo ? _intervalCombo->currentData().toInt() : 1000);
-        _autoPlayTimer->start();
+    _clock.autoPlaying = true;
+    _controls.autoPlay->setText(QStringLiteral("Пауза"));
+    if (_clock.autoTimer) {
+        _clock.autoTimer->setInterval(_controls.interval ? _controls.interval->currentData().toInt() : 1000);
+        _clock.autoTimer->start();
     }
 }
 
 void GameDialog::onAutoPlayTick()
 {
-    if (_editable || !_game || !_autoPlaying) {
+    if (_editable || !_game || !_clock.autoPlaying) {
         stopAutoPlay();
         return;
     }
@@ -379,32 +379,32 @@ void GameDialog::onAutoPlayTick()
 
 void GameDialog::onAutoIntervalChanged([[maybe_unused]] int index)
 {
-    if (!_intervalCombo || !_autoPlayTimer) {
+    if (!_controls.interval || !_clock.autoTimer) {
         return;
     }
-    if (const int ms = _intervalCombo->currentData().toInt(); ms > 0) {
-        _autoPlayTimer->setInterval(ms);
+    if (const int ms = _controls.interval->currentData().toInt(); ms > 0) {
+        _clock.autoTimer->setInterval(ms);
     }
 }
 
 void GameDialog::updateClocks()
 {
-    if (!_whiteClockLabel || !_blackClockLabel) {
+    if (!_ui.whiteClock || !_ui.blackClock) {
         return;
     }
 
     const bool showClocks = _editable;
-    _whiteClockLabel->setVisible(showClocks);
-    _blackClockLabel->setVisible(showClocks);
+    _ui.whiteClock->setVisible(showClocks);
+    _ui.blackClock->setVisible(showClocks);
     if (!showClocks) {
         return;
     }
 
-    const bool activeWhite = !_flagged && _game && !_game->isOver() && _game->whiteToMove();
-    const bool activeBlack = !_flagged && _game && !_game->isOver() && !_game->whiteToMove();
+    const bool activeWhite = !_clock.flagged && _game && !_game->isOver() && _game->whiteToMove();
+    const bool activeBlack = !_clock.flagged && _game && !_game->isOver() && !_game->whiteToMove();
 
-    _whiteClockLabel->setText(QStringLiteral("Белые: %1").arg(formatSeconds(_whiteSecondsLeft)));
-    _blackClockLabel->setText(QStringLiteral("Чёрные: %1").arg(formatSeconds(_blackSecondsLeft)));
+    _ui.whiteClock->setText(QStringLiteral("Белые: %1").arg(formatSeconds(_clock.whiteSec)));
+    _ui.blackClock->setText(QStringLiteral("Чёрные: %1").arg(formatSeconds(_clock.blackSec)));
 
     const QString activeStyle = QStringLiteral(
         "background-color: #464259; border: 2px solid #d2b2d1; border-radius: 10px; "
@@ -413,46 +413,46 @@ void GameDialog::updateClocks()
         "background-color: #383b48; border: 1px solid #525669; border-radius: 10px; "
         "padding: 8px 10px; font-weight: 600; font-size: 14px; color: #d6d4e2;");
 
-    _whiteClockLabel->setStyleSheet(activeWhite ? activeStyle : idleStyle);
-    _blackClockLabel->setStyleSheet(activeBlack ? activeStyle : idleStyle);
+    _ui.whiteClock->setStyleSheet(activeWhite ? activeStyle : idleStyle);
+    _ui.blackClock->setStyleSheet(activeBlack ? activeStyle : idleStyle);
 }
 
 void GameDialog::syncClockTimer()
 {
-    if (!_clockTimer) {
+    if (!_clock.clockTimer) {
         return;
     }
-    const bool shouldRun = _editable && !_flagged && _game && !_game->isOver();
-    if (shouldRun && !_clockTimer->isActive()) {
-        _clockTimer->start();
-    } else if (!shouldRun && _clockTimer->isActive()) {
-        _clockTimer->stop();
+    const bool shouldRun = _editable && !_clock.flagged && _game && !_game->isOver();
+    if (shouldRun && !_clock.clockTimer->isActive()) {
+        _clock.clockTimer->start();
+    } else if (!shouldRun && _clock.clockTimer->isActive()) {
+        _clock.clockTimer->stop();
     }
 }
 
 void GameDialog::onClockTick()
 {
-    if (!_editable || _flagged || !_game || _game->isOver()) {
+    if (!_editable || _clock.flagged || !_game || _game->isOver()) {
         syncClockTimer();
         return;
     }
 
     if (_game->whiteToMove()) {
-        _whiteSecondsLeft = std::max(0, _whiteSecondsLeft - 1);
+        _clock.whiteSec = std::max(0, _clock.whiteSec - 1);
     } else {
-        _blackSecondsLeft = std::max(0, _blackSecondsLeft - 1);
+        _clock.blackSec = std::max(0, _clock.blackSec - 1);
     }
 
     updateClocks();
 
-    if (_whiteSecondsLeft > 0 && _blackSecondsLeft > 0) {
+    if (_clock.whiteSec > 0 && _clock.blackSec > 0) {
         return;
     }
 
-    _flagged = true;
+    _clock.flagged = true;
     syncClockTimer();
 
-    const bool whiteTimedOut = (_whiteSecondsLeft <= 0);
+    const bool whiteTimedOut = (_clock.whiteSec <= 0);
     if (_club) {
         _club->matchesService().flagMatchByTimeout(_matchId, whiteTimedOut);
     }
@@ -466,16 +466,6 @@ void GameDialog::onClockTick()
         whiteTimedOut
             ? QStringLiteral("У белых закончилось время. Победа чёрных (время).")
             : QStringLiteral("У чёрных закончилось время. Победа белых (время)."));
-}
-
-void GameDialog::rebuildView()
-{
-    if (!_game) {
-        return;
-    }
-
-    _viewGame = _editable ? _game : buildReplayGame(*_game, _ply);
-    _board->setGame(_viewGame.get());
 }
 
 void GameDialog::syncBoardOrientation()
@@ -499,42 +489,42 @@ void GameDialog::syncBoardOrientation()
         break;
     }
 
-    if (_whiteAction && _blackAction && _autoFlipAction) {
-        const QSignalBlocker b1(_whiteAction);
-        const QSignalBlocker b2(_blackAction);
-        const QSignalBlocker b3(_autoFlipAction);
-        _whiteAction->setChecked(_orientationMode == WhiteBottom);
-        _blackAction->setChecked(_orientationMode == BlackBottom);
-        _autoFlipAction->setChecked(_orientationMode == AutoFlip);
+    if (_ui.whiteAction && _ui.blackAction && _ui.autoFlipAction) {
+        const QSignalBlocker b1(_ui.whiteAction);
+        const QSignalBlocker b2(_ui.blackAction);
+        const QSignalBlocker b3(_ui.autoFlipAction);
+        _ui.whiteAction->setChecked(_orientationMode == WhiteBottom);
+        _ui.blackAction->setChecked(_orientationMode == BlackBottom);
+        _ui.autoFlipAction->setChecked(_orientationMode == AutoFlip);
     }
 
-    _board->setFlipped(_flipped);
+    _ui.board->setFlipped(_flipped);
 }
 
 void GameDialog::updateBoardState(const std::vector<std::string> &history)
 {
-    _board->setSelectedSquare(_selected);
-    _board->setLegalTargets(_targets);
+    _ui.board->setSelectedSquare(_selected);
+    _ui.board->setLegalTargets(_targets);
 
     const auto [fromSq, toSq] = lastMoveSquares(history, _ply);
-    _board->setLastMove(fromSq, toSq);
+    _ui.board->setLastMove(fromSq, toSq);
 
-    _board->setCheckSquare(_viewGame && _viewGame->inCheck()
-                               ? _viewGame->kingSquare(_viewGame->whiteToMove())
-                               : -1);
+    _ui.board->setCheckSquare(_viewGame && _viewGame->inCheck()
+                                  ? _viewGame->kingSquare(_viewGame->whiteToMove())
+                                  : -1);
 }
 
 void GameDialog::updateMoveList(const std::vector<std::string> &history)
 {
-    const QSignalBlocker blocker(_moveList);
-    _moveList->clear();
+    const QSignalBlocker blocker(_ui.moveList);
+    _ui.moveList->clear();
     for (size_t i = 0; i < history.size(); ++i) {
-        _moveList->addItem(QStringLiteral("%1. %2").arg(i + 1).arg(QString::fromStdString(history[i])));
+        _ui.moveList->addItem(QStringLiteral("%1. %2").arg(i + 1).arg(QString::fromStdString(history[i])));
     }
     if (!_editable && _ply > 0) {
-        _moveList->setCurrentRow(_ply - 1);
+        _ui.moveList->setCurrentRow(_ply - 1);
     } else if (_editable) {
-        _moveList->scrollToBottom();
+        _ui.moveList->scrollToBottom();
     }
 }
 
@@ -551,12 +541,12 @@ void GameDialog::updateStatusLabel(const std::vector<std::string> &history)
             result = QStringLiteral(" · результат: %1")
                          .arg(QString::fromStdString(match->getResult().toDetailedString()));
         }
-        const QString autoTag = _autoPlaying ? QStringLiteral(" · автопросмотр") : QString();
-        _status->setText(QStringLiteral("Просмотр: ход %1 из %2%3%4")
-                             .arg(_ply)
-                             .arg(history.size())
-                             .arg(result)
-                             .arg(autoTag));
+        const QString autoTag = _clock.autoPlaying ? QStringLiteral(" · автопросмотр") : QString();
+        _ui.status->setText(QStringLiteral("Просмотр: ход %1 из %2%3%4")
+                                .arg(_ply)
+                                .arg(history.size())
+                                .arg(result)
+                                .arg(autoTag));
         return;
     }
 
@@ -566,7 +556,7 @@ void GameDialog::updateStatusLabel(const std::vector<std::string> &history)
             resultText = QStringLiteral("Партия окончена: %1.")
                              .arg(QString::fromStdString(match->getResult().toDetailedString()));
         }
-        _status->setText(resultText);
+        _ui.status->setText(resultText);
         return;
     }
 
@@ -574,20 +564,13 @@ void GameDialog::updateStatusLabel(const std::vector<std::string> &history)
     if (_game->inCheck()) {
         text += QStringLiteral(" Шах!");
     }
-    _status->setText(text);
-}
-
-void GameDialog::updateActionButtons(const std::vector<std::string> &history)
-{
-    _undoButton->setEnabled(_editable && !_game->isOver() && !history.empty());
-    _resignButton->setEnabled(_editable && !_game->isOver());
-    _drawButton->setEnabled(_editable && !_game->isOver());
+    _ui.status->setText(text);
 }
 
 void GameDialog::refresh()
 {
     if (!_game) {
-        _status->setText(QStringLiteral("У этой партии нет истории ходов."));
+        _ui.status->setText(QStringLiteral("У этой партии нет истории ходов."));
         updateClocks();
         syncClockTimer();
         return;
@@ -599,12 +582,18 @@ void GameDialog::refresh()
     }
     _ply = std::clamp(_ply, 0, static_cast<int>(history.size()));
 
-    rebuildView();
+    _viewGame = _editable ? _game : buildReplayGame(*_game, _ply);
+    _ui.board->setGame(_viewGame.get());
+
     syncBoardOrientation();
     updateBoardState(history);
     updateMoveList(history);
     updateStatusLabel(history);
-    updateActionButtons(history);
+
+    const bool canAct = _editable && !_game->isOver();
+    _controls.undo->setEnabled(canAct && !history.empty());
+    _controls.resign->setEnabled(canAct);
+    _controls.draw->setEnabled(canAct);
 
     updateClocks();
     syncClockTimer();
@@ -620,20 +609,20 @@ void GameDialog::updateNavigation()
     const auto total = static_cast<int>(_game->history().size());
     const bool reviewButtons = !_editable;
 
-    _startButton->setEnabled(reviewButtons && _ply > 0);
-    _prevButton->setEnabled(reviewButtons && _ply > 0);
-    _nextButton->setEnabled(reviewButtons && _ply < total);
-    _endButton->setEnabled(reviewButtons && _ply < total);
+    _controls.start->setEnabled(reviewButtons && _ply > 0);
+    _controls.prev->setEnabled(reviewButtons && _ply > 0);
+    _controls.next->setEnabled(reviewButtons && _ply < total);
+    _controls.end->setEnabled(reviewButtons && _ply < total);
 
-    _startButton->setVisible(reviewButtons);
-    _prevButton->setVisible(reviewButtons);
-    _nextButton->setVisible(reviewButtons);
-    _endButton->setVisible(reviewButtons);
+    _controls.start->setVisible(reviewButtons);
+    _controls.prev->setVisible(reviewButtons);
+    _controls.next->setVisible(reviewButtons);
+    _controls.end->setVisible(reviewButtons);
 
-    _autoPlayButton->setVisible(reviewButtons);
-    _intervalCombo->setVisible(reviewButtons);
-    _autoPlayButton->setEnabled(reviewButtons && total > 0);
-    _intervalCombo->setEnabled(reviewButtons);
+    _controls.autoPlay->setVisible(reviewButtons);
+    _controls.interval->setVisible(reviewButtons);
+    _controls.autoPlay->setEnabled(reviewButtons && total > 0);
+    _controls.interval->setEnabled(reviewButtons);
 }
 
 void GameDialog::clearSelection()
@@ -644,9 +633,9 @@ void GameDialog::clearSelection()
 
 QString GameDialog::askPromotion()
 {
-    const bool wasRunning = _clockTimer && _clockTimer->isActive();
+    const bool wasRunning = _clock.clockTimer && _clock.clockTimer->isActive();
     if (wasRunning) {
-        _clockTimer->stop();
+        _clock.clockTimer->stop();
     }
 
     const QStringList options{
@@ -657,8 +646,8 @@ QString GameDialog::askPromotion()
     const QString choice = QInputDialog::getItem(this, QStringLiteral("Превращение"),
                                                  QStringLiteral("Выберите фигуру:"), options, 0, false, &ok);
 
-    if (wasRunning && _clockTimer) {
-        _clockTimer->start();
+    if (wasRunning && _clock.clockTimer) {
+        _clock.clockTimer->start();
     }
 
     return ok ? promotionCodeForChoice(choice) : QString();
@@ -752,9 +741,9 @@ void GameDialog::resign()
         return;
     }
 
-    const bool wasRunning = _clockTimer && _clockTimer->isActive();
+    const bool wasRunning = _clock.clockTimer && _clock.clockTimer->isActive();
     if (wasRunning) {
-        _clockTimer->stop();
+        _clock.clockTimer->stop();
     }
 
     const bool whiteResigns = _game->whiteToMove();
@@ -762,8 +751,8 @@ void GameDialog::resign()
         QMessageBox::question(this, QStringLiteral("Сдача"),
                               QStringLiteral("Сдать партию (%1)?\nЭто зачтётся как поражение.").arg(who))
         != QMessageBox::Yes) {
-        if (wasRunning && _clockTimer) {
-            _clockTimer->start();
+        if (wasRunning && _clock.clockTimer) {
+            _clock.clockTimer->start();
         }
         return;
     }
@@ -777,16 +766,16 @@ void GameDialog::resign()
 
 void GameDialog::drawAgree()
 {
-    const bool wasRunning = _clockTimer && _clockTimer->isActive();
+    const bool wasRunning = _clock.clockTimer && _clock.clockTimer->isActive();
     if (wasRunning) {
-        _clockTimer->stop();
+        _clock.clockTimer->stop();
     }
 
     if (QMessageBox::question(this, QStringLiteral("Ничья"),
                               QStringLiteral("Зафиксировать ничью по согласию?"))
         != QMessageBox::Yes) {
-        if (wasRunning && _clockTimer) {
-            _clockTimer->start();
+        if (wasRunning && _clock.clockTimer) {
+            _clock.clockTimer->start();
         }
         return;
     }
@@ -798,38 +787,28 @@ void GameDialog::drawAgree()
     refresh();
 }
 
-void GameDialog::toStart()
+void GameDialog::stepPly(int delta)
 {
     stopAutoPlay();
-    _ply = 0;
+    if (!_game) {
+        return;
+    }
+    const int total = static_cast<int>(_game->history().size());
+    const int nextPly = std::clamp(_ply + delta, 0, total);
+    if (nextPly != _ply) {
+        _ply = nextPly;
+        refresh();
+    }
+}
+
+void GameDialog::jumpToPly(bool toEndPos)
+{
+    stopAutoPlay();
+    if (!_game) {
+        return;
+    }
+    _ply = toEndPos ? static_cast<int>(_game->history().size()) : 0;
     refresh();
-}
-
-void GameDialog::stepBack()
-{
-    stopAutoPlay();
-    if (_ply > 0) {
-        --_ply;
-        refresh();
-    }
-}
-
-void GameDialog::stepForward()
-{
-    stopAutoPlay();
-    if (_game && _ply < static_cast<int>(_game->history().size())) {
-        ++_ply;
-        refresh();
-    }
-}
-
-void GameDialog::toEnd()
-{
-    stopAutoPlay();
-    if (_game) {
-        _ply = static_cast<int>(_game->history().size());
-        refresh();
-    }
 }
 
 void GameDialog::onMoveActivated(int row)
@@ -843,20 +822,8 @@ void GameDialog::onMoveActivated(int row)
     refresh();
 }
 
-void GameDialog::setWhiteBottomMode()
+void GameDialog::applyOrientationMode(OrientationMode mode)
 {
-    _orientationMode = OrientationMode::WhiteBottom;
-    syncBoardOrientation();
-}
-
-void GameDialog::setBlackBottomMode()
-{
-    _orientationMode = OrientationMode::BlackBottom;
-    syncBoardOrientation();
-}
-
-void GameDialog::setAutoFlipMode()
-{
-    _orientationMode = OrientationMode::AutoFlip;
+    _orientationMode = mode;
     syncBoardOrientation();
 }
