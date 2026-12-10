@@ -5,6 +5,8 @@
 #include <QString>
 
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "tournament.h"
 
@@ -61,11 +63,9 @@ private slots:
     void setAutoFlipMode();
 
 private:
-    static int initialSecondsForControl(Tournament::TimeControl control);
-    static QString formatSeconds(int seconds);
-
     bool hasUnfinishedProgress() const;
     bool confirmDiscardProgress();
+    void buildDialogUi();
     void rebuildView();
     void syncBoardOrientation();
     void refresh();

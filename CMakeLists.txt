@@ -41,6 +41,7 @@ set(GUI_SOURCES
     ${GUI_DIR}/cppFolder/chestablemodel.cpp
     ${GUI_DIR}/cppFolder/dialogs.cpp
     ${GUI_DIR}/cppFolder/gamedialog.cpp
+    ${GUI_DIR}/cppFolder/gameDialogHelpers.cpp
     ${GUI_DIR}/cppFolder/chessboardwidget.cpp
     ${GUI_DIR}/cppFolder/schedulevalidator.cpp
     ${GUI_DIR}/cppFolder/mainWindowUiHelpers.cpp
@@ -56,6 +57,7 @@ set(GUI_HEADERS
     ${GUI_DIR}/hFolder/mainWindowPlayers.h
     ${GUI_DIR}/hFolder/mainWindowTournaments.h
     ${GUI_DIR}/hFolder/gamedialog.h
+    ${GUI_DIR}/hFolder/gameDialogHelpers.h
     ${GUI_DIR}/hFolder/chessboardwidget.h
 )
 
