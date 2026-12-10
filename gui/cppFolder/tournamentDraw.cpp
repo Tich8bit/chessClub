@@ -334,14 +334,35 @@ QVector<QPair<int, int>> generateKnockoutPairs(const std::shared_ptr<Tournament>
         winners.push_back(pickMatchWinnerOrHigherRated(m, seeded));
     }
 
-    for (qsizetype i = 0; i + 1 < winners.size(); i += 2) {
-        const auto a = winners[i];
-        const auto b = winners[i + 1];
+    for (const auto pairIdx : std::views::iota(qsizetype{0}, winners.size() / 2)) {
+        const auto a = winners[pairIdx * 2];
+        const auto b = winners[pairIdx * 2 + 1];
         if (a != b && !existingUnordered.contains(unorderedPairKey(a, b))) {
             pairs.push_back(qMakePair(a, b));
         }
     }
     return pairs;
+}
+
+void tryPairSwissEntry(const QVector<SwissEntry> &ranked,
+                       qsizetype idx,
+                       const QMap<int, int> &colorBalance,
+                       int roundSalt,
+                       QSet<int> &pairedIds,
+                       const QSet<qint64> &existingUnordered,
+                       QVector<QPair<int, int>> &pairs)
+{
+    const auto a = ranked[idx].id;
+    if (pairedIds.contains(a)) {
+        return;
+    }
+    const auto bestIdx = selectSwissOpponent(ranked, idx, pairedIds, existingUnordered);
+    if (bestIdx >= 0) {
+        const auto b = ranked[bestIdx].id;
+        pairedIds.insert(a);
+        pairedIds.insert(b);
+        pairs.push_back(orientPairByBalance(a, b, colorBalance, roundSalt + static_cast<int>(pairs.size())));
+    }
 }
 
 QVector<QPair<int, int>> generateSwissPairs(const std::shared_ptr<Tournament> &tournament,
@@ -387,18 +408,8 @@ QVector<QPair<int, int>> generateSwissPairs(const std::shared_ptr<Tournament> &t
                              });
 
     QSet<int> pairedIds;
-    for (qsizetype i = 0; i < ranked.size(); ++i) {
-        const auto a = ranked[i].id;
-        if (pairedIds.contains(a)) {
-            continue;
-        }
-        const auto bestIdx = selectSwissOpponent(ranked, i, pairedIds, existingUnordered);
-        if (bestIdx >= 0) {
-            const auto b = ranked[bestIdx].id;
-            pairedIds.insert(a);
-            pairedIds.insert(b);
-            pairs.push_back(orientPairByBalance(a, b, colorBalance, completedRounds + static_cast<int>(pairs.size())));
-        }
+    for (const auto idx : std::views::iota(qsizetype{0}, ranked.size())) {
+        tryPairSwissEntry(ranked, idx, colorBalance, completedRounds, pairedIds, existingUnordered, pairs);
     }
     return pairs;
 }
