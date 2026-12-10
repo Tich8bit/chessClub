@@ -96,7 +96,7 @@ int selectedArchivedPlayerId(MainWindow &win, const QTableWidget *table)
     return table->item(row, 0)->data(Qt::UserRole).toInt();
 }
 
-void buildArchiveTab(MainWindow &win, chessClub *club, QTabWidget &tabs)
+void buildArchiveTab(MainWindow &win, const chessClub *club, QTabWidget &tabs)
 {
     auto *playersTable = makeManaged<QTableWidget>();
     playersTable->setObjectName(QStringLiteral("archivePlayersTable"));
@@ -131,7 +131,7 @@ void buildArchiveTab(MainWindow &win, chessClub *club, QTabWidget &tabs)
             return;
         }
         const int id = selectedArchivedPlayerId(win, playersTable);
-        if (id > 0 && ClubAnalytics::unarchivePlayer(*club, id)) {
+        if (id > 0 && ClubAnalytics::unarchivePlayer(const_cast<chessClub &>(*club), id)) {
             win.logAction(QStringLiteral("восстановлен из архива игрок ID=%1").arg(id));
             win.autoPersist();
             win.refreshAll();
@@ -142,7 +142,7 @@ void buildArchiveTab(MainWindow &win, chessClub *club, QTabWidget &tabs)
     tabs.addTab(page, QStringLiteral("Архив"));
 }
 
-void buildReportTab(MainWindow &win, chessClub *club, QTabWidget &tabs)
+void buildReportTab(MainWindow &win, const chessClub *club, QTabWidget &tabs)
 {
     auto *reportView = makeManaged<QTextEdit>();
     reportView->setObjectName(QStringLiteral("reportTabViewer"));
@@ -241,9 +241,8 @@ void appendExtraTabs(MainWindow &win, chessClub *club, QTabWidget &tabs)
     buildLogsTab(win, tabs);
 }
 
-void refreshExtraTabs(MainWindow &win, const chessClub *club, QTabWidget &tabs)
+void refreshExtraTabs(const MainWindow &, const chessClub *club, const QTabWidget &tabs)
 {
-    Q_UNUSED(win);
     if (!club) {
         return;
     }
@@ -310,4 +309,4 @@ void openTextFileDialog(MainWindow &win, const QString &title, const QString &pa
     dialog.exec();
 }
 
-} // namespace main_window_extra_tabs
+}
