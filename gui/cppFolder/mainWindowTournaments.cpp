@@ -105,9 +105,9 @@ bool askRuConfirm(QWidget *parent,
     box.setWindowTitle(title);
     box.setText(text);
     box.setIcon(QMessageBox::Question);
-    const auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
+    auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
     box.addButton(noText, QMessageBox::RejectRole);
-    box.setDefaultButton(const_cast<QPushButton *>(yesBtn));
+    box.setDefaultButton(yesBtn);
     box.exec();
     return box.clickedButton() == yesBtn;
 }
@@ -134,9 +134,10 @@ QString extractReasonText(const MatchResult &res)
     }
     const QString detailed = QString::fromStdString(res.toDetailedString()).trimmed();
     const auto openIdx = detailed.indexOf('(');
-    const auto closeIdx = detailed.lastIndexOf(')');
-    if (openIdx >= 0 && closeIdx > openIdx + 1) {
-        reason = detailed.mid(openIdx + 1, closeIdx - openIdx - 1).trimmed();
+    if (openIdx >= 0) {
+        if (const auto closeIdx = detailed.lastIndexOf(')'); closeIdx > openIdx + 1) {
+            reason = detailed.mid(openIdx + 1, closeIdx - openIdx - 1).trimmed();
+        }
     }
     return reason.isEmpty() ? QStringLiteral("мат") : reason;
 }
@@ -266,9 +267,8 @@ bool isSlotCandidateAvailable(const chessClub &club,
     const QDate d = cursor.date();
     const QTime t = cursor.time();
     const auto startMin = t.hour() * 60 + t.minute();
-    const auto endMin = startMin + durationMin;
 
-    if (t.hour() < 10 || endMin > 22 * 60) {
+    if (const auto endMin = startMin + durationMin; t.hour() < 10 || endMin > 22 * 60) {
         return false;
     }
 
@@ -309,8 +309,7 @@ bool findNextFreeTournamentSlot(const chessClub &club,
     return false;
 }
 
-QString buildTournamentPhaseText(const std::shared_ptr<Tournament> &tournament,
-                                 bool formed,
+QString buildTournamentPhaseText(bool formed,
                                  bool completed,
                                  int playedCount,
                                  int totalMatches,
@@ -343,14 +342,11 @@ QString resolveStageTitle(const std::shared_ptr<Tournament> &tournament,
     const QString sysName = (tournament && tournament->getSystem())
         ? QString::fromStdString(tournament->getSystem()->getName()).toLower()
         : QString();
-    const bool isKnockout = sysName.contains(QStringLiteral("knockout"))
+    if (const bool isKnockout = sysName.contains(QStringLiteral("knockout"))
         || sysName.contains(QStringLiteral("олимп"))
         || sysName.contains(QStringLiteral("плей-офф"))
-        || sysName.contains(QStringLiteral("выбыван"));
-
-    if (isKnockout) {
-        const QString named = knockoutStageName(stageMatchCount, totalStages);
-        if (!named.isEmpty()) {
+        || sysName.contains(QStringLiteral("выбыван")); isKnockout) {
+        if (const QString named = knockoutStageName(stageMatchCount, totalStages); !named.isEmpty()) {
             return named;
         }
         return QStringLiteral("Ступень %1").arg(stageIdx + 1);
@@ -365,6 +361,8 @@ void clearLayoutWidgets(QLayout *layout)
     }
     while (auto *item = layout->takeAt(0)) {
         if (auto *widget = item->widget()) {
+            widget->hide();
+            widget->setParent(nullptr);
             widget->deleteLater();
         }
         delete item;
@@ -446,7 +444,7 @@ QPushButton *createMatchCardButton(MainWindow &window,
     const bool played = m->getResult().isPlayed();
     const bool past = isMatchInPast(*m);
 
-    QString statusShort = QStringLiteral("Не сыграна · нажмите для игры");
+    auto statusShort = QStringLiteral("Не сыграна · нажмите для игры");
     if (played) {
         statusShort = formattedResultWithReason(m->getResult());
     } else if (past) {
@@ -591,7 +589,7 @@ void refreshTournamentInfoDialog(MainWindow &window,
     ui.drawBtn->setEnabled(formed && !completed && enrolledCount >= 2 && unplayedCount == 0);
 
     const QString phaseText = buildTournamentPhaseText(
-        tournament, formed, completed, playedCount, totalMatches, enrolledCount, requiredCount);
+        formed, completed, playedCount, totalMatches, enrolledCount, requiredCount);
 
     ui.summaryLabel->setText(
         QStringLiteral("<b>%1</b> (ID %2) · Контроль: %3 · Система: %4 · Участники: %5/%6 · Статус: <b>%7</b>")
@@ -628,10 +626,9 @@ void runDrawAction(MainWindow &window,
         return;
     }
 
-    const bool hasUnplayed = std::ranges::any_of(tournament->getMatches(), [](const auto &m) {
+    if (const bool hasUnplayed = std::ranges::any_of(tournament->getMatches(), [](const auto &m) {
         return m && !m->getResult().isPlayed();
-    });
-    if (hasUnplayed) {
+    }); hasUnplayed) {
         QMessageBox::information(dialog, QStringLiteral("Текущий тур не завершён"),
                                  QStringLiteral("Сначала завершите все несыгранные партии текущего тура."));
         return;
