@@ -53,15 +53,18 @@ private:
     using Tab = MainWindowTab;
 
     void buildUi();
+    QWidget *buildPlayersTabWidget();
+    QWidget *buildTournamentsTabWidget();
+    QWidget *buildMatchesTabWidget();
     QWidget *buildTableTab(Tab &tab, const QStringList &headers, bool withMatchStatusFilter = false);
     QWidget *buildCalendarTab();
     void refreshMatches();
     void refreshCalendar();
+    void syncLoadedTournamentState();
     void populateTournamentParticipantsFromMatches();
     void validateNoTimeConflictsInClubOrCrash() const;
     int selectedId(const Tab &tab) const;
     void message(const QString &text);
-    void openTextFileDialog(const QString &title, const QString &path);
 
     std::unique_ptr<chessClub> _club;
     QTabWidget *_tabs = nullptr;

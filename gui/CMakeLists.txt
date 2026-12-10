@@ -33,6 +33,7 @@ set(GUI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/main.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/mainwindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/mainWindowMatches.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/mainWindowExtraTabs.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/mainWindowPlayers.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/mainWindowTournaments.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/chestablemodel.cpp
@@ -49,6 +50,7 @@ set(GUI_SOURCES
 set(GUI_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/mainwindow.h
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/mainWindowMatches.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/mainWindowExtraTabs.h
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/mainWindowPlayers.h
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/mainWindowTournaments.h
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/gamedialog.h
