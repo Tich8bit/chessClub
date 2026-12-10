@@ -1,5 +1,6 @@
 #include "files.h"
 
+#include <algorithm>
 #include <chrono>
 #include <format>
 #include <fstream>
@@ -265,10 +266,12 @@ void StorageManager::loadTournament(std::ifstream& ifs, ChessClub& club, bool wi
                 throw InvalidDataException("ошибка чтения участника турнира");
             }
             if (auto player = club.findPlayerById(participantId)) {
-                try {
+                const auto &participants = tournament->getParticipants();
+                const bool alreadyJoined = std::ranges::any_of(
+                    participants,
+                    [participantId](const auto &p) { return p && p->getId() == participantId; });
+                if (!alreadyJoined) {
                     *tournament += player;
-                } catch (const ChessException&) {
-                    // Пропускаем некорректного или дублирующегося участника при загрузке сохранения.
                 }
             }
         }

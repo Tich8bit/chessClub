@@ -309,14 +309,13 @@ bool GameDialog::confirmDiscardProgress()
         _clockTimer->stop();
     }
 
-    const QMessageBox::StandardButton answer = QMessageBox::question(
-        this,
-        "Незавершённая партия",
-        "Партия не завершена. При выходе текущий прогресс будет сброшен.\nВыйти из партии?",
-        QMessageBox::Yes | QMessageBox::No,
-        QMessageBox::No);
-
-    if (answer != QMessageBox::Yes) {
+    if (const QMessageBox::StandardButton answer = QMessageBox::question(
+            this,
+            "Незавершённая партия",
+            "Партия не завершена. При выходе текущий прогресс будет сброшен.\nВыйти из партии?",
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No);
+        answer != QMessageBox::Yes) {
         if (wasRunning && _clockTimer) {
             _clockTimer->start();
         }
@@ -719,8 +718,7 @@ QString GameDialog::findUciMove(int targetSquare) const
 
 void GameDialog::handleTargetClick(int square)
 {
-    QString uci = findUciMove(square);
-    if (!uci.isEmpty()) {
+    if (QString uci = findUciMove(square); !uci.isEmpty()) {
         if (uci.size() == 5) {
             const QString promotion = askPromotion();
             if (promotion.isEmpty()) {
@@ -747,9 +745,8 @@ void GameDialog::handleTargetClick(int square)
 void GameDialog::selectPieceAt(int square)
 {
     const char piece = _game->pieceAt(square);
-    const bool whitePiece = piece >= 'A' && piece <= 'Z';
-
-    if (piece == '.' || whitePiece != _game->whiteToMove()) {
+    if (const bool whitePiece = piece >= 'A' && piece <= 'Z';
+        piece == '.' || whitePiece != _game->whiteToMove()) {
         clearSelection();
         return;
     }

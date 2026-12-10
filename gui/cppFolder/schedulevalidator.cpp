@@ -79,8 +79,7 @@ bool ScheduleValidator::parseDateTimeString(const std::string &s, std::time_t &o
     int y = 0;
     int hh = 0;
     int mm = 0;
-    int ss = 0;
-    if (std::sscanf(s.c_str(), "%d.%d.%d %d:%d:%d", &d, &mo, &y, &hh, &mm, &ss) >= 5) {
+    if (int ss = 0; std::sscanf(s.c_str(), "%d.%d.%d %d:%d:%d", &d, &mo, &y, &hh, &mm, &ss) >= 5) {
         outStart = toLocalEpoch(y, mo, d, hh, mm, 0);
         outDate = QDate(y, mo, d);
         outTime = QTime(hh, mm);
