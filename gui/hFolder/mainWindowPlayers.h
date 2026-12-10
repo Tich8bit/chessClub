@@ -11,9 +11,9 @@ struct MainWindowTab;
 namespace main_window_players {
 
 QStringList playerHeaders();
-void refreshPlayers(MainWindow &window, chessClub &club, MainWindowTab &playersTab);
+void refreshPlayers(const MainWindow &window, const chessClub &club, MainWindowTab &playersTab);
 void addPlayer(MainWindow &window, chessClub &club);
-void showPlayerHistory(MainWindow &window, chessClub &club, int id);
+void showPlayerHistory(MainWindow &window, const chessClub &club, int id);
 void deletePlayer(MainWindow &window, chessClub &club, int id);
 
 } // namespace main_window_players

@@ -32,14 +32,19 @@ constexpr auto toUnderlying(Enum e) noexcept
 #endif
 }
 
-std::string formatMatchContext(int prevMatchId) {
+std::string formatMatchContext(int prevMatchId)
+{
     if (prevMatchId >= 0) {
         return std::format(" (после партии ID={})", prevMatchId);
     }
     return " (в начале блока партий)";
 }
 
-int parseMatchId(std::ifstream& ifs, const std::string& firstToken, std::string_view prefixMatch, const std::string& afterInfo) {
+int parseMatchId(std::ifstream& ifs,
+                 const std::string& firstToken,
+                 std::string_view prefixMatch,
+                 const std::string& afterInfo)
+{
     if (firstToken == prefixMatch || firstToken == "MATCH") {
         int id = -1;
         if (!(ifs >> id)) {
@@ -51,11 +56,13 @@ int parseMatchId(std::ifstream& ifs, const std::string& firstToken, std::string_
     try {
         return std::stoi(firstToken);
     } catch (...) {
-        throw InvalidDataException(std::format("ожидался префикс или ID партии, получено '{}'{}", firstToken, afterInfo));
+        throw InvalidDataException(
+            std::format("ожидался префикс или ID партии, получено '{}'{}", firstToken, afterInfo));
     }
 }
 
-DateTime parseMatchDate(const std::string& dateStr, int id) {
+DateTime parseMatchDate(const std::string& dateStr, int id)
+{
     int d = 0;
     int m = 0;
     int y = 0;
@@ -77,7 +84,8 @@ DateTime parseMatchDate(const std::string& dateStr, int id) {
     throw InvalidDataException(std::format("неверный формат даты в файле: {} (партия ID={})", dateStr, id));
 }
 
-std::vector<std::string> parseMovesLine(std::ifstream& ifs, int id, const std::string& afterInfo) {
+std::vector<std::string> parseMovesLine(std::ifstream& ifs, int id, const std::string& afterInfo)
+{
     if (std::size_t declaredMovesCount = 0; !(ifs >> declaredMovesCount)) {
         throw InvalidDataException(std::format("ошибка чтения количества ходов партии ID={}{}", id, afterInfo));
     }
@@ -93,11 +101,80 @@ std::vector<std::string> parseMovesLine(std::ifstream& ifs, int id, const std::s
     return moves;
 }
 
+bool hasParticipant(const std::shared_ptr<Tournament>& tournament, int participantId)
+{
+    if (!tournament) {
+        return false;
+    }
+    const auto& participants = tournament->getParticipants();
+    return std::ranges::any_of(participants, [participantId](const auto& p) {
+        return p && p->getId() == participantId;
+    });
+}
+
+void loadTournamentParticipants(std::ifstream& ifs,
+                                chessClub& club,
+                                const std::shared_ptr<Tournament>& tournament)
+{
+    std::size_t participantsCount = 0;
+    if (!(ifs >> participantsCount)) {
+        throw InvalidDataException("ошибка чтения участников турнира");
+    }
+
+    for (std::size_t i = 0; i < participantsCount; ++i) {
+        int participantId = 0;
+        if (!(ifs >> participantId)) {
+            throw InvalidDataException("ошибка чтения участника турнира");
+        }
+        auto player = club.findPlayerById(participantId);
+        if (player && !hasParticipant(tournament, participantId)) {
+            *tournament += player;
+        }
+    }
+}
+
+int parseTrailingArchivedFlag(std::ifstream& ifs)
+{
+    std::string lineTail;
+    std::getline(ifs, lineTail);
+    std::istringstream tailStream(lineTail);
+    int archived = 0;
+    int val = 0;
+    while (tailStream >> val) {
+        archived = val;
+    }
+    return archived;
+}
+
+bool hasAnyArchivedEntity(const chessClub& club)
+{
+    const bool anyPlayer = std::ranges::any_of(club.getPlayers(), [](const auto& p) {
+        return p && p->isArchived();
+    });
+    if (anyPlayer) {
+        return true;
+    }
+
+    const bool anyEvent = std::ranges::any_of(club.getEvents(), [](const auto& t) {
+        return t && t->isArchived();
+    });
+    if (anyEvent) {
+        return true;
+    }
+
+    return std::ranges::any_of(club.getMatches(), [](const auto& m) {
+        return m && m->isArchived();
+    });
+}
+
 } // namespace
 
-void StorageManager::saveState(const std::string& filename, const chessClub& club) {
+void StorageManager::saveState(const std::string& filename, const chessClub& club)
+{
     std::ofstream ofs(filename);
-    if (!ofs.is_open()) throw InvalidOperationException("не удалось открыть файл для сохранения");
+    if (!ofs.is_open()) {
+        throw InvalidOperationException("не удалось открыть файл для сохранения");
+    }
 
     ofs << HEADER << "\n";
     savePlayers(ofs, club);
@@ -105,11 +182,15 @@ void StorageManager::saveState(const std::string& filename, const chessClub& clu
     saveMatches(ofs, club);
 }
 
-void StorageManager::savePlayers(std::ofstream& ofs, const chessClub& club) {
+void StorageManager::savePlayers(std::ofstream& ofs, const chessClub& club)
+{
     const auto& players = club.getPlayers();
     ofs << players.size() << "\n";
 
     for (const auto& p : players) {
+        if (!p) {
+            continue;
+        }
         auto firstName = std::string(p->getFirstName());
         auto lastName = std::string(p->getLastName());
         auto middleName = std::string(p->getMiddleName());
@@ -122,7 +203,8 @@ void StorageManager::savePlayers(std::ofstream& ofs, const chessClub& club) {
     }
 }
 
-void StorageManager::saveEvents(std::ofstream& ofs, const chessClub& club) {
+void StorageManager::saveEvents(std::ofstream& ofs, const chessClub& club)
+{
     const auto& events = club.getEvents();
     ofs << events.size() << "\n";
 
@@ -131,22 +213,30 @@ void StorageManager::saveEvents(std::ofstream& ofs, const chessClub& club) {
             continue;
         }
         auto title = std::string(t->getTitle());
+        const int sysTypeId = t->getSystem() ? t->getSystem()->getTypeId() : 0;
+
         ofs << PREFIX_TOURNAMENT << " " << t->getId() << " " << std::quoted(title) << " "
-            << toUnderlying(t->getTimeControl()) << " " << t->getSystem()->getTypeId() << " "
+            << toUnderlying(t->getTimeControl()) << " " << sysTypeId << " "
             << t->getMaxPlayers() << " " << t->getParticipants().size();
 
         for (const auto& participant : t->getParticipants()) {
-            ofs << " " << participant->getId();
+            if (participant) {
+                ofs << " " << participant->getId();
+            }
         }
         ofs << " " << (t->isArchived() ? 1 : 0) << "\n";
     }
 }
 
-void StorageManager::saveMatches(std::ofstream& ofs, const chessClub& club) {
+void StorageManager::saveMatches(std::ofstream& ofs, const chessClub& club)
+{
     const auto& matches = club.getMatches();
     ofs << matches.size() << "\n";
 
     for (const auto& m : matches) {
+        if (!m || !m->getWhitePlayer() || !m->getBlackPlayer()) {
+            continue;
+        }
         std::vector<std::string> moves;
         if (m->hasGame() && m->game()) {
             moves = m->game()->history();
@@ -165,9 +255,12 @@ void StorageManager::saveMatches(std::ofstream& ofs, const chessClub& club) {
     }
 }
 
-void StorageManager::loadState(const std::string& filename, chessClub& club) {
+void StorageManager::loadState(const std::string& filename, chessClub& club)
+{
     std::ifstream ifs(filename);
-    if (!ifs.is_open()) throw InvalidOperationException("не удалось открыть файл для загрузки");
+    if (!ifs.is_open()) {
+        throw InvalidOperationException("не удалось открыть файл для загрузки");
+    }
 
     std::string header;
     ifs >> header;
@@ -185,8 +278,10 @@ void StorageManager::loadState(const std::string& filename, chessClub& club) {
     for (int i = 0; i < playersCount; ++i) {
         std::string prefix;
         ifs >> prefix;
-        if (prefix == PREFIX_PLAYER) loadPlayer(ifs, club, withArchive);
-        else throw InvalidDataException("неверный префикс участника: " + prefix);
+        if (prefix != PREFIX_PLAYER) {
+            throw InvalidDataException("неверный префикс участника: " + prefix);
+        }
+        loadPlayer(ifs, club, withArchive);
     }
 
     int eventsCount = 0;
@@ -194,8 +289,10 @@ void StorageManager::loadState(const std::string& filename, chessClub& club) {
     for (int i = 0; i < eventsCount; ++i) {
         std::string prefix;
         ifs >> prefix;
-        if (prefix == PREFIX_TOURNAMENT) loadTournament(ifs, club, withExtras, withArchive);
-        else throw InvalidDataException("неверный префикс события: " + prefix);
+        if (prefix != PREFIX_TOURNAMENT) {
+            throw InvalidDataException("неверный префикс события: " + prefix);
+        }
+        loadTournament(ifs, club, withExtras, withArchive);
     }
 
     int matchesCount = 0;
@@ -205,13 +302,16 @@ void StorageManager::loadState(const std::string& filename, chessClub& club) {
         lastMatchId = loadMatch(ifs, club, withExtras, withMoves, withArchive, lastMatchId);
     }
 
-    if (ifs.bad()) throw InvalidDataException("файл повреждён: ошибка чтения файла");
+    if (ifs.bad()) {
+        throw InvalidDataException("файл повреждён: ошибка чтения файла");
+    }
 
     club.renumberIds();
     club.recalculateStatistics();
 }
 
-void StorageManager::loadPlayer(std::ifstream& ifs, chessClub& club, bool withArchive) {
+void StorageManager::loadPlayer(std::ifstream& ifs, chessClub& club, bool withArchive)
+{
     int id = 0;
     int classical = 0;
     int rapid = 0;
@@ -233,13 +333,18 @@ void StorageManager::loadPlayer(std::ifstream& ifs, chessClub& club, bool withAr
         throw InvalidDataException("ошибка чтения флага архива игрока");
     }
 
-    auto player = std::make_shared<Player>(id, firstName, lastName, middleName,
+    auto player = std::make_shared<Player>(
+        id, firstName, lastName, middleName,
         Ratings(classical, rapid, blitz), wins, draws, losses);
     player->setArchived(archived != 0);
     club.addPlayer(player);
 }
 
-void StorageManager::loadTournament(std::ifstream& ifs, chessClub& club, bool withParticipants, bool withArchive) {
+void StorageManager::loadTournament(std::ifstream& ifs,
+                                    chessClub& club,
+                                    bool withParticipants,
+                                    bool withArchive)
+{
     int id = 0;
     int tc = 0;
     int sysId = 0;
@@ -251,48 +356,26 @@ void StorageManager::loadTournament(std::ifstream& ifs, chessClub& club, bool wi
     }
 
     auto system = TournamentSystem::createFromId(sysId);
-    auto tournament = std::make_shared<Tournament>(id, title,
-        static_cast<Tournament::TimeControl>(tc), system, maxPlayers);
+    auto tournament = std::make_shared<Tournament>(
+        id, title, static_cast<Tournament::TimeControl>(tc), system, maxPlayers);
 
     if (withParticipants) {
-        std::size_t participantsCount = 0;
-        if (!(ifs >> participantsCount)) {
-            throw InvalidDataException("ошибка чтения участников турнира");
-        }
-
-        for (std::size_t i = 0; i < participantsCount; ++i) {
-            int participantId = 0;
-            if (!(ifs >> participantId)) {
-                throw InvalidDataException("ошибка чтения участника турнира");
-            }
-            if (auto player = club.findPlayerById(participantId)) {
-                const auto &participants = tournament->getParticipants();
-                const bool alreadyJoined = std::ranges::any_of(
-                    participants,
-                    [participantId](const auto &p) { return p && p->getId() == participantId; });
-                if (!alreadyJoined) {
-                    *tournament += player;
-                }
-            }
-        }
+        loadTournamentParticipants(ifs, club, tournament);
     }
 
-    int archived = 0;
-    if (withArchive) {
-        std::string lineTail;
-        std::getline(ifs, lineTail);
-        std::istringstream tailStream(lineTail);
-        int val = 0;
-        while (tailStream >> val) {
-            archived = val;
-        }
-    }
+    const int archived = withArchive ? parseTrailingArchivedFlag(ifs) : 0;
     tournament->setArchived(archived != 0);
 
     club.addEvent(tournament);
 }
 
-int StorageManager::loadMatch(std::ifstream& ifs, chessClub& club, bool withTournamentId, bool withMoves, bool withArchive, int prevMatchId) {
+int StorageManager::loadMatch(std::ifstream& ifs,
+                              chessClub& club,
+                              bool withTournamentId,
+                              bool withMoves,
+                              bool withArchive,
+                              int prevMatchId)
+{
     const std::string afterInfo = formatMatchContext(prevMatchId);
 
     std::string firstToken;
@@ -342,18 +425,13 @@ int StorageManager::loadMatch(std::ifstream& ifs, chessClub& club, bool withTour
     auto match = std::make_shared<Match>(id, white, black, date);
     match->setResult(
         static_cast<MatchResult::Result>(resultInt),
-        withMoves ? static_cast<MatchResult::Reason>(reasonInt) : MatchResult::Reason::None
-    );
+        withMoves ? static_cast<MatchResult::Reason>(reasonInt) : MatchResult::Reason::None);
     match->setTournamentId(tournamentId);
     match->setArchived(archived != 0);
 
     if (withMoves && !moves.empty()) {
         auto game = std::make_shared<ChessGame>();
-        if (game->replay(moves)) {
-            match->setGame(game);
-        } else {
-            match->setGame(nullptr);
-        }
+        match->setGame(game->replay(moves) ? game : nullptr);
     } else {
         match->setGame(std::make_shared<ChessGame>());
     }
@@ -369,9 +447,12 @@ int StorageManager::loadMatch(std::ifstream& ifs, chessClub& club, bool withTour
     return id;
 }
 
-void StorageManager::generateReport(const std::string& reportFilename, const chessClub& club) {
+void StorageManager::generateReport(const std::string& reportFilename, const chessClub& club)
+{
     std::ofstream ofs(reportFilename);
-    if (!ofs.is_open()) throw InvalidOperationException("не удалось открыть файл для отчёта");
+    if (!ofs.is_open()) {
+        throw InvalidOperationException("не удалось открыть файл для отчёта");
+    }
 
     ofs << "ОТЧЁТ О СОСТОЯНИИ ШАХМАТНОГО КЛУБА\n";
     ofs << "==================================\n\n";
@@ -383,11 +464,15 @@ void StorageManager::generateReport(const std::string& reportFilename, const che
     reportArchive(ofs, club);
 }
 
-void StorageManager::reportPlayers(std::ofstream& ofs, const chessClub& club) {
+void StorageManager::reportPlayers(std::ofstream& ofs, const chessClub& club)
+{
     const auto& players = club.getPlayers();
     ofs << "УЧАСТНИКИ (" << players.size() << "):\n";
 
     for (const auto& p : players) {
+        if (!p) {
+            continue;
+        }
         ofs << "  - [" << p->getRole() << "] " << p->getFullName()
             << " | ID: " << p->getId()
             << (p->isArchived() ? " | АРХИВ" : "")
@@ -398,7 +483,8 @@ void StorageManager::reportPlayers(std::ofstream& ofs, const chessClub& club) {
     ofs << "\n";
 }
 
-void StorageManager::reportEvents(std::ofstream& ofs, const chessClub& club) {
+void StorageManager::reportEvents(std::ofstream& ofs, const chessClub& club)
+{
     const auto& events = club.getEvents();
     ofs << "СОБЫТИЯ (" << events.size() << "):\n";
 
@@ -406,20 +492,25 @@ void StorageManager::reportEvents(std::ofstream& ofs, const chessClub& club) {
         if (!t) {
             continue;
         }
+        const std::string sysName = t->getSystem() ? t->getSystem()->getName() : std::string("—");
         ofs << "  - [" << t->getType() << "] " << t->getTitle() << " | ID: " << t->getId()
             << (t->isArchived() ? " | АРХИВ" : "") << "\n";
-        ofs << "      Система: " << t->getSystem()->getName()
+        ofs << "      Система: " << sysName
             << " | Участников: " << t->getParticipants().size() << "/" << t->getMaxPlayers()
             << " | Партий: " << t->getMatches().size() << "\n";
     }
     ofs << "\n";
 }
 
-void StorageManager::reportMatches(std::ofstream& ofs, const chessClub& club) {
+void StorageManager::reportMatches(std::ofstream& ofs, const chessClub& club)
+{
     const auto& matches = club.getMatches();
     ofs << "ПАРТИИ (" << matches.size() << "):\n";
 
     for (const auto& m : matches) {
+        if (!m || !m->getWhitePlayer() || !m->getBlackPlayer()) {
+            continue;
+        }
         ofs << "  - " << m->getWhitePlayer()->getFullName()
             << " vs " << m->getBlackPlayer()->getFullName()
             << " | Дата: " << m->getDate()
@@ -429,7 +520,8 @@ void StorageManager::reportMatches(std::ofstream& ofs, const chessClub& club) {
     ofs << "\n";
 }
 
-void StorageManager::reportStandings(std::ofstream& ofs, const chessClub& club) {
+void StorageManager::reportStandings(std::ofstream& ofs, const chessClub& club)
+{
     for (const auto& tournament : club.getEvents()) {
         if (!tournament) {
             continue;
@@ -445,6 +537,9 @@ void StorageManager::reportStandings(std::ofstream& ofs, const chessClub& club) 
 
         for (std::size_t i = 0; i < standings.size(); ++i) {
             const auto& row = standings[i];
+            if (!row.player) {
+                continue;
+            }
             ofs << "  " << (i + 1) << ". " << row.player->getFullName()
                 << " | Очки: " << row.points
                 << " | В/Н/П: " << row.wins << "/" << row.draws << "/" << row.losses << "\n";
@@ -453,41 +548,28 @@ void StorageManager::reportStandings(std::ofstream& ofs, const chessClub& club) 
     }
 }
 
-void StorageManager::reportArchive(std::ofstream& ofs, const chessClub& club) {
-    bool anyArchived = false;
-    for (const auto& player : club.getPlayers()) {
-        if (player->isArchived()) { anyArchived = true; break; }
-    }
-    if (!anyArchived) {
-        for (const auto& t : club.getEvents()) {
-            if (t->isArchived()) { anyArchived = true; break; }
-        }
-    }
-    if (!anyArchived) {
-        for (const auto& m : club.getMatches()) {
-            if (m->isArchived()) { anyArchived = true; break; }
-        }
-    }
-    if (!anyArchived) {
+void StorageManager::reportArchive(std::ofstream& ofs, const chessClub& club)
+{
+    if (!hasAnyArchivedEntity(club)) {
         return;
     }
 
     ofs << "АРХИВ:\n";
     for (const auto& player : club.getPlayers()) {
-        if (player->isArchived()) {
+        if (player && player->isArchived()) {
             ofs << "  - [" << player->getRole() << "] " << player->getFullName()
                 << " | ID: " << player->getId()
                 << " | " << player->getRatings() << "\n";
         }
     }
     for (const auto& t : club.getEvents()) {
-        if (t->isArchived()) {
+        if (t && t->isArchived()) {
             ofs << "  - [" << t->getType() << "] " << t->getTitle()
                 << " | ID: " << t->getId() << "\n";
         }
     }
     for (const auto& m : club.getMatches()) {
-        if (m->isArchived()) {
+        if (m && m->isArchived() && m->getWhitePlayer() && m->getBlackPlayer()) {
             ofs << "  - [Партия] " << m->getWhitePlayer()->getFullName()
                 << " vs " << m->getBlackPlayer()->getFullName()
                 << " | ID: " << m->getId() << "\n";
@@ -496,9 +578,12 @@ void StorageManager::reportArchive(std::ofstream& ofs, const chessClub& club) {
     ofs << "\n";
 }
 
-void StorageManager::logAction(const std::string& logFilename, const std::string& action) {
+void StorageManager::logAction(const std::string& logFilename, const std::string& action)
+{
     std::ofstream ofs(logFilename, std::ios::app);
-    if (!ofs.is_open()) throw InvalidOperationException("не удалось открыть лог-файл");
+    if (!ofs.is_open()) {
+        throw InvalidOperationException("не удалось открыть лог-файл");
+    }
 
     const auto now = std::chrono::system_clock::now();
     const auto localNow = std::chrono::floor<std::chrono::seconds>(

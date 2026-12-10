@@ -133,8 +133,7 @@ QString extractReasonText(const MatchResult &res)
         return reason;
     }
     const QString detailed = QString::fromStdString(res.toDetailedString()).trimmed();
-    const auto openIdx = detailed.indexOf('(');
-    if (openIdx >= 0) {
+    if (const auto openIdx = detailed.indexOf('('); openIdx >= 0) {
         if (const auto closeIdx = detailed.lastIndexOf(')'); closeIdx > openIdx + 1) {
             reason = detailed.mid(openIdx + 1, closeIdx - openIdx - 1).trimmed();
         }
@@ -359,13 +358,13 @@ void clearLayoutWidgets(QLayout *layout)
     if (!layout) {
         return;
     }
-    while (auto *item = layout->takeAt(0)) {
+    while (auto *rawItem = layout->takeAt(0)) {
+        const std::unique_ptr<QLayoutItem> item(rawItem);
         if (auto *widget = item->widget()) {
             widget->hide();
             widget->setParent(nullptr);
             widget->deleteLater();
         }
-        delete item;
     }
 }
 
@@ -642,9 +641,7 @@ void runDrawAction(MainWindow &window,
     }
 
     int createdCount = 0;
-    for (const auto &pair : pairs) {
-        const int wId = pair.first;
-        const int bId = pair.second;
+    for (const auto &[wId, bId] : pairs) {
         if (wId <= 0 || bId <= 0 || wId == bId || !club.findPlayerById(wId) || !club.findPlayerById(bId)) {
             continue;
         }

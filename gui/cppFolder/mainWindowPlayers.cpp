@@ -20,6 +20,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "analytics.h"
 #include "chestablemodel.h"
@@ -89,6 +90,66 @@ bool askPlayerDeleteConfirm(QWidget *parent, int id)
     return box.clickedButton() == yesBtn;
 }
 
+QString resolveMatchOutcome(const MatchResult &result, bool isWhite)
+{
+    if (!result.isPlayed()) {
+        return QStringLiteral("—");
+    }
+    const double score = isWhite ? result.getWhiteScore() : result.getBlackScore();
+    if (score >= 1.0) {
+        return QStringLiteral("победа");
+    }
+    if (score > 0.0) {
+        return QStringLiteral("ничья");
+    }
+    return QStringLiteral("поражение");
+}
+
+QString resolveTournamentLabel(const chessClub &club, int tournamentId)
+{
+    if (tournamentId <= 0) {
+        return QStringLiteral("—");
+    }
+    if (auto tournament = club.findEventById(tournamentId)) {
+        return QString::fromStdString(std::string(tournament->getTitle()));
+    }
+    return QStringLiteral("Турнир #%1").arg(tournamentId);
+}
+
+void populatePlayerHistoryTable(QTableWidget *matchesTable,
+                                const chessClub &club,
+                                int playerId,
+                                const std::vector<std::shared_ptr<Match>> &matches)
+{
+    matchesTable->setRowCount(static_cast<int>(matches.size()));
+    for (int i = 0; i < static_cast<int>(matches.size()); ++i) {
+        const auto &match = matches[static_cast<size_t>(i)];
+        if (!match) {
+            continue;
+        }
+        const bool isWhite = match->getWhitePlayer() && match->getWhitePlayer()->getId() == playerId;
+        auto opponent = isWhite ? match->getBlackPlayer() : match->getWhitePlayer();
+        const bool oppArchived = isArchivedPlayer(opponent);
+        const auto result = match->getResult();
+        const QString outcome = resolveMatchOutcome(result, isWhite);
+        const QString reason = result.isPlayed() ? extractReasonText(result) : QStringLiteral("—");
+        const auto tournamentLabel = resolveTournamentLabel(club, match->getTournamentId());
+
+        auto *oppItem = makeTableItem(
+            playerNameOrDash(opponent) + (oppArchived ? QStringLiteral(" [архив]") : QString()));
+        styleArchivedItem(oppItem, oppArchived);
+
+        matchesTable->setItem(i, 0, makeCenteredTableItem(QString::fromStdString(match->getDate().toString())));
+        matchesTable->setItem(i, 1, makeCenteredTableItem(isWhite ? QStringLiteral("белые") : QStringLiteral("чёрные")));
+        matchesTable->setItem(i, 2, oppItem);
+        matchesTable->setItem(i, 3, makeCenteredTableItem(outcome));
+        matchesTable->setItem(i, 4, makeCenteredTableItem(reason));
+        matchesTable->setItem(i, 5, makeTableItem(tournamentLabel));
+    }
+
+    configureFixedTable(matchesTable, {155, 85, 195, 125, 150, 145});
+}
+
 } // namespace
 
 namespace main_window_players {
@@ -102,9 +163,9 @@ QStringList playerHeaders()
     };
 }
 
-void refreshPlayers(MainWindow &window, chessClub &club, MainWindowTab &playersTab)
+void refreshPlayers(const MainWindow &window, const chessClub &club, MainWindowTab &playersTab)
 {
-    Q_UNUSED(window);
+    (void)window;
     QVector<ChessTableModel::Row> rows;
 
     for (const auto &player : club.getPlayers()) {
@@ -171,7 +232,7 @@ void addPlayer(MainWindow &window, chessClub &club)
     }
 }
 
-void showPlayerHistory(MainWindow &window, chessClub &club, int id)
+void showPlayerHistory(MainWindow &window, const chessClub &club, int id)
 {
     if (id < 0) {
         QMessageBox::information(&window, QStringLiteral("chessClub"), QStringLiteral("Выберите игрока в таблице."));
@@ -221,49 +282,7 @@ void showPlayerHistory(MainWindow &window, chessClub &club, int id)
     matchesTable->setSelectionMode(QAbstractItemView::SingleSelection);
     matchesTable->verticalHeader()->setVisible(false);
 
-    matchesTable->setRowCount(static_cast<int>(matches.size()));
-    for (int i = 0; i < static_cast<int>(matches.size()); ++i) {
-        const auto &match = matches[static_cast<size_t>(i)];
-        const bool isWhite = match->getWhitePlayer() && match->getWhitePlayer()->getId() == id;
-        auto opponent = isWhite ? match->getBlackPlayer() : match->getWhitePlayer();
-        const bool oppArchived = isArchivedPlayer(opponent);
-        const auto result = match->getResult();
-
-        auto outcome = QStringLiteral("—");
-        auto reason = QStringLiteral("—");
-        if (result.isPlayed()) {
-            if (const double score = isWhite ? result.getWhiteScore() : result.getBlackScore(); score >= 1.0) {
-                outcome = QStringLiteral("победа");
-            } else if (score > 0.0) {
-                outcome = QStringLiteral("ничья");
-            } else {
-                outcome = QStringLiteral("поражение");
-            }
-            reason = extractReasonText(result);
-        }
-
-        QString tournamentLabel = QStringLiteral("—");
-        if (match->getTournamentId() > 0) {
-            if (auto tournament = club.findEventById(match->getTournamentId())) {
-                tournamentLabel = QString::fromStdString(std::string(tournament->getTitle()));
-            } else {
-                tournamentLabel = QStringLiteral("Турнир #%1").arg(match->getTournamentId());
-            }
-        }
-
-        auto *oppItem = makeTableItem(
-            playerNameOrDash(opponent) + (oppArchived ? QStringLiteral(" [архив]") : QString()));
-        styleArchivedItem(oppItem, oppArchived);
-
-        matchesTable->setItem(i, 0, makeCenteredTableItem(QString::fromStdString(match->getDate().toString())));
-        matchesTable->setItem(i, 1, makeCenteredTableItem(isWhite ? QStringLiteral("белые") : QStringLiteral("чёрные")));
-        matchesTable->setItem(i, 2, oppItem);
-        matchesTable->setItem(i, 3, makeCenteredTableItem(outcome));
-        matchesTable->setItem(i, 4, makeCenteredTableItem(reason));
-        matchesTable->setItem(i, 5, makeTableItem(tournamentLabel));
-    }
-
-    configureFixedTable(matchesTable, {155, 85, 195, 125, 150, 145});
+    populatePlayerHistoryTable(matchesTable, club, id, matches);
 
     historyLayout->addWidget(matchesTable, 1);
     subTabs->addTab(historyPage, QStringLiteral("История матчей"));
@@ -326,4 +345,4 @@ void deletePlayer(MainWindow &window, chessClub &club, int id)
     }
 }
 
-} // namespace main_window_players
+}
