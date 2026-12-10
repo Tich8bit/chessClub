@@ -17,7 +17,7 @@
 
 namespace {
 
-QString resolveMemberName(const ChessClub &club, int memberId)
+QString resolveMemberName(const chessClub &club, int memberId)
 {
     if (auto member = club.findPlayerById(memberId)) {
         const QString fullName = QString::fromStdString(member->getFullName()).trimmed();
@@ -28,7 +28,7 @@ QString resolveMemberName(const ChessClub &club, int memberId)
     return QString("ID %1").arg(memberId);
 }
 
-QString buildConflictReason(const ChessClub &club, int memberId, const ScheduleSlot &otherSlot)
+QString buildConflictReason(const chessClub &club, int memberId, const ScheduleSlot &otherSlot)
 {
     const QString name = resolveMemberName(club, memberId);
     const QString eventTitle = otherSlot.label.isEmpty()
@@ -108,7 +108,7 @@ bool ScheduleValidator::intervalsOverlap(std::time_t aStart, std::time_t aEnd,
     return (aStart < bEnd) && (bStart < aEnd);
 }
 
-QVector<ScheduleSlot> ScheduleValidator::collectActiveSlots(const ChessClub &club)
+QVector<ScheduleSlot> ScheduleValidator::collectActiveSlots(const chessClub &club)
 {
     QVector<ScheduleSlot> activeSlots;
 
@@ -155,7 +155,7 @@ QVector<ScheduleSlot> ScheduleValidator::collectActiveSlots(const ChessClub &clu
     return activeSlots;
 }
 
-ScheduleConflict ScheduleValidator::findConflict(const ChessClub &club,
+ScheduleConflict ScheduleValidator::findConflict(const chessClub &club,
                                                const ScheduleSlot &candidate,
                                                const QVector<ScheduleSlot> *precollectedSlots)
 {
@@ -193,7 +193,7 @@ ScheduleConflict ScheduleValidator::findConflict(const ChessClub &club,
     return result;
 }
 
-QVector<ScheduleConflict> ScheduleValidator::findAllConflictsInClub(const ChessClub &club)
+QVector<ScheduleConflict> ScheduleValidator::findAllConflictsInClub(const chessClub &club)
 {
     QVector<ScheduleConflict> conflicts;
     const QVector<ScheduleSlot> activeSlots = collectActiveSlots(club);

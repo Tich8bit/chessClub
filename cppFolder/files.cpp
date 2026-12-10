@@ -95,7 +95,7 @@ std::vector<std::string> parseMovesLine(std::ifstream& ifs, int id, const std::s
 
 } // namespace
 
-void StorageManager::saveState(const std::string& filename, const ChessClub& club) {
+void StorageManager::saveState(const std::string& filename, const chessClub& club) {
     std::ofstream ofs(filename);
     if (!ofs.is_open()) throw InvalidOperationException("не удалось открыть файл для сохранения");
 
@@ -105,7 +105,7 @@ void StorageManager::saveState(const std::string& filename, const ChessClub& clu
     saveMatches(ofs, club);
 }
 
-void StorageManager::savePlayers(std::ofstream& ofs, const ChessClub& club) {
+void StorageManager::savePlayers(std::ofstream& ofs, const chessClub& club) {
     const auto& players = club.getPlayers();
     ofs << players.size() << "\n";
 
@@ -122,7 +122,7 @@ void StorageManager::savePlayers(std::ofstream& ofs, const ChessClub& club) {
     }
 }
 
-void StorageManager::saveEvents(std::ofstream& ofs, const ChessClub& club) {
+void StorageManager::saveEvents(std::ofstream& ofs, const chessClub& club) {
     const auto& events = club.getEvents();
     ofs << events.size() << "\n";
 
@@ -142,7 +142,7 @@ void StorageManager::saveEvents(std::ofstream& ofs, const ChessClub& club) {
     }
 }
 
-void StorageManager::saveMatches(std::ofstream& ofs, const ChessClub& club) {
+void StorageManager::saveMatches(std::ofstream& ofs, const chessClub& club) {
     const auto& matches = club.getMatches();
     ofs << matches.size() << "\n";
 
@@ -165,7 +165,7 @@ void StorageManager::saveMatches(std::ofstream& ofs, const ChessClub& club) {
     }
 }
 
-void StorageManager::loadState(const std::string& filename, ChessClub& club) {
+void StorageManager::loadState(const std::string& filename, chessClub& club) {
     std::ifstream ifs(filename);
     if (!ifs.is_open()) throw InvalidOperationException("не удалось открыть файл для загрузки");
 
@@ -211,7 +211,7 @@ void StorageManager::loadState(const std::string& filename, ChessClub& club) {
     club.recalculateStatistics();
 }
 
-void StorageManager::loadPlayer(std::ifstream& ifs, ChessClub& club, bool withArchive) {
+void StorageManager::loadPlayer(std::ifstream& ifs, chessClub& club, bool withArchive) {
     int id = 0;
     int classical = 0;
     int rapid = 0;
@@ -239,7 +239,7 @@ void StorageManager::loadPlayer(std::ifstream& ifs, ChessClub& club, bool withAr
     club.addPlayer(player);
 }
 
-void StorageManager::loadTournament(std::ifstream& ifs, ChessClub& club, bool withParticipants, bool withArchive) {
+void StorageManager::loadTournament(std::ifstream& ifs, chessClub& club, bool withParticipants, bool withArchive) {
     int id = 0;
     int tc = 0;
     int sysId = 0;
@@ -292,7 +292,7 @@ void StorageManager::loadTournament(std::ifstream& ifs, ChessClub& club, bool wi
     club.addEvent(tournament);
 }
 
-int StorageManager::loadMatch(std::ifstream& ifs, ChessClub& club, bool withTournamentId, bool withMoves, bool withArchive, int prevMatchId) {
+int StorageManager::loadMatch(std::ifstream& ifs, chessClub& club, bool withTournamentId, bool withMoves, bool withArchive, int prevMatchId) {
     const std::string afterInfo = formatMatchContext(prevMatchId);
 
     std::string firstToken;
@@ -369,7 +369,7 @@ int StorageManager::loadMatch(std::ifstream& ifs, ChessClub& club, bool withTour
     return id;
 }
 
-void StorageManager::generateReport(const std::string& reportFilename, const ChessClub& club) {
+void StorageManager::generateReport(const std::string& reportFilename, const chessClub& club) {
     std::ofstream ofs(reportFilename);
     if (!ofs.is_open()) throw InvalidOperationException("не удалось открыть файл для отчёта");
 
@@ -383,7 +383,7 @@ void StorageManager::generateReport(const std::string& reportFilename, const Che
     reportArchive(ofs, club);
 }
 
-void StorageManager::reportPlayers(std::ofstream& ofs, const ChessClub& club) {
+void StorageManager::reportPlayers(std::ofstream& ofs, const chessClub& club) {
     const auto& players = club.getPlayers();
     ofs << "УЧАСТНИКИ (" << players.size() << "):\n";
 
@@ -398,7 +398,7 @@ void StorageManager::reportPlayers(std::ofstream& ofs, const ChessClub& club) {
     ofs << "\n";
 }
 
-void StorageManager::reportEvents(std::ofstream& ofs, const ChessClub& club) {
+void StorageManager::reportEvents(std::ofstream& ofs, const chessClub& club) {
     const auto& events = club.getEvents();
     ofs << "СОБЫТИЯ (" << events.size() << "):\n";
 
@@ -415,7 +415,7 @@ void StorageManager::reportEvents(std::ofstream& ofs, const ChessClub& club) {
     ofs << "\n";
 }
 
-void StorageManager::reportMatches(std::ofstream& ofs, const ChessClub& club) {
+void StorageManager::reportMatches(std::ofstream& ofs, const chessClub& club) {
     const auto& matches = club.getMatches();
     ofs << "ПАРТИИ (" << matches.size() << "):\n";
 
@@ -429,7 +429,7 @@ void StorageManager::reportMatches(std::ofstream& ofs, const ChessClub& club) {
     ofs << "\n";
 }
 
-void StorageManager::reportStandings(std::ofstream& ofs, const ChessClub& club) {
+void StorageManager::reportStandings(std::ofstream& ofs, const chessClub& club) {
     for (const auto& tournament : club.getEvents()) {
         if (!tournament) {
             continue;
@@ -453,7 +453,7 @@ void StorageManager::reportStandings(std::ofstream& ofs, const ChessClub& club) 
     }
 }
 
-void StorageManager::reportArchive(std::ofstream& ofs, const ChessClub& club) {
+void StorageManager::reportArchive(std::ofstream& ofs, const chessClub& club) {
     bool anyArchived = false;
     for (const auto& player : club.getPlayers()) {
         if (player->isArchived()) { anyArchived = true; break; }

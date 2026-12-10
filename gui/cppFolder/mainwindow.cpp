@@ -40,6 +40,7 @@
 #include <QTextEdit>
 #include <QTime>
 #include <QTimeEdit>
+#include <QVariant>
 #include <QVBoxLayout>
 #include <QVector>
 #include <QWidget>
@@ -276,7 +277,7 @@ QString systemNameDisplay(const std::shared_ptr<Tournament> &tournament)
     return raw;
 }
 
-bool findNextFreeTournamentSlot(const ChessClub &club,
+bool findNextFreeTournamentSlot(const chessClub &club,
                                 int whiteId,
                                 int blackId,
                                 Tournament::TimeControl control,
@@ -328,7 +329,7 @@ bool findNextFreeTournamentSlot(const ChessClub &club,
 
 MainWindow::MainWindow(const QString &clubName, QWidget *parent)
     : QMainWindow(parent)
-    , _club(std::make_unique<ChessClub>(clubName.toStdString()))
+    , _club(std::make_unique<chessClub>(clubName.toStdString()))
     , _calendarWeekStart(mondayOfWeek(QDate::currentDate()))
 {
     setWindowTitle(clubName.isEmpty() ? QStringLiteral("chessClub") : clubName);
@@ -407,7 +408,7 @@ void MainWindow::applyStartup(int mode)
 
     if (mode == 1) {
         try {
-            auto loaded = std::make_unique<ChessClub>(std::string(_club->getName()));
+            auto loaded = std::make_unique<chessClub>(std::string(_club->getName()));
             StorageManager::loadState(filePath(STATE_FILE).toStdString(), *loaded);
             _club = std::move(loaded);
             validateNoTimeConflictsInClubOrCrash();
@@ -1066,7 +1067,7 @@ void MainWindow::refreshPlayers()
         ChessTableModel::Row row;
         row.id = player->getId();
         row.muted = false;
-        row.text = {
+        row.text = QStringList{
             QString::number(player->getId()),
             fullName,
             QString::number(c),
@@ -1076,7 +1077,7 @@ void MainWindow::refreshPlayers()
             QString::number(player->getDraws()),
             QString::number(player->getLosses())
         };
-        row.values = {
+        row.values = QVector<QVariant>{
             player->getId(),
             fullName,
             c,
@@ -1116,7 +1117,7 @@ void MainWindow::refreshTournaments()
         ChessTableModel::Row row;
         row.id = tid;
         row.muted = isTournamentFinished(tid) || isTournamentCompleted(tournament);
-        row.text = {
+        row.text = QStringList{
             QString::number(tid),
             titleStr,
             ctrlStr,
@@ -1126,7 +1127,7 @@ void MainWindow::refreshTournaments()
             QString::number(matchCount),
             statusStr
         };
-        row.values = {
+        row.values = QVector<QVariant>{
             tid,
             titleStr,
             ctrlStr,
@@ -1204,8 +1205,12 @@ void MainWindow::refreshMatches()
         row.id = match->getId();
         row.muted = false;
         row.mutedColumns = {false, whiteArchived, blackArchived, false, false, false, false, false};
-        row.text = {QString::number(match->getId()), whiteName, blackName, dateStr, statusStr, resultStr, reasonStr, tournamentStr};
-        row.values = {match->getId(), whiteName, blackName, dateStr, statusStr, resultStr, reasonStr, tid};
+        row.text = QStringList{
+            QString::number(match->getId()), whiteName, blackName, dateStr, statusStr, resultStr, reasonStr, tournamentStr
+        };
+        row.values = QVector<QVariant>{
+            match->getId(), whiteName, blackName, dateStr, statusStr, resultStr, reasonStr, tid
+        };
         rows.push_back(row);
     }
 

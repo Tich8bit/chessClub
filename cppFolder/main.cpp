@@ -4,7 +4,7 @@
 
 int main()
 {
-    ChessClub club("Гамбит");
+    chessClub club("Гамбит");
     std::cout << "Клуб: " << club.getName()
               << ", игроков: " << club.getPlayerCount() << "\n";
     return 0;

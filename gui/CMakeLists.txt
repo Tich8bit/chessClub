@@ -10,6 +10,8 @@ set(CLUB_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../cppFolder/analytics.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../cppFolder/chessboard.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../cppFolder/chessClub.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../cppFolder/clubMatchService.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../cppFolder/clubTournamentService.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../cppFolder/chessgame.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../cppFolder/chessmove.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../cppFolder/chesspiece.cpp

@@ -8,7 +8,7 @@
 
 #include "tournament.h"
 
-class ChessClub;
+class chessClub;
 class ChessBoardWidget;
 class ChessGame;
 class QAction;
@@ -30,7 +30,7 @@ public:
         AutoFlip
     };
 
-    GameDialog(ChessClub *club,
+    GameDialog(chessClub *club,
                int matchId,
                Tournament::TimeControl timeControl = Tournament::TimeControl::Rapid,
                QWidget *parent = nullptr,
@@ -83,7 +83,7 @@ private:
     void selectPieceAt(int square);
     void updateNavigation();
 
-    ChessClub *_club = nullptr;
+    chessClub *_club = nullptr;
     int _matchId = -1;
     Tournament::TimeControl _timeControl = Tournament::TimeControl::Rapid;
     bool _editable = false;

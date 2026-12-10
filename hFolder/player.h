@@ -6,8 +6,10 @@
 
 #include "ratings.h"
 
+class chessClub;
+
 class Player {
-    friend class ChessClub;
+    friend class chessClub;
 
 public:
     Player(int id, std::string_view firstName, std::string_view lastName, std::string_view middleName,

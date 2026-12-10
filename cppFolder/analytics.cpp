@@ -7,7 +7,7 @@
 #include <string_view>
 
 std::map<std::string, std::vector<std::shared_ptr<Player>>, std::less<>>
-ClubAnalytics::groupPlayersByRole(const ChessClub& club)
+ClubAnalytics::groupPlayersByRole(const chessClub& club)
 {
     std::map<std::string, std::vector<std::shared_ptr<Player>>, std::less<>> grouped;
     for (const auto& player : club.getPlayers()) {
@@ -20,7 +20,7 @@ ClubAnalytics::groupPlayersByRole(const ChessClub& club)
 }
 
 std::set<std::string, std::less<>>
-ClubAnalytics::getUniqueEventTitles(const ChessClub& club)
+ClubAnalytics::getUniqueEventTitles(const chessClub& club)
 {
     std::set<std::string, std::less<>> titles;
     for (const auto& tournament : club.getEvents()) {
@@ -33,7 +33,7 @@ ClubAnalytics::getUniqueEventTitles(const ChessClub& club)
 }
 
 std::vector<std::shared_ptr<Player>>
-ClubAnalytics::findTopNByMetric(const ChessClub& club, size_t n)
+ClubAnalytics::findTopNByMetric(const chessClub& club, size_t n)
 {
     std::vector<std::shared_ptr<Player>> players;
     for (const auto& player : club.getPlayers()) {
@@ -54,7 +54,7 @@ ClubAnalytics::findTopNByMetric(const ChessClub& club, size_t n)
 }
 
 std::pair<std::shared_ptr<Player>, std::shared_ptr<Player>>
-ClubAnalytics::findMinMaxMetric(const ChessClub& club)
+ClubAnalytics::findMinMaxMetric(const chessClub& club)
 {
     std::shared_ptr<Player> minPlayer = nullptr;
     std::shared_ptr<Player> maxPlayer = nullptr;
@@ -75,7 +75,7 @@ ClubAnalytics::findMinMaxMetric(const ChessClub& club)
 }
 
 size_t
-ClubAnalytics::countPlayersWithRatingAbove(const ChessClub& club, int minRating)
+ClubAnalytics::countPlayersWithRatingAbove(const chessClub& club, int minRating)
 {
     const auto& items = club.getPlayers().getItems();
     return static_cast<size_t>(std::ranges::count_if(
@@ -86,7 +86,7 @@ ClubAnalytics::countPlayersWithRatingAbove(const ChessClub& club, int minRating)
 }
 
 std::vector<std::shared_ptr<Player>>
-ClubAnalytics::filterPlayersByRole(const ChessClub& club, std::string_view role)
+ClubAnalytics::filterPlayersByRole(const chessClub& club, std::string_view role)
 {
     std::vector<std::shared_ptr<Player>> result;
     for (const auto& player : club.getPlayers()) {
@@ -98,7 +98,7 @@ ClubAnalytics::filterPlayersByRole(const ChessClub& club, std::string_view role)
 }
 
 int
-ClubAnalytics::sumRatings(const ChessClub& club)
+ClubAnalytics::sumRatings(const chessClub& club)
 {
     const auto& items = club.getPlayers().getItems();
     return std::accumulate(
@@ -109,7 +109,7 @@ ClubAnalytics::sumRatings(const ChessClub& club)
 }
 
 std::vector<std::shared_ptr<Player>>
-ClubAnalytics::sortByTwoCriteria(const ChessClub& club)
+ClubAnalytics::sortByTwoCriteria(const chessClub& club)
 {
     std::vector<std::shared_ptr<Player>> players;
     for (const auto& player : club.getPlayers()) {

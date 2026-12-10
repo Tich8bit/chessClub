@@ -66,7 +66,7 @@ std::string formatResultSummary(const MatchResult &res)
     return base;
 }
 
-std::string formatTournamentLine(const ChessClub &club, const Match &match)
+std::string formatTournamentLine(const chessClub &club, const Match &match)
 {
     const int tid = match.getTournamentId();
     if (tid <= 0) {
@@ -123,7 +123,7 @@ void appendMovesSection(std::ostringstream &out, const Match &match)
 
 namespace match_protocol {
 
-std::string buildProtocolText(const ChessClub &club, const Match &match)
+std::string buildProtocolText(const chessClub &club, const Match &match)
 {
     std::ostringstream out;
     out << "========================================\n";
@@ -147,7 +147,7 @@ std::string defaultProtocolFilePath(int matchId)
     return (dir / std::format("match_{}.txt", matchId)).string();
 }
 
-std::string saveMatchProtocol(const ChessClub &club, const Match &match, const std::string &customPath)
+std::string saveMatchProtocol(const chessClub &club, const Match &match, const std::string &customPath)
 {
     const std::string targetStr = customPath.empty() ? defaultProtocolFilePath(match.getId()) : customPath;
     const fs::path targetPath(targetStr);

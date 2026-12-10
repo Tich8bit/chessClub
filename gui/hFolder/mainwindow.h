@@ -11,7 +11,7 @@
 #include "tournament.h"
 
 class ChessTableModel;
-class ChessClub;
+class chessClub;
 class QCloseEvent;
 class QComboBox;
 class QLineEdit;
@@ -86,7 +86,7 @@ private:
     bool isTournamentFinished(int tournamentId) const;
     QString tournamentStatusLabel(int tournamentId) const;
 
-    std::unique_ptr<ChessClub> _club;
+    std::unique_ptr<chessClub> _club;
     QTabWidget *_tabs = nullptr;
     Tab _playersTab;
     Tab _tournamentsTab;

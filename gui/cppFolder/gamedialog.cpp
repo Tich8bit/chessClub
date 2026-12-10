@@ -97,7 +97,7 @@ QString GameDialog::formatSeconds(int seconds)
         .arg(secs, 2, 10, QChar('0'));
 }
 
-GameDialog::GameDialog(ChessClub *club,
+GameDialog::GameDialog(chessClub *club,
                        int matchId,
                        Tournament::TimeControl timeControl,
                        QWidget *parent,

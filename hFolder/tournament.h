@@ -19,8 +19,10 @@ struct Standing {
     double points;
 };
 
+class chessClub;
+
 class Tournament {
-    friend class ChessClub;
+    friend class chessClub;
 
 public:
     enum class TimeControl { Blitz, Rapid, Classic };

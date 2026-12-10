@@ -15,26 +15,26 @@
 class ClubAnalytics {
 public:
     static std::map<std::string, std::vector<std::shared_ptr<Player>>, std::less<>>
-    groupPlayersByRole(const ChessClub& club);
+    groupPlayersByRole(const chessClub& club);
 
     static std::set<std::string, std::less<>>
-    getUniqueEventTitles(const ChessClub& club);
+    getUniqueEventTitles(const chessClub& club);
 
     static std::vector<std::shared_ptr<Player>>
-    findTopNByMetric(const ChessClub& club, size_t n);
+    findTopNByMetric(const chessClub& club, size_t n);
 
     static std::pair<std::shared_ptr<Player>, std::shared_ptr<Player>>
-    findMinMaxMetric(const ChessClub& club);
+    findMinMaxMetric(const chessClub& club);
 
     static size_t
-    countPlayersWithRatingAbove(const ChessClub& club, int minRating);
+    countPlayersWithRatingAbove(const chessClub& club, int minRating);
 
     static std::vector<std::shared_ptr<Player>>
-    filterPlayersByRole(const ChessClub& club, std::string_view role);
+    filterPlayersByRole(const chessClub& club, std::string_view role);
 
     static int
-    sumRatings(const ChessClub& club);
+    sumRatings(const chessClub& club);
 
     static std::vector<std::shared_ptr<Player>>
-    sortByTwoCriteria(const ChessClub& club);
+    sortByTwoCriteria(const chessClub& club);
 };

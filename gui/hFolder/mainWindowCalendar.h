@@ -5,7 +5,7 @@
 
 #include "tournament.h"
 
-class ChessClub;
+class chessClub;
 class MainWindow;
 class QScrollArea;
 class QWidget;
@@ -21,7 +21,7 @@ QWidget *buildCalendarTab(
 
 void refreshCalendar(
     [[maybe_unused]] const MainWindow &window,
-    const ChessClub *club,
+    const chessClub *club,
     QScrollArea *calendarScroll,
     const QWidget *calendarPage,
     QDate &weekStart,

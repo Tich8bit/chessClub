@@ -55,7 +55,7 @@ struct CalendarFilter {
 };
 
 QVector<CalEvent> collectWeekEvents(
-    const ChessClub &club,
+    const chessClub &club,
     const QDate &weekStart,
     const QDate &weekEnd,
     const QMap<int, Tournament::TimeControl> &standaloneMatchControls)
@@ -143,7 +143,7 @@ QLabel *makeEventChip(QWidget *slotCell, const CalEvent &ev)
     return chip;
 }
 
-void syncMemberCombo(QComboBox *memberCombo, const ChessClub &club)
+void syncMemberCombo(QComboBox *memberCombo, const chessClub &club)
 {
     if (!memberCombo) {
         return;
@@ -400,7 +400,7 @@ QWidget *buildCalendarTab(
 
 void refreshCalendar(
     [[maybe_unused]] const MainWindow &window,
-    const ChessClub *club,
+    const chessClub *club,
     QScrollArea *calendarScroll,
     const QWidget *calendarPage,
     QDate &weekStart,

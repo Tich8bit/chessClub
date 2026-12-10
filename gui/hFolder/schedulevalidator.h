@@ -10,7 +10,7 @@
 
 #include "tournament.h"
 
-class ChessClub;
+class chessClub;
 
 enum class ScheduleEventKind {
     Match
@@ -44,13 +44,13 @@ public:
     static bool intervalsOverlap(std::time_t aStart, std::time_t aEnd,
                                 std::time_t bStart, std::time_t bEnd);
 
-    static QVector<ScheduleSlot> collectActiveSlots(const ChessClub &club);
+    static QVector<ScheduleSlot> collectActiveSlots(const chessClub &club);
 
-    static ScheduleConflict findConflict(const ChessClub &club,
+    static ScheduleConflict findConflict(const chessClub &club,
                                          const ScheduleSlot &candidate,
                                          const QVector<ScheduleSlot> *precollectedSlots = nullptr);
 
-    static QVector<ScheduleConflict> findAllConflictsInClub(const ChessClub &club);
+    static QVector<ScheduleConflict> findAllConflictsInClub(const chessClub &club);
 };
 
 #endif // SCHEDULEVALIDATOR_H
