@@ -1,30 +1,73 @@
-cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.16)
 project(chessClub LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+set(CMAKE_AUTOUIC ON)
 
-# ---------------------------------------------------------------
-#  Ядро: доменная логика без Qt. Используется и консолью, и GUI.
-#  main.cpp исключён: у консоли и GUI свои точки входа.
-# ---------------------------------------------------------------
-file(GLOB CORE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/*.cpp")
-list(REMOVE_ITEM CORE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/main.cpp")
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
-add_library(chessCore STATIC ${CORE_SOURCES})
-target_include_directories(chessCore
-    PUBLIC  "${CMAKE_CURRENT_SOURCE_DIR}/hFolder"
-    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party"
+set(CLUB_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/analytics.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/chessboard.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/chessClub.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/clubMatchService.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/clubTournamentService.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/chessgame.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/chessmove.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/chesspiece.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/dateTime.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/elo.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/files.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/match.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/matchResult.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/player.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/ratings.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/tournament.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/tournamentSystem.cpp
 )
 
-# ---------------------------------------------------------------
-#  Консольная версия
-# ---------------------------------------------------------------
-add_executable(chessClub cppFolder/main.cpp)
-target_link_libraries(chessClub PRIVATE chessCore)
+set(GUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/gui)
 
-# ---------------------------------------------------------------
-#  GUI на Qt Widgets
-# ---------------------------------------------------------------
-add_subdirectory(gui)
+set(GUI_SOURCES
+    ${GUI_DIR}/cppFolder/main.cpp
+    ${GUI_DIR}/cppFolder/mainwindow.cpp
+    ${GUI_DIR}/cppFolder/mainWindowPlayers.cpp
+    ${GUI_DIR}/cppFolder/mainWindowTournaments.cpp
+    ${GUI_DIR}/cppFolder/chestablemodel.cpp
+    ${GUI_DIR}/cppFolder/dialogs.cpp
+    ${GUI_DIR}/cppFolder/gamedialog.cpp
+    ${GUI_DIR}/cppFolder/chessboardwidget.cpp
+    ${GUI_DIR}/cppFolder/schedulevalidator.cpp
+    ${GUI_DIR}/cppFolder/mainWindowUiHelpers.cpp
+    ${GUI_DIR}/cppFolder/tournamentDraw.cpp
+    ${GUI_DIR}/cppFolder/mainWindowCalendar.cpp
+    ${GUI_DIR}/cppFolder/matchprotocol.cpp
+)
+
+set(GUI_HEADERS
+    ${GUI_DIR}/hFolder/mainwindow.h
+    ${GUI_DIR}/hFolder/mainWindowPlayers.h
+    ${GUI_DIR}/hFolder/mainWindowTournaments.h
+    ${GUI_DIR}/hFolder/gamedialog.h
+    ${GUI_DIR}/hFolder/chessboardwidget.h
+)
+
+add_executable(chessClubGui
+    ${CLUB_SOURCES}
+    ${GUI_SOURCES}
+    ${GUI_HEADERS}
+)
+
+target_include_directories(chessClubGui PRIVATE
+    ${GUI_DIR}/hFolder
+    ${GUI_DIR}/cppFolder
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder
+    ${CMAKE_CURRENT_SOURCE_DIR}/hFolder
+    ${GUI_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(chessClubGui PRIVATE Qt6::Widgets)

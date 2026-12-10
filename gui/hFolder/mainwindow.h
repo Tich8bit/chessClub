@@ -21,6 +21,14 @@ class QTableView;
 class QTabWidget;
 class QWidget;
 
+struct MainWindowTab {
+    ChessTableModel *model = nullptr;
+    QSortFilterProxyModel *proxy = nullptr;
+    QTableView *view = nullptr;
+    QLineEdit *filter = nullptr;
+    QComboBox *statusFilter = nullptr;
+};
+
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
@@ -34,57 +42,33 @@ public:
     void saveAndExit();
     void openTournamentMatch(QWidget *parent, int tournamentId, int matchId);
     void openStandaloneMatch(int matchId, Tournament::TimeControl control);
-    void openArchiveDialog();
     void refreshAll();
-    void markDirty();
+    void autoPersist();
+    void logAction(const QString &action);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
 
 private slots:
-    void addPlayer();
-    void showPlayerHistory();
-    void showPlayerHistoryForId(int id);
-    void deletePlayer();
-    void addTournament();
-    void finishTournament();
-    void deleteTournament();
-    void enrollPlayer();
-    void enrollPlayerForId(int tournamentId);
-    void showTournamentInfo();
     void addMatch();
     void playMatch();
     void deleteMatch();
     void saveMatchProtocolAction();
     void viewMatchProtocolAction();
-    void makeReport();
-    void viewLog();
 
 private:
-    struct Tab {
-        ChessTableModel *model = nullptr;
-        QSortFilterProxyModel *proxy = nullptr;
-        QTableView *view = nullptr;
-        QLineEdit *filter = nullptr;
-        QComboBox *statusFilter = nullptr;
-    };
+    using Tab = MainWindowTab;
 
     void buildUi();
     QWidget *buildTableTab(Tab &tab, const QStringList &headers, bool withMatchStatusFilter = false);
     QWidget *buildCalendarTab();
-    void refreshPlayers();
-    void refreshTournaments();
     void refreshMatches();
     void refreshCalendar();
     void populateTournamentParticipantsFromMatches();
     void validateNoTimeConflictsInClubOrCrash() const;
     int selectedId(const Tab &tab) const;
-    void autoPersist();
-    void logAction(const QString &action);
     void message(const QString &text);
     void openTextFileDialog(const QString &title, const QString &path);
-    bool isTournamentFinished(int tournamentId) const;
-    QString tournamentStatusLabel(int tournamentId) const;
 
     std::unique_ptr<chessClub> _club;
     QTabWidget *_tabs = nullptr;
