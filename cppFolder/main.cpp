@@ -6,6 +6,6 @@ int main()
 {
     chessClub club("Гамбит");
     std::cout << "Клуб: " << club.getName()
-              << ", игроков: " << club.getPlayerCount() << "\n";
+              << ", игроков: " << club.getPlayers().size() << "\n";
     return 0;
 }

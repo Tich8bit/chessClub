@@ -15,7 +15,7 @@ clubTournamentService::clubTournamentService(chessClub& club)
 
 bool clubTournamentService::enrollPlayer(int tournamentId, int playerId) const
 {
-    auto tournament = _club.findTournamentById(tournamentId);
+    auto tournament = _club.findEventById(tournamentId);
     if (!tournament || tournament->isArchived()) {
         return false;
     }
@@ -40,7 +40,7 @@ bool clubTournamentService::enrollPlayer(int tournamentId, int playerId) const
 
 bool clubTournamentService::withdrawPlayer(int tournamentId, int playerId) const
 {
-    auto tournament = _club.findTournamentById(tournamentId);
+    auto tournament = _club.findEventById(tournamentId);
     if (!tournament) {
         return false;
     }

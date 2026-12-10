@@ -55,8 +55,11 @@
 #include <utility>
 #include <vector>
 
+#include "analytics.h"
 #include "chestablemodel.h"
 #include "chessClub.h"
+#include "clubMatchService.h"
+#include "clubTournamentService.h"
 #include "dialogs.h"
 #include "exceptions/exception.h"
 #include "files.h"
@@ -341,7 +344,7 @@ MainWindow::MainWindow(const QString &clubName, QWidget *parent)
 
     statusBar()->showMessage(QStringLiteral("Клуб: %1 · участников: %2")
                                  .arg(QString::fromStdString(std::string(_club->getName())))
-                                 .arg(_club->getPlayerCount()));
+                                 .arg(_club->getPlayers().size()));
 }
 
 MainWindow::MainWindow(QWidget *parent)
@@ -443,7 +446,7 @@ void MainWindow::populateTournamentParticipantsFromMatches()
         if (!match || match->getTournamentId() <= 0) {
             continue;
         }
-        auto tournament = _club->findTournamentById(match->getTournamentId());
+        auto tournament = _club->findEventById(match->getTournamentId());
         if (!tournament) {
             continue;
         }
@@ -532,7 +535,7 @@ bool MainWindow::isTournamentFinished(int tournamentId) const
 
 QString MainWindow::tournamentStatusLabel(int tournamentId) const
 {
-    if (const auto t = _club ? _club->findTournamentById(tournamentId) : nullptr;
+    if (const auto t = _club ? _club->findEventById(tournamentId) : nullptr;
         t && isTournamentCompleted(t)) {
         return QStringLiteral("Завершён");
     }
@@ -730,7 +733,7 @@ void MainWindow::buildUi()
                 return;
             }
             const int id = playersTable->item(row, 0)->data(Qt::UserRole).toInt();
-            if (_club->unarchivePlayer(id)) {
+            if (ClubAnalytics::unarchivePlayer(*_club, id)) {
                 logAction(QStringLiteral("восстановлен из архива игрок ID=%1").arg(id));
                 autoPersist();
                 refreshAll();
@@ -954,7 +957,7 @@ void MainWindow::openArchiveDialog()
 
 void MainWindow::openTournamentMatch(QWidget *parent, int tournamentId, int matchId)
 {
-    auto tournament = _club ? _club->findTournamentById(tournamentId) : nullptr;
+    auto tournament = _club ? _club->findEventById(tournamentId) : nullptr;
     auto match = _club ? _club->findMatchById(matchId) : nullptr;
     if (!tournament || !match) {
         QMessageBox::information(parent, QStringLiteral("Партия"), QStringLiteral("Партия не найдена."));
@@ -1283,7 +1286,7 @@ void MainWindow::showPlayerHistoryForId(int id)
         return;
     }
 
-    const auto matches = _club->matchesOfPlayer(id);
+    const auto matches = ClubAnalytics::matchesOfPlayer(*_club, id);
 
     QDialog dialog(this);
     dialog.setWindowTitle(QStringLiteral("Игрок: %1").arg(QString::fromStdString(player->getFullName())));
@@ -1343,7 +1346,7 @@ void MainWindow::showPlayerHistoryForId(int id)
 
         QString tournamentLabel = QStringLiteral("—");
         if (match->getTournamentId() > 0) {
-            if (auto tournament = _club->findTournamentById(match->getTournamentId())) {
+            if (auto tournament = _club->findEventById(match->getTournamentId())) {
                 tournamentLabel = toQString(tournament->getTitle());
             } else {
                 tournamentLabel = QStringLiteral("Турнир #%1").arg(match->getTournamentId());
@@ -1474,7 +1477,7 @@ void MainWindow::finishTournament()
         return;
     }
 
-    auto tournament = _club->findTournamentById(tournamentId);
+    auto tournament = _club->findEventById(tournamentId);
     if (!tournament) {
         message(QStringLiteral("Турнир не найден."));
         return;
@@ -1527,7 +1530,7 @@ void MainWindow::deleteTournament()
         return;
     }
 
-    auto tournament = _club->findTournamentById(id);
+    auto tournament = _club->findEventById(id);
     if (!tournament) {
         message(QStringLiteral("Турнир не найден."));
         return;
@@ -1573,7 +1576,7 @@ void MainWindow::enrollPlayerForId(int tournamentId)
         return;
     }
 
-    auto tournament = _club->findTournamentById(tournamentId);
+    auto tournament = _club->findEventById(tournamentId);
     if (!tournament || tournament->isArchived()) {
         message(QStringLiteral("Турнир не найден или в архиве."));
         return;
@@ -1668,7 +1671,7 @@ void MainWindow::enrollPlayerForId(int tournamentId)
             return;
         }
         const int playerId = combo->currentData().toInt();
-        if (_club->enrollPlayer(tournamentId, playerId)) {
+        if (_club->tournamentsService().enrollPlayer(tournamentId, playerId)) {
             logAction(QStringLiteral("запись игрока %1 на турнир %2").arg(playerId).arg(tournamentId));
             autoPersist();
             refreshAll();
@@ -1685,7 +1688,7 @@ void MainWindow::enrollPlayerForId(int tournamentId)
             return;
         }
         const int playerId = currentList->currentItem()->data(Qt::UserRole).toInt();
-        if (_club->withdrawPlayer(tournamentId, playerId)) {
+        if (_club->tournamentsService().withdrawPlayer(tournamentId, playerId)) {
             logAction(QStringLiteral("снятие игрока %1 с турнира %2").arg(playerId).arg(tournamentId));
             autoPersist();
             refreshAll();
@@ -1706,7 +1709,7 @@ void MainWindow::showTournamentInfo()
         return;
     }
 
-    auto tournament = _club->findTournamentById(tournamentId);
+    auto tournament = _club->findEventById(tournamentId);
     if (!tournament) {
         message(QStringLiteral("Турнир не найден."));
         return;
@@ -2093,7 +2096,7 @@ void MainWindow::showTournamentInfo()
             }
 
             const int newMatchId = _club->nextMatchId();
-            if (_club->createMatchInTournament(newMatchId, tournamentId, wId, bId, dt)) {
+            if (_club->matchesService().createMatchInTournament(newMatchId, tournamentId, wId, bId, dt)) {
                 if (auto created = _club->findMatchById(newMatchId)) {
                     created->setTournamentId(tournamentId);
                 }
@@ -2396,7 +2399,7 @@ void MainWindow::addMatch()
             message(QStringLiteral("Игроки не найдены."));
             return;
         }
-        _club->createMatch(id, white, black, date);
+        _club->matchesService().createMatch(id, white, black, date);
         standaloneMatchControls().insert(id, chosenControl);
 
         logAction(QStringLiteral("создана партия вне турнира ID=%1").arg(id));
@@ -2433,7 +2436,7 @@ void MainWindow::playMatch()
 
     Tournament::TimeControl control = Tournament::TimeControl::Rapid;
     if (match->getTournamentId() > 0) {
-        if (auto tournament = _club->findTournamentById(match->getTournamentId())) {
+        if (auto tournament = _club->findEventById(match->getTournamentId())) {
             control = tournament->getTimeControl();
         }
     } else if (standaloneMatchControls().contains(id)) {
@@ -2446,7 +2449,7 @@ void MainWindow::playMatch()
     ensureMatchHasReason(match);
 
     if (!readOnly && match->getTournamentId() > 0) {
-        if (auto tournament = _club->findTournamentById(match->getTournamentId())) {
+        if (auto tournament = _club->findEventById(match->getTournamentId())) {
             if (isTournamentCompleted(tournament) && !eloAppliedTournaments().contains(tournament->getId())) {
                 applyTournamentEloIfCompleted(tournament);
                 logAction(QStringLiteral("начислен/списан ELO за завершение турнира ID=%1").arg(tournament->getId()));

@@ -73,7 +73,7 @@ std::string formatTournamentLine(const chessClub &club, const Match &match)
         return "Вне турнира";
     }
 
-    auto tournament = club.findTournamentById(tid);
+    auto tournament = club.findEventById(tid);
     if (!tournament) {
         return std::format("Турнир #{}", tid);
     }

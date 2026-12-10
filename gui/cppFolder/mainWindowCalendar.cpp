@@ -77,7 +77,7 @@ QVector<CalEvent> collectWeekEvents(
         Tournament::TimeControl ctrl = Tournament::TimeControl::Rapid;
         const bool isTourneyMatch = (match->getTournamentId() > 0);
         if (isTourneyMatch) {
-            if (auto t = club.findTournamentById(match->getTournamentId())) {
+            if (auto t = club.findEventById(match->getTournamentId())) {
                 ctrl = t->getTimeControl();
             }
         } else if (standaloneMatchControls.contains(match->getId())) {

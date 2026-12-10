@@ -132,7 +132,7 @@ std::string clubMatchService::findTimeConflict(int playerId, std::time_t startTi
 
         Tournament::TimeControl ctrl = Tournament::TimeControl::Rapid;
         if (match->getTournamentId() > 0) {
-            if (auto t = _club.findTournamentById(match->getTournamentId())) {
+            if (auto t = _club.findEventById(match->getTournamentId())) {
                 ctrl = t->getTimeControl();
             }
         }
@@ -175,7 +175,7 @@ void clubMatchService::createMatch(int id, std::shared_ptr<Player> white, std::s
 
 bool clubMatchService::createMatchInTournament(int matchId, int tournamentId, int whiteId, int blackId, const DateTime& date) const
 {
-    auto tournament = _club.findTournamentById(tournamentId);
+    auto tournament = _club.findEventById(tournamentId);
     if (!tournament || tournament->isArchived()) {
         return false;
     }
@@ -224,7 +224,7 @@ void clubMatchService::applyElo(const Match& match, int kOverride) const
     int k = 20;
     Elo::Discipline discipline = Elo::Discipline::Classical;
 
-    if (auto tournament = _club.findTournamentById(match.getTournamentId())) {
+    if (auto tournament = _club.findEventById(match.getTournamentId())) {
         using enum Tournament::TimeControl;
         switch (tournament->getTimeControl()) {
         case Blitz:

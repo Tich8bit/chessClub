@@ -361,7 +361,7 @@ int StorageManager::loadMatch(std::ifstream& ifs, chessClub& club, bool withTour
     club.addMatch(match);
 
     if (tournamentId > 0) {
-        if (auto tournament = club.findTournamentById(tournamentId)) {
+        if (auto tournament = club.findEventById(tournamentId)) {
             *tournament += match;
         }
     }

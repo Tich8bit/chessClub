@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "chessClub.h"
+#include "match.h"
 #include "player.h"
 
 class ClubAnalytics {
@@ -37,4 +38,21 @@ public:
 
     static std::vector<std::shared_ptr<Player>>
     sortByTwoCriteria(const chessClub& club);
+
+    static std::vector<std::shared_ptr<Player>>
+    sortedPlayers(const chessClub& club, SortKey key, bool ascending = true);
+
+    static std::vector<std::shared_ptr<Match>>
+    matchesOfPlayer(const chessClub& club, int playerId);
+
+    static bool archivePlayer(const chessClub& club, int id);
+    static bool unarchivePlayer(const chessClub& club, int id);
+    static bool archiveEvent(const chessClub& club, int id);
+    static bool unarchiveEvent(const chessClub& club, int id);
+    static bool archiveMatch(const chessClub& club, int id);
+    static bool unarchiveMatch(const chessClub& club, int id);
+
+    static void printAllPlayers(const chessClub& club);
+    static void printAllEvents(const chessClub& club);
+    static void printAllMatches(const chessClub& club);
 };

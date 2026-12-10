@@ -128,7 +128,7 @@ QVector<ScheduleSlot> ScheduleValidator::collectActiveSlots(const chessClub &clu
 
         Tournament::TimeControl ctrl = Tournament::TimeControl::Rapid;
         if (match->getTournamentId() > 0) {
-            if (auto tour = club.findTournamentById(match->getTournamentId())) {
+            if (auto tour = club.findEventById(match->getTournamentId())) {
                 ctrl = tour->getTimeControl();
             }
         }

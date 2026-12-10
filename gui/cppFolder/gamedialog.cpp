@@ -22,6 +22,7 @@
 #include "chessClub.h"
 #include "chessboardwidget.h"
 #include "chessgame.h"
+#include "clubMatchService.h"
 #include "exceptions/exception.h"
 #include "match.h"
 #include "matchResult.h"
@@ -474,7 +475,7 @@ void GameDialog::onClockTick()
 
         const bool whiteTimedOut = (_whiteSecondsLeft <= 0);
         if (_club) {
-            _club->flagMatchByTimeout(_matchId, whiteTimedOut);
+            _club->matchesService().flagMatchByTimeout(_matchId, whiteTimedOut);
         }
         _editable = false;
         clearSelection();
@@ -731,7 +732,7 @@ void GameDialog::handleTargetClick(int square)
 
         try {
             if (_club) {
-                _club->playMove(_matchId, uci.toStdString());
+                _club->matchesService().playMove(_matchId, uci.toStdString());
             }
         } catch (const ChessException &e) {
             QMessageBox::warning(this, "Ход", e.what());
@@ -780,7 +781,7 @@ void GameDialog::onSquareClicked(int square)
 
 void GameDialog::undoMove()
 {
-    if (_club && _club->undoMove(_matchId)) {
+    if (_club && _club->matchesService().undoMove(_matchId)) {
         clearSelection();
         refresh();
     }
@@ -809,7 +810,7 @@ void GameDialog::resign()
     }
 
     if (_club) {
-        _club->resignMatch(_matchId, whiteResigns);
+        _club->matchesService().resignMatch(_matchId, whiteResigns);
     }
     clearSelection();
     refresh();
@@ -830,7 +831,7 @@ void GameDialog::drawAgree()
     }
 
     if (_club) {
-        _club->agreeDraw(_matchId);
+        _club->matchesService().agreeDraw(_matchId);
     }
     clearSelection();
     refresh();
