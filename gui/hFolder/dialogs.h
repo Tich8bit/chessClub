@@ -100,7 +100,7 @@ class ResultDialog : public QDialog
 public:
     explicit ResultDialog(QWidget *parent = nullptr);
 
-    int result() const noexcept { return m_resultVal; }
+    int resultCode() const noexcept { return m_resultVal; }
     int reason() const noexcept { return m_reasonVal; }
 
 private:
