@@ -3,6 +3,23 @@
 #include <QColor>
 #include <QFont>
 
+#include <type_traits>
+#include <utility>
+
+namespace {
+
+template <typename Enum>
+constexpr auto toUnderlyingValue(Enum e) noexcept
+{
+#if __cplusplus >= 202302L
+    return std::to_underlying(e);
+#else
+    return static_cast<std::underlying_type_t<Enum>>(e);
+#endif
+}
+
+} // namespace
+
 ChessTableModel::ChessTableModel(QObject *parent)
     : QAbstractTableModel(parent)
 {
@@ -42,7 +59,7 @@ QVariant ChessTableModel::data(const QModelIndex &index, int role) const
         return r.text.at(col);
     }
 
-    if (role == static_cast<int>(Roles::SortRole)) {
+    if (role == static_cast<int>(toUnderlyingValue(Roles::SortRole))) {
         if (col < r.values.size()) {
             return r.values.at(col);
         }

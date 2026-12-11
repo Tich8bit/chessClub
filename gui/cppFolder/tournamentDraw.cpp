@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <ranges>
+#include <type_traits>
 #include <utility>
 
 #include "elo.h"
@@ -14,6 +15,16 @@
 #include "tournamentSystem.h"
 
 namespace {
+
+template <typename Enum>
+constexpr auto toUnderlying(Enum e) noexcept
+{
+#if __cplusplus >= 202302L
+    return std::to_underlying(e);
+#else
+    return static_cast<std::underlying_type_t<Enum>>(e);
+#endif
+}
 
 struct SwissEntry {
     int id = -1;
@@ -566,7 +577,7 @@ void applyTournamentEloIfCompleted(const std::shared_ptr<Tournament> &tournament
     QMap<int, int> initialRating;
 
     const auto disc = disciplineForControl(tournament->getTimeControl());
-    const auto k = Elo::kFactor(static_cast<int>(tournament->getTimeControl()));
+    const auto k = Elo::kFactor(static_cast<int>(toUnderlying(tournament->getTimeControl())));
 
     for (const auto &player : tournament->getParticipants()) {
         if (!player) {
@@ -619,4 +630,4 @@ void applyTournamentEloIfCompleted(const std::shared_ptr<Tournament> &tournament
     eloAppliedTournaments().insert(tid);
 }
 
-} // namespace tournament_draw
+}
