@@ -256,7 +256,7 @@ void MainWindow::applyStartup(int mode)
     refreshAll();
 }
 
-void MainWindow::populateTournamentParticipantsFromMatches()
+void MainWindow::populateTournamentParticipantsFromMatches() const
 {
     if (!_club) {
         return;

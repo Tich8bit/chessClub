@@ -61,7 +61,7 @@ private:
     void refreshMatches();
     void refreshCalendar();
     void syncLoadedTournamentState();
-    void populateTournamentParticipantsFromMatches();
+    void populateTournamentParticipantsFromMatches() const;
     void validateNoTimeConflictsInClubOrCrash() const;
     int selectedId(const Tab &tab) const;
     void message(const QString &text);

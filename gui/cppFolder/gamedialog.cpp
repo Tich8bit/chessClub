@@ -406,10 +406,10 @@ void GameDialog::updateClocks()
     _ui.whiteClock->setText(QStringLiteral("Белые: %1").arg(formatSeconds(_clock.whiteSec)));
     _ui.blackClock->setText(QStringLiteral("Чёрные: %1").arg(formatSeconds(_clock.blackSec)));
 
-    const QString activeStyle = QStringLiteral(
+    const auto activeStyle = QStringLiteral(
         "background-color: #464259; border: 2px solid #d2b2d1; border-radius: 10px; "
         "padding: 8px 10px; font-weight: 700; font-size: 14px; color: #ffffff;");
-    const QString idleStyle = QStringLiteral(
+    const auto idleStyle = QStringLiteral(
         "background-color: #383b48; border: 1px solid #525669; border-radius: 10px; "
         "padding: 8px 10px; font-weight: 600; font-size: 14px; color: #d6d4e2;");
 
@@ -551,7 +551,7 @@ void GameDialog::updateStatusLabel(const std::vector<std::string> &history)
     }
 
     if (_game->isOver()) {
-        QString resultText = QStringLiteral("Партия окончена.");
+        auto resultText = QStringLiteral("Партия окончена.");
         if (match && match->getResult().isPlayed()) {
             resultText = QStringLiteral("Партия окончена: %1.")
                              .arg(QString::fromStdString(match->getResult().toDetailedString()));
@@ -793,7 +793,7 @@ void GameDialog::stepPly(int delta)
     if (!_game) {
         return;
     }
-    const int total = static_cast<int>(_game->history().size());
+    const auto total = static_cast<int>(_game->history().size());
     const int nextPly = std::clamp(_ply + delta, 0, total);
     if (nextPly != _ply) {
         _ply = nextPly;
