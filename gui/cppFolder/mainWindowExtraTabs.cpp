@@ -101,8 +101,8 @@ bool restoreArchivedPlayer(MainWindow &win, const chessClub *club, int playerId)
     if (!club || playerId <= 0) {
         return false;
     }
-    auto *targetClub = const_cast<chessClub *>(club);
-    if (!ClubAnalytics::unarchivePlayer(*targetClub, playerId)) {
+    if (const auto *targetClub = club;
+        !ClubAnalytics::unarchivePlayer(*const_cast<chessClub *>(targetClub), playerId)) {
         return false;
     }
     win.logAction(QStringLiteral("восстановлен из архива игрок ID=%1").arg(playerId));
@@ -320,4 +320,4 @@ void openTextFileDialog(MainWindow &win, const QString &title, const QString &pa
     dialog.exec();
 }
 
-} // namespace main_window_extra_tabs
+}
