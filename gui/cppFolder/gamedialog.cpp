@@ -25,6 +25,7 @@
 #include "clubMatchService.h"
 #include "exceptions/exception.h"
 #include "gameDialogHelpers.h"
+#include "gameDialogReplay.h"
 #include "match.h"
 #include "matchResult.h"
 
@@ -77,6 +78,7 @@ GameDialog::GameDialog(chessClub *club,
     , _club(club)
     , _matchId(matchId)
     , _timeControl(timeControl)
+    , _replay(new GameReplayController(this))
 {
     const auto match = _club ? _club->findMatchById(_matchId) : nullptr;
     _game = match ? match->game() : nullptr;
@@ -100,7 +102,9 @@ GameDialog::~GameDialog()
     if (_clock.clockTimer) {
         _clock.clockTimer->stop();
     }
-    stopAutoPlay();
+    if (_replay) {
+        _replay->stopAutoPlay();
+    }
 }
 
 void GameDialog::buildDialogUi()
@@ -246,9 +250,15 @@ QMenu::item:selected { background-color: #9f7e9e; color: #ffffff; }
     _clock.clockTimer->setInterval(1000);
     connect(_clock.clockTimer, &QTimer::timeout, this, &GameDialog::onClockTick);
 
-    _clock.autoTimer = makeOwned<QTimer>(this);
-    _clock.autoTimer->setInterval(_controls.interval->currentData().toInt());
-    connect(_clock.autoTimer, &QTimer::timeout, this, &GameDialog::onAutoPlayTick);
+    _replay->setWidgets(GameReplayController::Widgets{
+        _controls.start, _controls.prev, _controls.next, _controls.end,
+        _controls.autoPlay, _controls.interval
+    });
+
+    connect(_replay, &GameReplayController::stateChanged, this, [this]() {
+        _ply = _replay->ply();
+        refresh();
+    });
 
     connect(_ui.board, &ChessBoardWidget::squareClicked, this, &GameDialog::onSquareClicked);
     connect(_controls.undo, &QPushButton::clicked, this, &GameDialog::undoMove);
@@ -256,12 +266,12 @@ QMenu::item:selected { background-color: #9f7e9e; color: #ffffff; }
     connect(_controls.draw, &QPushButton::clicked, this, &GameDialog::drawAgree);
     connect(closeButton, &QPushButton::clicked, this, &GameDialog::close);
 
-    connect(_controls.start, &QPushButton::clicked, this, [this]() { jumpToPly(false); });
-    connect(_controls.prev, &QPushButton::clicked, this, [this]() { stepPly(-1); });
-    connect(_controls.next, &QPushButton::clicked, this, [this]() { stepPly(1); });
-    connect(_controls.end, &QPushButton::clicked, this, [this]() { jumpToPly(true); });
-    connect(_controls.autoPlay, &QPushButton::clicked, this, &GameDialog::toggleAutoPlay);
-    connect(_controls.interval, &QComboBox::currentIndexChanged, this, &GameDialog::onAutoIntervalChanged);
+    connect(_controls.start, &QPushButton::clicked, _replay, [this]() { _replay->jumpToPly(false); });
+    connect(_controls.prev, &QPushButton::clicked, _replay, [this]() { _replay->stepPly(-1); });
+    connect(_controls.next, &QPushButton::clicked, _replay, [this]() { _replay->stepPly(1); });
+    connect(_controls.end, &QPushButton::clicked, _replay, [this]() { _replay->jumpToPly(true); });
+    connect(_controls.autoPlay, &QPushButton::clicked, _replay, &GameReplayController::toggleAutoPlay);
+    connect(_controls.interval, &QComboBox::currentIndexChanged, _replay, &GameReplayController::onAutoIntervalChanged);
     connect(_ui.moveList, &QListWidget::currentRowChanged, this, &GameDialog::onMoveActivated);
 }
 
@@ -312,79 +322,13 @@ void GameDialog::closeEvent(QCloseEvent *event)
         event->ignore();
         return;
     }
-    stopAutoPlay();
+    if (_replay) {
+        _replay->stopAutoPlay();
+    }
     if (_clock.clockTimer) {
         _clock.clockTimer->stop();
     }
     QDialog::closeEvent(event);
-}
-
-void GameDialog::stopAutoPlay()
-{
-    _clock.autoPlaying = false;
-    if (_clock.autoTimer && _clock.autoTimer->isActive()) {
-        _clock.autoTimer->stop();
-    }
-    if (_controls.autoPlay) {
-        _controls.autoPlay->setText(QStringLiteral("Авто"));
-    }
-}
-
-void GameDialog::toggleAutoPlay()
-{
-    if (_editable || !_game) {
-        return;
-    }
-
-    if (_clock.autoPlaying) {
-        stopAutoPlay();
-        return;
-    }
-
-    const auto total = static_cast<int>(_game->history().size());
-    if (total == 0) {
-        return;
-    }
-
-    if (_ply >= total) {
-        _ply = 0;
-        refresh();
-    }
-
-    _clock.autoPlaying = true;
-    _controls.autoPlay->setText(QStringLiteral("Пауза"));
-    if (_clock.autoTimer) {
-        _clock.autoTimer->setInterval(_controls.interval ? _controls.interval->currentData().toInt() : 1000);
-        _clock.autoTimer->start();
-    }
-}
-
-void GameDialog::onAutoPlayTick()
-{
-    if (_editable || !_game || !_clock.autoPlaying) {
-        stopAutoPlay();
-        return;
-    }
-
-    const auto total = static_cast<int>(_game->history().size());
-    if (_ply < total) {
-        ++_ply;
-        refresh();
-    }
-
-    if (_ply >= total) {
-        stopAutoPlay();
-    }
-}
-
-void GameDialog::onAutoIntervalChanged([[maybe_unused]] int index)
-{
-    if (!_controls.interval || !_clock.autoTimer) {
-        return;
-    }
-    if (const int ms = _controls.interval->currentData().toInt(); ms > 0) {
-        _clock.autoTimer->setInterval(ms);
-    }
 }
 
 void GameDialog::updateClocks()
@@ -401,7 +345,7 @@ void GameDialog::updateClocks()
     }
 
     const bool activeWhite = !_clock.flagged && _game && !_game->isOver() && _game->whiteToMove();
-    const bool activeBlack = !_clock.flagged && _game && !_game->isOver() && !_game->whiteToMove();
+    const bool activeBlack = !_clock.flagged && _game && !_game->isOver() && _game->whiteToMove();
 
     _ui.whiteClock->setText(QStringLiteral("Белые: %1").arg(formatSeconds(_clock.whiteSec)));
     _ui.blackClock->setText(QStringLiteral("Чёрные: %1").arg(formatSeconds(_clock.blackSec)));
@@ -541,7 +485,8 @@ void GameDialog::updateStatusLabel(const std::vector<std::string> &history)
             result = QStringLiteral(" · результат: %1")
                          .arg(QString::fromStdString(match->getResult().toDetailedString()));
         }
-        const QString autoTag = _clock.autoPlaying ? QStringLiteral(" · автопросмотр") : QString();
+        const bool autoPlaying = _replay && _replay->isAutoPlaying();
+        const QString autoTag = autoPlaying ? QStringLiteral(" · автопросмотр") : QString();
         _ui.status->setText(QStringLiteral("Просмотр: ход %1 из %2%3%4")
                                 .arg(_ply)
                                 .arg(history.size())
@@ -582,6 +527,10 @@ void GameDialog::refresh()
     }
     _ply = std::clamp(_ply, 0, static_cast<int>(history.size()));
 
+    if (_replay) {
+        _replay->setState(_game, _ply, _editable);
+    }
+
     _viewGame = _editable ? _game : buildReplayGame(*_game, _ply);
     _ui.board->setGame(_viewGame.get());
 
@@ -597,32 +546,9 @@ void GameDialog::refresh()
 
     updateClocks();
     syncClockTimer();
-    updateNavigation();
-}
-
-void GameDialog::updateNavigation()
-{
-    if (!_game) {
-        return;
+    if (_replay) {
+        _replay->updateNavigation();
     }
-
-    const auto total = static_cast<int>(_game->history().size());
-    const bool reviewButtons = !_editable;
-
-    _controls.start->setEnabled(reviewButtons && _ply > 0);
-    _controls.prev->setEnabled(reviewButtons && _ply > 0);
-    _controls.next->setEnabled(reviewButtons && _ply < total);
-    _controls.end->setEnabled(reviewButtons && _ply < total);
-
-    _controls.start->setVisible(reviewButtons);
-    _controls.prev->setVisible(reviewButtons);
-    _controls.next->setVisible(reviewButtons);
-    _controls.end->setVisible(reviewButtons);
-
-    _controls.autoPlay->setVisible(reviewButtons);
-    _controls.interval->setVisible(reviewButtons);
-    _controls.autoPlay->setEnabled(reviewButtons && total > 0);
-    _controls.interval->setEnabled(reviewButtons);
 }
 
 void GameDialog::clearSelection()
@@ -787,37 +713,15 @@ void GameDialog::drawAgree()
     refresh();
 }
 
-void GameDialog::stepPly(int delta)
-{
-    stopAutoPlay();
-    if (!_game) {
-        return;
-    }
-    const auto total = static_cast<int>(_game->history().size());
-    const int nextPly = std::clamp(_ply + delta, 0, total);
-    if (nextPly != _ply) {
-        _ply = nextPly;
-        refresh();
-    }
-}
-
-void GameDialog::jumpToPly(bool toEndPos)
-{
-    stopAutoPlay();
-    if (!_game) {
-        return;
-    }
-    _ply = toEndPos ? static_cast<int>(_game->history().size()) : 0;
-    refresh();
-}
-
 void GameDialog::onMoveActivated(int row)
 {
     if (_editable || !_game || row < 0) {
         return;
     }
 
-    stopAutoPlay();
+    if (_replay) {
+        _replay->stopAutoPlay();
+    }
     _ply = row + 1;
     refresh();
 }

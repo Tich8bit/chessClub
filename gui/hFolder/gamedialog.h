@@ -13,6 +13,7 @@
 class chessClub;
 class ChessBoardWidget;
 class ChessGame;
+class GameReplayController;
 class QAction;
 class QCloseEvent;
 class QComboBox;
@@ -48,13 +49,6 @@ private slots:
     void resign();
     void drawAgree();
     void onClockTick();
-
-    void stepPly(int delta);
-    void jumpToPly(bool toEndPos);
-    void toggleAutoPlay();
-    void onAutoPlayTick();
-    void onAutoIntervalChanged([[maybe_unused]] int index);
-
     void onMoveActivated(int row);
     void applyOrientationMode(OrientationMode mode);
 
@@ -64,8 +58,6 @@ private:
         int blackSec = 600;
         bool flagged = false;
         QTimer *clockTimer = nullptr;
-        QTimer *autoTimer = nullptr;
-        bool autoPlaying = false;
     };
 
     struct BoardUi {
@@ -101,13 +93,11 @@ private:
     void updateStatusLabel(const std::vector<std::string> &history);
     void updateClocks();
     void syncClockTimer();
-    void stopAutoPlay();
     void clearSelection();
     QString askPromotion();
     QString findUciMove(int targetSquare) const;
     void handleTargetClick(int square);
     void selectPieceAt(int square);
-    void updateNavigation();
 
     chessClub *_club = nullptr;
     int _matchId = -1;
@@ -122,6 +112,7 @@ private:
     std::shared_ptr<ChessGame> _game;
     std::shared_ptr<ChessGame> _viewGame;
 
+    GameReplayController *_replay = nullptr;
     ClockState _clock;
     BoardUi _ui;
     ControlsUi _controls;

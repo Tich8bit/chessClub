@@ -40,6 +40,7 @@ set(GUI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/dialogs.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/gamedialog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/gameDialogHelpers.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/gameDialogReplay.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/chessboardwidget.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/schedulevalidator.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/mainWindowUiHelpers.cpp
@@ -56,6 +57,7 @@ set(GUI_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/mainWindowTournaments.h
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/gamedialog.h
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/gameDialogHelpers.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/gameDialogReplay.h
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/chessboardwidget.h
 )
 
