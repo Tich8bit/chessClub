@@ -19,7 +19,6 @@
 
 #include <memory>
 
-#include "analytics.h"
 #include "chessClub.h"
 #include "exceptions/exception.h"
 #include "files.h"
@@ -96,22 +95,6 @@ int selectedArchivedPlayerId(MainWindow &win, const QTableWidget *table)
     return table->item(row, 0)->data(Qt::UserRole).toInt();
 }
 
-bool restoreArchivedPlayer(MainWindow &win, const chessClub *club, int playerId)
-{
-    if (!club || playerId <= 0) {
-        return false;
-    }
-    if (const auto *targetClub = club;
-        !ClubAnalytics::unarchivePlayer(*const_cast<chessClub *>(targetClub), playerId)) {
-        return false;
-    }
-    win.logAction(QStringLiteral("восстановлен из архива игрок ID=%1").arg(playerId));
-    win.autoPersist();
-    win.refreshAll();
-    win.statusBar()->showMessage(QStringLiteral("Игрок ID %1 восстановлен.").arg(playerId), 4000);
-    return true;
-}
-
 void buildArchiveTab(MainWindow &win, const chessClub *club, QTabWidget &tabs)
 {
     auto *playersTable = makeManaged<QTableWidget>();
@@ -142,12 +125,10 @@ void buildArchiveTab(MainWindow &win, const chessClub *club, QTabWidget &tabs)
     });
 
     QObject::connect(restoreBtn, &QPushButton::clicked, &win,
-                     [&win, club, playersTable]() {
-        if (!club) {
-            return;
+                     [&win, playersTable]() {
+        if (const int id = selectedArchivedPlayerId(win, playersTable); id > 0) {
+            win.restoreArchivedPlayer(id);
         }
-        const int id = selectedArchivedPlayerId(win, playersTable);
-        restoreArchivedPlayer(win, club, id);
     });
 
     tabs.addTab(page, QStringLiteral("Архив"));

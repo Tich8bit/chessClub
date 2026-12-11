@@ -32,6 +32,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "analytics.h"
 #include "chestablemodel.h"
 #include "chessClub.h"
 #include "exceptions/exception.h"
@@ -565,6 +566,18 @@ void MainWindow::openStandaloneMatch(int matchId, Tournament::TimeControl contro
     dlg.exec();
     autoPersist();
     refreshAll();
+}
+
+bool MainWindow::restoreArchivedPlayer(int playerId)
+{
+    if (!_club || playerId <= 0 || !ClubAnalytics::unarchivePlayer(*_club, playerId)) {
+        return false;
+    }
+    logAction(QStringLiteral("восстановлен из архива игрок ID=%1").arg(playerId));
+    autoPersist();
+    refreshAll();
+    statusBar()->showMessage(QStringLiteral("Игрок ID %1 восстановлен.").arg(playerId), 4000);
+    return true;
 }
 
 void MainWindow::refreshAll()

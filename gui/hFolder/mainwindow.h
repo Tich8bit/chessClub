@@ -42,6 +42,7 @@ public:
     void saveAndExit();
     void openTournamentMatch(QWidget *parent, int tournamentId, int matchId);
     void openStandaloneMatch(int matchId, Tournament::TimeControl control);
+    bool restoreArchivedPlayer(int playerId);
     void refreshAll();
     void autoPersist();
     void logAction(const QString &action) const;
