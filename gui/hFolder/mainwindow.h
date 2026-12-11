@@ -44,7 +44,7 @@ public:
     void openStandaloneMatch(int matchId, Tournament::TimeControl control);
     void refreshAll();
     void autoPersist();
-    void logAction(const QString &action);
+    void logAction(const QString &action) const;
 
 protected:
     void closeEvent(QCloseEvent *event) override;

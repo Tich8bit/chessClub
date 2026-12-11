@@ -29,6 +29,7 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 #include "chestablemodel.h"
@@ -59,6 +60,16 @@ using main_window_ui::makeOwned;
 constexpr auto STATE_FILE  = "club.txt";
 constexpr auto LOG_FILE    = "journal.log";
 constexpr auto REPORT_FILE = "report.txt";
+
+template <typename Enum>
+constexpr auto toUnderlyingValue(Enum e) noexcept
+{
+#if __cplusplus >= 202302L
+    return std::to_underlying(e);
+#else
+    return static_cast<std::underlying_type_t<Enum>>(e);
+#endif
+}
 
 QMap<int, Tournament::TimeControl> &standaloneMatchControls()
 {
@@ -116,7 +127,7 @@ void attachSideActions(QWidget *page, QTableView *view, const QVector<QPushButto
     pageLayout->addLayout(bodyLayout, 1);
 }
 
-void addParticipantIfMissing(chessClub &club, const std::shared_ptr<Tournament> &tournament, int playerId)
+void addParticipantIfMissing(const chessClub &club, const std::shared_ptr<Tournament> &tournament, int playerId)
 {
     if (playerId <= 0) {
         return;
@@ -174,9 +185,9 @@ int MainWindow::startupChoice()
                        "QPushButton:default { background-color: #967395; color: #ffffff; border: 1px solid #b592b4; }"
                        "QPushButton:default:hover { background-color: #ab86aa; }"));
 
-    const auto *loadButton = box.addButton(QStringLiteral("Загрузить club.txt"), QMessageBox::AcceptRole);
+    auto *loadButton = box.addButton(QStringLiteral("Загрузить club.txt"), QMessageBox::AcceptRole);
     const auto *newButton = box.addButton(QStringLiteral("Новый клуб"), QMessageBox::RejectRole);
-    box.setDefaultButton(const_cast<QPushButton *>(loadButton));
+    box.setDefaultButton(loadButton);
     box.exec();
 
     if (box.clickedButton() == loadButton) {
@@ -480,7 +491,7 @@ QWidget *MainWindow::buildTableTab(Tab &tab, [[maybe_unused]] const QStringList 
     tab.model = makeOwned<ChessTableModel>(this);
     tab.proxy = makeOwned<QSortFilterProxyModel>(this);
     tab.proxy->setSourceModel(tab.model);
-    tab.proxy->setSortRole(static_cast<int>(ChessTableModel::Roles::SortRole));
+    tab.proxy->setSortRole(static_cast<int>(toUnderlyingValue(ChessTableModel::Roles::SortRole)));
     tab.proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
     tab.proxy->setFilterKeyColumn(-1);
 
@@ -591,7 +602,7 @@ int MainWindow::selectedId(const Tab &tab) const
     return tab.model->idAt(source.row());
 }
 
-void MainWindow::logAction(const QString &action)
+void MainWindow::logAction(const QString &action) const
 {
     StorageManager::logAction(filePath(LOG_FILE).toStdString(), action.toStdString());
 }
