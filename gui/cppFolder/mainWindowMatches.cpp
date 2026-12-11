@@ -30,6 +30,7 @@
 #include <ctime>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 #include "chestablemodel.h"
@@ -59,6 +60,16 @@ using main_window_ui::toQString;
 using tournament_draw::applyTournamentEloIfCompleted;
 using tournament_draw::eloAppliedTournaments;
 using tournament_draw::isTournamentCompleted;
+
+template <typename Enum>
+constexpr auto toUnderlyingValue(Enum e) noexcept
+{
+#if __cplusplus >= 202302L
+    return std::to_underlying(e);
+#else
+    return static_cast<std::underlying_type_t<Enum>>(e);
+#endif
+}
 
 struct SlotWidgets {
     const QDateEdit *dateEdit = nullptr;
@@ -213,7 +224,7 @@ Tournament::TimeControl resolveMatchControl(const chessClub &club,
     return Tournament::TimeControl::Rapid;
 }
 
-void applyEloIfTournamentFinished(MainWindow &win,
+void applyEloIfTournamentFinished(const MainWindow &win,
                                   const chessClub &club,
                                   const std::shared_ptr<Match> &match,
                                   bool readOnly)
@@ -497,9 +508,9 @@ void addMatch(MainWindow &win,
     auto *form = makeManaged<QFormLayout>();
 
     auto *controlCombo = makeOwned<QComboBox>(&dialog);
-    controlCombo->addItem(QStringLiteral("Блиц (3:00)"), static_cast<int>(Tournament::TimeControl::Blitz));
-    controlCombo->addItem(QStringLiteral("Рапид (10:00)"), static_cast<int>(Tournament::TimeControl::Rapid));
-    controlCombo->addItem(QStringLiteral("Классика (30:00)"), static_cast<int>(Tournament::TimeControl::Classic));
+    controlCombo->addItem(QStringLiteral("Блиц (3:00)"), toUnderlyingValue(Tournament::TimeControl::Blitz));
+    controlCombo->addItem(QStringLiteral("Рапид (10:00)"), toUnderlyingValue(Tournament::TimeControl::Rapid));
+    controlCombo->addItem(QStringLiteral("Классика (30:00)"), toUnderlyingValue(Tournament::TimeControl::Classic));
     controlCombo->setCurrentIndex(1);
 
     auto *dateEdit = makeOwned<QDateEdit>(&dialog, QDate::currentDate());
@@ -658,34 +669,32 @@ void deleteMatch(MainWindow &win,
     win.statusBar()->showMessage(QStringLiteral("Партия удалена."), 4000);
 }
 
-void saveMatchProtocolAction(const MainWindow &win,
+void saveMatchProtocolAction(MainWindow &win,
                              const chessClub &club,
                              const MainWindowTab &matchesTab)
 {
-    auto &mutableWin = const_cast<MainWindow &>(win);
     const int id = selectedMatchId(matchesTab);
     if (id < 0) {
-        QMessageBox::information(&mutableWin, QStringLiteral("chessClub"),
+        QMessageBox::information(&win, QStringLiteral("chessClub"),
                                QStringLiteral("Выберите партию в таблице."));
         return;
     }
 
     auto match = club.findMatchById(id);
     if (!match) {
-        QMessageBox::information(&mutableWin, QStringLiteral("chessClub"),
-                               QStringLiteral("Партия не найдена."));
+        QMessageBox::information(&win, QStringLiteral("chessClub"), QStringLiteral("Партия не найдена."));
         return;
     }
 
     try {
         const std::string savedPath = match_protocol::saveMatchProtocol(club, *match);
         const QString nativePath = QDir::toNativeSeparators(QString::fromStdString(savedPath));
-        mutableWin.logAction(QStringLiteral("сохранён протокол партии ID=%1").arg(id));
-        mutableWin.statusBar()->showMessage(QStringLiteral("Протокол сохранён: %1").arg(nativePath), 5000);
-        QMessageBox::information(&mutableWin, QStringLiteral("chessClub"),
+        win.logAction(QStringLiteral("сохранён протокол партии ID=%1").arg(id));
+        win.statusBar()->showMessage(QStringLiteral("Протокол сохранён: %1").arg(nativePath), 5000);
+        QMessageBox::information(&win, QStringLiteral("chessClub"),
                                QStringLiteral("Протокол сохранён в файл:\n%1").arg(nativePath));
     } catch (const ChessException &e) {
-        QMessageBox::warning(&mutableWin, QStringLiteral("Ошибка протокола"), e.what());
+        QMessageBox::warning(&win, QStringLiteral("Ошибка протокола"), e.what());
     }
 }
 
@@ -750,4 +759,4 @@ void refreshMatches(const chessClub &club,
     configureFixedTable(matchesTab.view, {65, 195, 195, 160, 115, 145, 140, 85});
 }
 
-} 
+}

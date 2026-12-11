@@ -436,7 +436,7 @@ QWidget *MainWindow::buildMatchesTabWidget()
     });
     connect(saveProto, &QPushButton::clicked, this, [this]() {
         if (_club) {
-            main_window_matches::saveMatchProtocolAction(std::as_const(*this), *_club, _matchesTab);
+            main_window_matches::saveMatchProtocolAction(*this, *_club, _matchesTab);
         }
     });
     connect(viewProto, &QPushButton::clicked, this, [this]() {

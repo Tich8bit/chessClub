@@ -24,7 +24,7 @@ void deleteMatch(MainWindow &win,
                  const MainWindowTab &matchesTab,
                  QMap<int, Tournament::TimeControl> &standaloneControls);
 
-void saveMatchProtocolAction(const MainWindow &win,
+void saveMatchProtocolAction(MainWindow &win,
                              const chessClub &club,
                              const MainWindowTab &matchesTab);
 
@@ -35,4 +35,4 @@ void viewMatchProtocolAction(MainWindow &win,
 void refreshMatches(const chessClub &club,
                     MainWindowTab &matchesTab);
 
-} 
+}
