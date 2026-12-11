@@ -334,8 +334,10 @@ void StorageManager::loadPlayer(std::ifstream& ifs, chessClub& club, bool withAr
     }
 
     auto player = std::make_shared<Player>(
-        id, firstName, lastName, middleName,
-        Ratings(classical, rapid, blitz), wins, draws, losses);
+        id,
+        Player::PlayerName{firstName, lastName, middleName},
+        Ratings(classical, rapid, blitz),
+        Player::MatchRecord{wins, draws, losses});
     player->setArchived(archived != 0);
     club.addPlayer(player);
 }

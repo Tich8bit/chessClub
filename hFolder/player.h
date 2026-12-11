@@ -12,8 +12,19 @@ class Player {
     friend class chessClub;
 
 public:
-    Player(int id, std::string_view firstName, std::string_view lastName, std::string_view middleName,
-           const Ratings& ratings, int wins = 0, int draws = 0, int losses = 0);
+    struct PlayerName {
+        std::string first;
+        std::string last;
+        std::string middle;
+    };
+
+    struct MatchRecord {
+        int wins = 0;
+        int draws = 0;
+        int losses = 0;
+    };
+
+    Player(int id, const PlayerName& name, const Ratings& ratings, const MatchRecord& record);
 
     int getId() const;
     std::string_view getFirstName() const;
@@ -39,16 +50,19 @@ public:
     void setArchived(bool archived);
 
     void printInfo(std::ostream& os) const;
-    friend std::ostream& operator<<(std::ostream& os, const Player& p);
+
+    friend std::ostream& operator<<(std::ostream& os, const Player& p) {
+        os << "[" << p.getRole() << "] " << p.getFullName()
+           << " | ID: " << p._id
+           << " | Метрика: " << p.calculateMetric();
+        p.printInfo(os);
+        return os;
+    }
 
 private:
     int _id;
-    std::string _firstName;
-    std::string _lastName;
-    std::string _middleName;
+    PlayerName _name;
     Ratings _ratings;
-    int _wins;
-    int _draws;
-    int _losses;
+    MatchRecord _record;
     bool _archived = false;
 };

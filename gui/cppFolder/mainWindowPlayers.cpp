@@ -219,9 +219,14 @@ void addPlayer(MainWindow &window, chessClub &club)
     try {
         const int id = club.nextPlayerId();
         club.addPlayer(std::make_shared<Player>(
-            id, dialog.firstName().toStdString(), dialog.lastName().toStdString(),
-            dialog.middleName().toStdString(),
-            Ratings(dialog.classical(), dialog.rapid(), dialog.blitz()), 0, 0, 0));
+            id,
+            Player::PlayerName{
+                dialog.firstName().toStdString(),
+                dialog.lastName().toStdString(),
+                dialog.middleName().toStdString()
+            },
+            Ratings(dialog.classical(), dialog.rapid(), dialog.blitz()),
+            Player::MatchRecord{}));
 
         window.logAction(QStringLiteral("добавлен игрок ID=%1").arg(id));
         window.autoPersist();
