@@ -197,9 +197,10 @@ CreateMatchDialog::CreateMatchDialog(QWidget *parent)
 
 void CreateMatchDialog::accept()
 {
-    const QDateTime selected(m_date->date(), m_time->time());
-    if (selected < QDateTime::currentDateTime()) {
-        QMessageBox::warning(this, "Проверка времени", "Нельзя назначить партию раньше текущего времени.");
+    if (const QDateTime selected(m_date->date(), m_time->time());
+        selected < QDateTime::currentDateTime()) {
+        QMessageBox::warning(this, "Проверка времени",
+                             "Нельзя назначить партию раньше текущего времени.");
         return;
     }
 

@@ -9,6 +9,7 @@
 #include <QMessageBox>
 #include <QModelIndex>
 #include <QPushButton>
+#include <QSizePolicy>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -37,6 +38,7 @@ using main_window_ui::makeTableItem;
 
 constexpr auto LOG_FILE    = "journal.log";
 constexpr auto REPORT_FILE = "report.txt";
+constexpr int SIDE_BUTTON_HEIGHT = 40;
 
 QString stateDirectory()
 {
@@ -58,26 +60,39 @@ QString extraFilePath(const char *name)
     return QDir(stateDirectory()).filePath(QString::fromUtf8(name));
 }
 
+void configureActionButton(QPushButton *button, int width)
+{
+    if (!button) {
+        return;
+    }
+    button->setFixedSize(width, SIDE_BUTTON_HEIGHT);
+    button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+}
+
 QWidget *wrapWithRightButton(QWidget *mainWidget, QPushButton *button, int buttonWidth)
 {
     auto *page = makeManaged<QWidget>();
     auto *pageLayout = makeOwned<QVBoxLayout>(page);
+    pageLayout->setContentsMargins(8, 8, 8, 8);
     pageLayout->setSpacing(10);
 
-    button->setFixedWidth(buttonWidth);
+    mainWidget->setParent(page);
+    button->setParent(page);
+    configureActionButton(button, buttonWidth);
 
     auto *bodyLayout = makeManaged<QHBoxLayout>();
     bodyLayout->setSpacing(14);
     bodyLayout->addWidget(mainWidget, 1);
 
-    auto *sidePanel = makeManaged<QVBoxLayout>();
-    sidePanel->setSpacing(10);
-    sidePanel->addWidget(button);
-    sidePanel->addStretch();
-
     auto *panelWrapper = makeOwned<QWidget>(page);
-    panelWrapper->setLayout(sidePanel);
-    panelWrapper->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    panelWrapper->setFixedWidth(buttonWidth);
+    panelWrapper->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+
+    auto *sidePanel = makeOwned<QVBoxLayout>(panelWrapper);
+    sidePanel->setContentsMargins(0, 0, 0, 0);
+    sidePanel->setSpacing(10);
+    sidePanel->addWidget(button, 0, Qt::AlignTop);
+    sidePanel->addStretch(1);
 
     bodyLayout->addWidget(panelWrapper, 0);
     pageLayout->addLayout(bodyLayout, 1);
@@ -111,8 +126,6 @@ void buildArchiveTab(MainWindow &win, const chessClub *club, QTabWidget &tabs)
 
     auto *restoreBtn = makeManaged<QPushButton>(QStringLiteral("Восстановить из архива"));
     QWidget *page = wrapWithRightButton(playersTable, restoreBtn, 210);
-    playersTable->setParent(page);
-    restoreBtn->setParent(page);
 
     QObject::connect(playersTable, &QTableWidget::doubleClicked, &win,
                      [&win, club, playersTable](const QModelIndex &) {
@@ -143,8 +156,6 @@ void buildReportTab(MainWindow &win, const chessClub *club, QTabWidget &tabs)
 
     auto *generateBtn = makeManaged<QPushButton>(QStringLiteral("Сформировать отчёт"));
     QWidget *page = wrapWithRightButton(reportView, generateBtn, 190);
-    reportView->setParent(page);
-    generateBtn->setParent(page);
 
     QObject::connect(generateBtn, &QPushButton::clicked, &win,
                      [&win, club, reportView]() {
@@ -176,8 +187,6 @@ void buildLogsTab(MainWindow &win, QTabWidget &tabs)
 
     auto *refreshLogsBtn = makeManaged<QPushButton>(QStringLiteral("Обновить логи"));
     QWidget *page = wrapWithRightButton(logsView, refreshLogsBtn, 190);
-    logsView->setParent(page);
-    refreshLogsBtn->setParent(page);
 
     QObject::connect(refreshLogsBtn, &QPushButton::clicked, &win, [&win]() {
         win.refreshAll();
@@ -280,6 +289,8 @@ void openTextFileDialog(MainWindow &win, const QString &title, const QString &pa
     auto *buttons = makeManaged<QHBoxLayout>();
     auto *refreshBtn = makeOwned<QPushButton>(&dialog, QStringLiteral("Обновить"));
     auto *closeBtn = makeOwned<QPushButton>(&dialog, QStringLiteral("Закрыть"));
+    configureActionButton(refreshBtn, 140);
+    configureActionButton(closeBtn, 140);
     buttons->addWidget(refreshBtn);
     buttons->addStretch();
     buttons->addWidget(closeBtn);

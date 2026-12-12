@@ -571,7 +571,7 @@ void addMatch(MainWindow &win,
         populateFreePlayers(club, dialog.windowTitle(), allPlayers, slotUi);
     };
 
-    QObject::connect(dateEdit, &QDateEdit::dateChanged, &dialog, [dateEdit, timeEdit, refreshCombos](const QDate &newDate) {
+    QObject::connect(dateEdit, &QDateEdit::dateChanged, &dialog, [timeEdit, refreshCombos](const QDate &newDate) {
         if (newDate == QDate::currentDate() && isDateTimeInPast(newDate, timeEdit->time())) {
             const QDateTime nextDt = defaultUpcomingMatchDateTime();
             const QSignalBlocker blocker(timeEdit);

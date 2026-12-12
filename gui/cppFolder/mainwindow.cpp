@@ -585,6 +585,9 @@ void MainWindow::refreshAll()
     if (_club) {
         main_window_players::refreshPlayers(*this, *_club, _playersTab);
         main_window_tournaments::refreshTournaments(*this, *_club, _tournamentsTab, _finishedTournaments);
+        statusBar()->showMessage(QStringLiteral("Клуб: %1 · участников: %2")
+                                     .arg(QString::fromStdString(std::string(_club->getName())))
+                                     .arg(_club->getPlayers().size()));
     }
     refreshMatches();
     refreshCalendar();

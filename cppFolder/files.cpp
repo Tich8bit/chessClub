@@ -147,17 +147,17 @@ int parseTrailingArchivedFlag(std::ifstream& ifs)
 
 bool hasAnyArchivedEntity(const chessClub& club)
 {
-    const bool anyPlayer = std::ranges::any_of(club.getPlayers(), [](const auto& p) {
-        return p && p->isArchived();
-    });
-    if (anyPlayer) {
+    if (const bool anyPlayer = std::ranges::any_of(club.getPlayers(), [](const auto& p) {
+            return p && p->isArchived();
+        });
+        anyPlayer) {
         return true;
     }
 
-    const bool anyEvent = std::ranges::any_of(club.getEvents(), [](const auto& t) {
-        return t && t->isArchived();
-    });
-    if (anyEvent) {
+    if (const bool anyEvent = std::ranges::any_of(club.getEvents(), [](const auto& t) {
+            return t && t->isArchived();
+        });
+        anyEvent) {
         return true;
     }
 
