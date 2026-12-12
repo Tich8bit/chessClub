@@ -314,7 +314,7 @@ QVector<std::shared_ptr<Player>> activeTournamentPlayers(const std::shared_ptr<T
     return players;
 }
 
-QVector<std::shared_ptr<Player>> allKnockoutParticipants(const std::shared_ptr<Tournament> &tournament)
+QVector<std::shared_ptr<Player>> allTournamentParticipants(const std::shared_ptr<Tournament> &tournament)
 {
     QVector<std::shared_ptr<Player>> players;
     if (!tournament) {
@@ -674,8 +674,10 @@ QVector<QVector<std::shared_ptr<Match>>> splitTournamentStages(
 QVector<QPair<int, int>> generateDrawPairs(const std::shared_ptr<Tournament> &tournament)
 {
     const bool knockout = isKnockoutTournament(tournament);
-    const QVector<std::shared_ptr<Player>> players = knockout
-        ? allKnockoutParticipants(tournament)
+    const bool roundRobin = isRoundRobinTournament(tournament);
+    const bool swiss = isSwissTournament(tournament);
+    const QVector<std::shared_ptr<Player>> players = (knockout || roundRobin || swiss)
+        ? allTournamentParticipants(tournament)
         : activeTournamentPlayers(tournament);
 
     if (players.size() < 2) {
@@ -705,7 +707,7 @@ QVector<QPair<int, int>> generateDrawPairs(const std::shared_ptr<Tournament> &to
     if (knockout) {
         return generateKnockoutPairs(tournament, players, validMatches, existingUnordered);
     }
-    if (isSwissTournament(tournament)) {
+    if (swiss) {
         return generateSwissPairs(tournament, players, validMatches, existingUnordered, colorBalance);
     }
     return generateRoundRobinPairs(players, existingUnordered);
@@ -733,7 +735,7 @@ bool isTournamentCompleted(const std::shared_ptr<Tournament> &tournament)
     }
 
     if (isSwissTournament(tournament)) {
-        const auto playerCount = static_cast<int>(activeTournamentPlayers(tournament).size());
+        const auto playerCount = static_cast<int>(allTournamentParticipants(tournament).size());
         const auto targetRounds = swissTargetRounds(playerCount);
         const auto completedRounds = static_cast<int>(splitTournamentStages(tournament, validMatches).size());
         if (targetRounds > 0 && completedRounds >= targetRounds) {

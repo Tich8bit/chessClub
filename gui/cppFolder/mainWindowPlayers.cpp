@@ -9,6 +9,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSet>
 #include <QStatusBar>
 #include <QStringList>
 #include <QTabWidget>
@@ -111,17 +112,9 @@ bool isKnockoutEvent(const std::shared_ptr<Tournament> &event)
         || sysLower.contains(QStringLiteral("выбыван"));
 }
 
-bool hasTournamentMatches(const std::shared_ptr<Tournament> &event)
-{
-    if (!event) {
-        return false;
-    }
-    return std::any_of(event->getMatches().begin(), event->getMatches().end(),
-                       [](const auto &m) { return static_cast<bool>(m); });
-}
-
 void collectTournamentImpactForPlayer(const std::shared_ptr<Tournament> &event,
                                       int playerId,
+                                      const QSet<int> &formedTournaments,
                                       PlayerImpactSummary &impact)
 {
     const int tid = event->getId();
@@ -145,7 +138,7 @@ void collectTournamentImpactForPlayer(const std::shared_ptr<Tournament> &event,
         return;
     }
 
-    if (!hasTournamentMatches(event)) {
+    if (!formedTournaments.contains(tid)) {
         impact.unformedTournamentIds.push_back(tid);
         impact.items.push_back(
             QStringLiteral("Турнир «%1» (ID %2): участник будет снят из состава")
@@ -160,13 +153,14 @@ void collectTournamentImpactForPlayer(const std::shared_ptr<Tournament> &event,
         return;
     }
 
-    impact.unformedTournamentIds.push_back(tid);
     impact.items.push_back(
-        QStringLiteral("Турнир «%1» (ID %2): участник будет снят из состава")
+        QStringLiteral("Турнир «%1» (ID %2): участник останется в составе как архивный")
             .arg(title).arg(tid));
 }
 
-PlayerImpactSummary collectPlayerImpact(const chessClub &club, int playerId)
+PlayerImpactSummary collectPlayerImpact(const chessClub &club,
+                                        int playerId,
+                                        const QSet<int> &formedTournaments)
 {
     PlayerImpactSummary impact;
 
@@ -174,7 +168,7 @@ PlayerImpactSummary collectPlayerImpact(const chessClub &club, int playerId)
         if (!event || event->isArchived() || !event->hasParticipant(playerId)) {
             continue;
         }
-        collectTournamentImpactForPlayer(event, playerId, impact);
+        collectTournamentImpactForPlayer(event, playerId, formedTournaments, impact);
     }
 
     for (const auto &match : club.getMatches()) {
@@ -490,7 +484,7 @@ void deletePlayer(MainWindow &window, chessClub &club, int id)
         return;
     }
 
-    const PlayerImpactSummary impact = collectPlayerImpact(club, id);
+    const PlayerImpactSummary impact = collectPlayerImpact(club, id, window.formedTournaments());
     if (!askPlayerDeleteConfirm(&window, id, impact)) {
         return;
     }

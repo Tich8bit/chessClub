@@ -46,6 +46,7 @@ public:
     void refreshAll();
     void autoPersist();
     void logAction(const QString &action) const;
+    const QSet<int> &formedTournaments() const { return _finishedTournaments; }
 
 protected:
     void closeEvent(QCloseEvent *event) override;

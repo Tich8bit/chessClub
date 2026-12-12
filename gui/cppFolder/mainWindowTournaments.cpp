@@ -624,6 +624,35 @@ void refreshTournamentInfoDialog(MainWindow &window,
     populateTournamentPlayersTable(ui.playersTable, tournament, enrolledCount);
 }
 
+bool createPairMatchForTournament(chessClub &club,
+                                  int tournamentId,
+                                  int wId,
+                                  int bId,
+                                  const DateTime &dt,
+                                  bool knockout)
+{
+    auto pWhite = club.findPlayerById(wId);
+    auto pBlack = club.findPlayerById(bId);
+    if (!pWhite || !pBlack) {
+        return false;
+    }
+
+    const int newMatchId = club.nextMatchId();
+    const bool hasArchivedPlayer = pWhite->isArchived() || pBlack->isArchived();
+    const bool createdOk = (knockout || hasArchivedPlayer)
+        ? club.matchesService().createKnockoutMatchWithForfeitIfArchived(newMatchId, tournamentId, wId, bId, dt)
+        : club.matchesService().createMatchInTournament(newMatchId, tournamentId, wId, bId, dt);
+
+    if (!createdOk) {
+        return false;
+    }
+
+    if (auto created = club.findMatchById(newMatchId)) {
+        created->setTournamentId(tournamentId);
+    }
+    return true;
+}
+
 void runDrawAction(MainWindow &window,
                    chessClub &club,
                    QDialog *dialog,
@@ -662,7 +691,7 @@ void runDrawAction(MainWindow &window,
     int createdCount = 0;
 
     for (const auto &[wId, bId] : pairs) {
-        if (wId <= 0 || bId <= 0 || wId == bId || !club.findPlayerById(wId) || !club.findPlayerById(bId)) {
+        if (wId <= 0 || bId <= 0 || wId == bId) {
             continue;
         }
 
@@ -671,15 +700,7 @@ void runDrawAction(MainWindow &window,
             continue;
         }
 
-        const int newMatchId = club.nextMatchId();
-        const bool createdOk = knockout
-            ? club.matchesService().createKnockoutMatchWithForfeitIfArchived(newMatchId, tournamentId, wId, bId, dt)
-            : club.matchesService().createMatchInTournament(newMatchId, tournamentId, wId, bId, dt);
-
-        if (createdOk) {
-            if (auto created = club.findMatchById(newMatchId)) {
-                created->setTournamentId(tournamentId);
-            }
+        if (createPairMatchForTournament(club, tournamentId, wId, bId, dt, knockout)) {
             ++createdCount;
         }
     }
