@@ -82,8 +82,7 @@ QString systemNameLower(const std::shared_ptr<Tournament> &tournament)
 bool isKnockoutTournament(const std::shared_ptr<Tournament> &tournament)
 {
     const QString sysName = systemNameLower(tournament);
-    return sysName.contains("knockout") || sysName.contains("олимп")
-        || sysName.contains("плей-офф") || sysName.contains("выбыван");
+    return sysName.contains("knockout") || sysName.contains("плей-офф") || sysName.contains("выбыван");
 }
 
 bool isSwissTournament(const std::shared_ptr<Tournament> &tournament)

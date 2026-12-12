@@ -106,8 +106,7 @@ bool hasParticipant(const std::shared_ptr<Tournament>& tournament, int participa
     if (!tournament) {
         return false;
     }
-    const auto& participants = tournament->getParticipants();
-    return std::ranges::any_of(participants, [participantId](const auto& p) {
+    return std::ranges::any_of(tournament->getParticipants(), [participantId](const auto& p) {
         return p && p->getId() == participantId;
     });
 }
@@ -148,17 +147,17 @@ int parseTrailingArchivedFlag(std::ifstream& ifs)
 
 bool hasAnyArchivedEntity(const chessClub& club)
 {
-    if (const bool anyPlayer = std::ranges::any_of(club.getPlayers(), [](const auto& p) {
-            return p && p->isArchived();
-        });
-        anyPlayer) {
+    const bool anyPlayer = std::ranges::any_of(club.getPlayers(), [](const auto& p) {
+        return p && p->isArchived();
+    });
+    if (anyPlayer) {
         return true;
     }
 
-    if (const bool anyEvent = std::ranges::any_of(club.getEvents(), [](const auto& t) {
-            return t && t->isArchived();
-        });
-        anyEvent) {
+    const bool anyEvent = std::ranges::any_of(club.getEvents(), [](const auto& t) {
+        return t && t->isArchived();
+    });
+    if (anyEvent) {
         return true;
     }
 
@@ -191,9 +190,9 @@ void StorageManager::savePlayers(std::ofstream& ofs, const chessClub& club)
         if (!p) {
             continue;
         }
-        auto firstName = std::string(p->getFirstName());
-        auto lastName = std::string(p->getLastName());
-        auto middleName = std::string(p->getMiddleName());
+        const std::string firstName(p->getFirstName());
+        const std::string lastName(p->getLastName());
+        const std::string middleName(p->getMiddleName());
 
         ofs << PREFIX_PLAYER << " " << p->getId() << " " << std::quoted(lastName) << " "
             << std::quoted(firstName) << " " << std::quoted(middleName) << " "
@@ -212,7 +211,7 @@ void StorageManager::saveEvents(std::ofstream& ofs, const chessClub& club)
         if (!t) {
             continue;
         }
-        auto title = std::string(t->getTitle());
+        const std::string title(t->getTitle());
         const int sysTypeId = t->getSystem() ? t->getSystem()->getTypeId() : 0;
 
         ofs << PREFIX_TOURNAMENT << " " << t->getId() << " " << std::quoted(title) << " "

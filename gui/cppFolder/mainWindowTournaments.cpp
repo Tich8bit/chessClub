@@ -214,19 +214,7 @@ QString systemNameDisplay(const std::shared_ptr<Tournament> &tournament)
     if (!tournament || !tournament->getSystem()) {
         return {};
     }
-    const QString raw = QString::fromStdString(tournament->getSystem()->getName()).trimmed();
-    const QString lower = raw.toLower();
-    if (lower.contains(QStringLiteral("round")) || lower.contains(QStringLiteral("кругов"))) {
-        return QStringLiteral("Круговая");
-    }
-    if (lower.contains(QStringLiteral("swiss")) || lower.contains(QStringLiteral("швейцар"))) {
-        return QStringLiteral("Швейцарская");
-    }
-    if (lower.contains(QStringLiteral("knockout")) || lower.contains(QStringLiteral("олимп"))
-        || lower.contains(QStringLiteral("плей-офф")) || lower.contains(QStringLiteral("выбыван"))) {
-        return QStringLiteral("Олимпийская");
-    }
-    return raw;
+    return QString::fromStdString(tournament->getSystem()->getName()).trimmed();
 }
 
 int countValidParticipants(const std::shared_ptr<Tournament> &tournament)
@@ -342,7 +330,6 @@ QString resolveStageTitle(const std::shared_ptr<Tournament> &tournament,
         ? QString::fromStdString(tournament->getSystem()->getName()).toLower()
         : QString();
     if (const bool isKnockout = sysName.contains(QStringLiteral("knockout"))
-        || sysName.contains(QStringLiteral("олимп"))
         || sysName.contains(QStringLiteral("плей-офф"))
         || sysName.contains(QStringLiteral("выбыван")); isKnockout) {
         if (const QString named = knockoutStageName(stageMatchCount, totalStages); !named.isEmpty()) {
@@ -1195,4 +1182,4 @@ void showTournamentInfo(MainWindow &window, chessClub &club, QSet<int> &finished
     dialog.exec();
 }
 
-} // namespace main_window_tournaments
+} 

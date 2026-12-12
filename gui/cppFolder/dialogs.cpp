@@ -1,6 +1,7 @@
 #include "dialogs.h"
 
 #include <QComboBox>
+#include <QDateTime>
 #include <QDateEdit>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -163,6 +164,8 @@ CreateMatchDialog::CreateMatchDialog(QWidget *parent)
     setWindowTitle("Новая партия");
     resize(420, 260);
 
+    const QDateTime now = QDateTime::currentDateTime();
+
     auto *form = makeLayout<QFormLayout>();
     m_tournamentId = makeEditableIntSpin(this, 0, 99999, 0);
     m_tournamentId->setSpecialValueText("вне турнира");
@@ -170,12 +173,13 @@ CreateMatchDialog::CreateMatchDialog(QWidget *parent)
     m_whiteId = makeEditableIntSpin(this, 1, 99999, 1);
     m_blackId = makeEditableIntSpin(this, 1, 99999, 2);
 
-    m_date = makeOwned<QDateEdit>(this, QDate::currentDate());
+    m_date = makeOwned<QDateEdit>(this, now.date());
+    m_date->setMinimumDate(now.date());
     m_date->setDisplayFormat("dd.MM.yyyy");
     m_date->setReadOnly(false);
     m_date->setFocusPolicy(Qt::StrongFocus);
 
-    m_time = makeOwned<QTimeEdit>(this, QTime::currentTime());
+    m_time = makeOwned<QTimeEdit>(this, now.time());
     m_time->setDisplayFormat("HH:mm");
     m_time->setReadOnly(false);
     m_time->setFocusPolicy(Qt::StrongFocus);
@@ -193,6 +197,12 @@ CreateMatchDialog::CreateMatchDialog(QWidget *parent)
 
 void CreateMatchDialog::accept()
 {
+    const QDateTime selected(m_date->date(), m_time->time());
+    if (selected < QDateTime::currentDateTime()) {
+        QMessageBox::warning(this, "Проверка времени", "Нельзя назначить партию раньше текущего времени.");
+        return;
+    }
+
     m_tournamentIdVal = m_tournamentId->value();
     m_whiteIdVal = m_whiteId->value();
     m_blackIdVal = m_blackId->value();

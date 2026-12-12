@@ -2,6 +2,7 @@
 
 #include <QComboBox>
 #include <QDate>
+#include <QDateTime>
 #include <QDateEdit>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -89,10 +90,29 @@ struct NewMatchDraft {
     QTime timeVal;
 };
 
-std::time_t currentEpochSeconds()
+QDateTime normalizedCurrentMinute()
 {
-    using namespace std::chrono;
-    return system_clock::to_time_t(system_clock::now());
+    const QDateTime now = QDateTime::currentDateTime();
+    return QDateTime(now.date(), QTime(now.time().hour(), now.time().minute(), 0));
+}
+
+QDateTime defaultUpcomingMatchDateTime()
+{
+    const QDateTime now = QDateTime::currentDateTime();
+    const QDateTime candidate = now.addSecs(30 * 60);
+    if (candidate.date() != now.date()) {
+        return QDateTime(candidate.date(), QTime(10, 0, 0));
+    }
+    return QDateTime(candidate.date(), QTime(candidate.time().hour(), candidate.time().minute(), 0));
+}
+
+bool isDateTimeInPast(const QDate &dateVal, const QTime &timeVal)
+{
+    if (!dateVal.isValid() || !timeVal.isValid()) {
+        return true;
+    }
+    const QDateTime chosen(dateVal, QTime(timeVal.hour(), timeVal.minute(), 0));
+    return chosen < normalizedCurrentMinute();
 }
 
 bool askRuConfirm(QWidget *parent,
@@ -141,14 +161,14 @@ bool isPlayerFreeAtSlot(const chessClub &club,
                         Tournament::TimeControl control,
                         int playerId)
 {
-    if (playerId <= 0) {
+    if (playerId <= 0 || !dateEdit || !timeEdit) {
         return false;
     }
-    const std::time_t startEpoch = slotStartEpoch(dateEdit, timeEdit);
-    if (startEpoch < currentEpochSeconds()) {
+    if (isDateTimeInPast(dateEdit->date(), timeEdit->time())) {
         return false;
     }
 
+    const std::time_t startEpoch = slotStartEpoch(dateEdit, timeEdit);
     const std::time_t endEpoch = startEpoch
         + static_cast<std::time_t>(ScheduleValidator::estimatedMatchDurationMin(control)) * 60;
 
@@ -414,20 +434,22 @@ void populateFreePlayers(const chessClub &club,
     const int prevWhiteId = widgets.whiteCombo->currentData().toInt();
     const int prevBlackId = widgets.blackCombo->currentData().toInt();
     const auto ctrl = static_cast<Tournament::TimeControl>(widgets.controlCombo->currentData().toInt());
+    const bool inPast = isDateTimeInPast(widgets.dateEdit->date(), widgets.timeEdit->time());
 
     QVector<std::shared_ptr<Player>> freePlayers;
-    for (const auto &p : allPlayers) {
-        if (isPlayerFreeAtSlot(club, label, widgets.dateEdit, widgets.timeEdit, ctrl, p->getId())) {
-            freePlayers.push_back(p);
+    if (!inPast) {
+        for (const auto &p : allPlayers) {
+            if (isPlayerFreeAtSlot(club, label, widgets.dateEdit, widgets.timeEdit, ctrl, p->getId())) {
+                freePlayers.push_back(p);
+            }
         }
     }
 
     fillPlayerCombo(widgets.whiteCombo, freePlayers, prevWhiteId);
     fillPlayerCombo(widgets.blackCombo, freePlayers, prevBlackId, widgets.whiteCombo->currentData().toInt());
 
-    const bool inPast = slotStartEpoch(widgets.dateEdit, widgets.timeEdit) < currentEpochSeconds();
     if (inPast) {
-        widgets.availabilityHint->setText(QStringLiteral("Выбрано прошедшее время: создание партии недоступно."));
+        widgets.availabilityHint->setText(QStringLiteral("Нельзя выбрать прошедшее время. Выберите текущее или будущее время."));
     } else {
         widgets.availabilityHint->setText(QStringLiteral("Свободных игроков на выбранный интервал: %1 из %2")
                                               .arg(freePlayers.size())
@@ -443,13 +465,13 @@ void persistCreatedStandaloneMatch(MainWindow &win,
                                    QMap<int, Tournament::TimeControl> &standaloneControls,
                                    const NewMatchDraft &draft)
 {
-    const std::time_t startEpoch = ScheduleValidator::toLocalEpoch(
-        draft.dateVal.year(), draft.dateVal.month(), draft.dateVal.day(),
-        draft.timeVal.hour(), draft.timeVal.minute(), 0);
-    if (startEpoch < currentEpochSeconds()) {
+    if (isDateTimeInPast(draft.dateVal, draft.timeVal)) {
         throw ChessException("Нельзя создать партию в прошлом времени.");
     }
 
+    const std::time_t startEpoch = ScheduleValidator::toLocalEpoch(
+        draft.dateVal.year(), draft.dateVal.month(), draft.dateVal.day(),
+        draft.timeVal.hour(), draft.timeVal.minute(), 0);
     const std::time_t endEpoch = startEpoch
         + static_cast<std::time_t>(ScheduleValidator::estimatedMatchDurationMin(draft.control)) * 60;
 
@@ -513,11 +535,15 @@ void addMatch(MainWindow &win,
     controlCombo->addItem(QStringLiteral("Классика (30:00)"), toUnderlyingValue(Tournament::TimeControl::Classic));
     controlCombo->setCurrentIndex(1);
 
-    auto *dateEdit = makeOwned<QDateEdit>(&dialog, QDate::currentDate());
+    const QDateTime initialDt = defaultUpcomingMatchDateTime();
+    const QDate today = QDate::currentDate();
+
+    auto *dateEdit = makeOwned<QDateEdit>(&dialog, initialDt.date());
+    dateEdit->setMinimumDate(today);
     dateEdit->setCalendarPopup(true);
     dateEdit->setDisplayFormat(QStringLiteral("dd.MM.yyyy"));
 
-    auto *timeEdit = makeOwned<QTimeEdit>(&dialog, QTime(15, 0));
+    auto *timeEdit = makeOwned<QTimeEdit>(&dialog, initialDt.time());
     timeEdit->setDisplayFormat(QStringLiteral("HH:mm"));
 
     auto *whiteCombo = makeOwned<QComboBox>(&dialog);
@@ -545,24 +571,36 @@ void addMatch(MainWindow &win,
         populateFreePlayers(club, dialog.windowTitle(), allPlayers, slotUi);
     };
 
-    QObject::connect(dateEdit, &QDateEdit::dateChanged, &dialog, refreshCombos);
+    QObject::connect(dateEdit, &QDateEdit::dateChanged, &dialog, [dateEdit, timeEdit, refreshCombos](const QDate &newDate) {
+        if (newDate == QDate::currentDate() && isDateTimeInPast(newDate, timeEdit->time())) {
+            const QDateTime nextDt = defaultUpcomingMatchDateTime();
+            const QSignalBlocker blocker(timeEdit);
+            timeEdit->setTime(nextDt.date() == newDate ? nextDt.time() : normalizedCurrentMinute().time());
+        }
+        refreshCombos();
+    });
     QObject::connect(timeEdit, &QTimeEdit::timeChanged, &dialog, refreshCombos);
     QObject::connect(controlCombo, &QComboBox::currentIndexChanged, &dialog, refreshCombos);
     QObject::connect(whiteCombo, &QComboBox::currentIndexChanged, &dialog,
                      [whiteCombo, blackCombo, dateEdit, timeEdit, okBtn]() {
         ensureDifferentBlackPlayer(whiteCombo, blackCombo);
-        const bool inPast = slotStartEpoch(dateEdit, timeEdit) < currentEpochSeconds();
+        const bool inPast = isDateTimeInPast(dateEdit->date(), timeEdit->time());
         updateOkButtonState(whiteCombo, blackCombo, okBtn, inPast, blackCombo->count());
     });
     QObject::connect(blackCombo, &QComboBox::currentIndexChanged, &dialog,
                      [whiteCombo, blackCombo, dateEdit, timeEdit, okBtn]() {
-        const bool inPast = slotStartEpoch(dateEdit, timeEdit) < currentEpochSeconds();
+        const bool inPast = isDateTimeInPast(dateEdit->date(), timeEdit->time());
         updateOkButtonState(whiteCombo, blackCombo, okBtn, inPast, blackCombo->count());
     });
 
     refreshCombos();
 
-    QObject::connect(btnBox, &QDialogButtonBox::accepted, &dialog, [&dialog, whiteCombo, blackCombo]() {
+    QObject::connect(btnBox, &QDialogButtonBox::accepted, &dialog, [&dialog, dateEdit, timeEdit, whiteCombo, blackCombo]() {
+        if (isDateTimeInPast(dateEdit->date(), timeEdit->time())) {
+            QMessageBox::warning(&dialog, QStringLiteral("Проверка времени"),
+                                 QStringLiteral("Нельзя назначить партию раньше текущего времени."));
+            return;
+        }
         if (whiteCombo->currentData().toInt() == blackCombo->currentData().toInt()) {
             QMessageBox::warning(&dialog, QStringLiteral("Проверка игроков"),
                                  QStringLiteral("Игрок не может сыграть партию сам с собой. Выберите разных игроков."));
