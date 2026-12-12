@@ -217,6 +217,34 @@ QString systemNameDisplay(const std::shared_ptr<Tournament> &tournament)
     return QString::fromStdString(tournament->getSystem()->getName()).trimmed();
 }
 
+bool isKnockoutTournamentObj(const std::shared_ptr<Tournament> &tournament)
+{
+    if (!tournament || !tournament->getSystem()) {
+        return false;
+    }
+    const QString sysLower = QString::fromStdString(tournament->getSystem()->getName()).toLower();
+    return sysLower.contains(QStringLiteral("knockout"))
+        || sysLower.contains(QStringLiteral("плей-офф"))
+        || sysLower.contains(QStringLiteral("выбыван"));
+}
+
+int initialBracketStageMatches(const std::shared_ptr<Tournament> &tournament)
+{
+    if (!tournament) {
+        return 0;
+    }
+    const int baseCount = std::max(static_cast<int>(tournament->getParticipants().size()),
+                                  tournament->getMaxPlayers());
+    if (baseCount < 2) {
+        return 0;
+    }
+    int p = 2;
+    while (p * 2 <= baseCount) {
+        p *= 2;
+    }
+    return std::max(1, p / 2);
+}
+
 int countValidParticipants(const std::shared_ptr<Tournament> &tournament)
 {
     if (!tournament) {
@@ -312,28 +340,31 @@ QString buildTournamentPhaseText(bool formed,
     return QStringLiteral("Набор состава (%1/%2 игроков)").arg(enrolledCount).arg(requiredCount);
 }
 
-QString knockoutStageName(int stageMatchCount, int totalStages)
+QString knockoutStageNameBySlotSize(int slotMatchCount)
 {
-    if (stageMatchCount == 1 && totalStages > 1) return QStringLiteral("Финал");
-    if (stageMatchCount == 2) return QStringLiteral("1/2 финала");
-    if (stageMatchCount == 4) return QStringLiteral("1/4 финала");
-    if (stageMatchCount == 8) return QStringLiteral("1/8 финала");
+    if (slotMatchCount == 1) return QStringLiteral("Финал");
+    if (slotMatchCount == 2) return QStringLiteral("1/2 финала");
+    if (slotMatchCount == 4) return QStringLiteral("1/4 финала");
+    if (slotMatchCount == 8) return QStringLiteral("1/8 финала");
     return {};
 }
 
 QString resolveStageTitle(const std::shared_ptr<Tournament> &tournament,
                           int stageIdx,
-                          int stageMatchCount,
-                          int totalStages)
+                          int stageMatchCount)
 {
-    const QString sysName = (tournament && tournament->getSystem())
-        ? QString::fromStdString(tournament->getSystem()->getName()).toLower()
-        : QString();
-    if (const bool isKnockout = sysName.contains(QStringLiteral("knockout"))
-        || sysName.contains(QStringLiteral("плей-офф"))
-        || sysName.contains(QStringLiteral("выбыван")); isKnockout) {
-        if (const QString named = knockoutStageName(stageMatchCount, totalStages); !named.isEmpty()) {
-            return named;
+    if (isKnockoutTournamentObj(tournament)) {
+        int slotCount = initialBracketStageMatches(tournament);
+        for (int i = 0; i < stageIdx && slotCount > 1; ++i) {
+            slotCount = std::max(1, slotCount / 2);
+        }
+        if (slotCount > 0) {
+            if (const QString named = knockoutStageNameBySlotSize(slotCount); !named.isEmpty()) {
+                return named;
+            }
+        }
+        if (const QString fallback = knockoutStageNameBySlotSize(stageMatchCount); !fallback.isEmpty()) {
+            return fallback;
         }
         return QStringLiteral("Ступень %1").arg(stageIdx + 1);
     }
@@ -493,7 +524,7 @@ void populateBracketView(MainWindow &window,
     for (auto rIdx = 0; rIdx < totalStages; ++rIdx) {
         const bool isCurrentStage = (rIdx == totalStages - 1);
         const QString stageName = resolveStageTitle(
-            tournament, rIdx, static_cast<int>(stages[rIdx].size()), totalStages);
+            tournament, rIdx, static_cast<int>(stages[rIdx].size()));
 
         auto *colWidget = makeOwned<QWidget>(canvas);
         colWidget->setMinimumWidth(290);
@@ -623,11 +654,13 @@ void runDrawAction(MainWindow &window,
     const auto pairs = generateDrawPairs(tournament);
     if (pairs.isEmpty()) {
         QMessageBox::information(dialog, QStringLiteral("Жеребьёвка"),
-                                 QStringLiteral("Новых пар для следующего тура нет (турнир завершён)."));
+                                 QStringLiteral("Новых пар для следующего тура нет."));
         return;
     }
 
+    const bool knockout = isKnockoutTournamentObj(tournament);
     int createdCount = 0;
+
     for (const auto &[wId, bId] : pairs) {
         if (wId <= 0 || bId <= 0 || wId == bId || !club.findPlayerById(wId) || !club.findPlayerById(bId)) {
             continue;
@@ -639,7 +672,11 @@ void runDrawAction(MainWindow &window,
         }
 
         const int newMatchId = club.nextMatchId();
-        if (club.matchesService().createMatchInTournament(newMatchId, tournamentId, wId, bId, dt)) {
+        const bool createdOk = knockout
+            ? club.matchesService().createKnockoutMatchWithForfeitIfArchived(newMatchId, tournamentId, wId, bId, dt)
+            : club.matchesService().createMatchInTournament(newMatchId, tournamentId, wId, bId, dt);
+
+        if (createdOk) {
             if (auto created = club.findMatchById(newMatchId)) {
                 created->setTournamentId(tournamentId);
             }
@@ -648,6 +685,9 @@ void runDrawAction(MainWindow &window,
     }
 
     if (createdCount > 0) {
+        if (isTournamentCompleted(tournament) && !eloAppliedTournaments().contains(tournamentId)) {
+            applyTournamentEloIfCompleted(tournament);
+        }
         window.logAction(QStringLiteral("автожеребьёвка тура турнира ID=%1: создано партий %2")
                              .arg(tournamentId).arg(createdCount));
         window.autoPersist();
@@ -1182,4 +1222,4 @@ void showTournamentInfo(MainWindow &window, chessClub &club, QSet<int> &finished
     dialog.exec();
 }
 
-} 
+}

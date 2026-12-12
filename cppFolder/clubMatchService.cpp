@@ -202,6 +202,44 @@ bool clubMatchService::createMatchInTournament(int matchId, int tournamentId, in
     return true;
 }
 
+bool clubMatchService::createKnockoutMatchWithForfeitIfArchived(
+    int matchId, int tournamentId, int whiteId, int blackId, const DateTime& date) const
+{
+    auto tournament = _club.findEventById(tournamentId);
+    if (!tournament || tournament->isArchived() || whiteId == blackId) {
+        return false;
+    }
+
+    auto white = _club.findPlayerById(whiteId);
+    auto black = _club.findPlayerById(blackId);
+    if (!white || !black) {
+        return false;
+    }
+
+    const bool whiteArchived = white->isArchived();
+    const bool blackArchived = black->isArchived();
+
+    if (!whiteArchived && !blackArchived) {
+        return createMatchInTournament(matchId, tournamentId, whiteId, blackId, date);
+    }
+
+    auto match = std::make_shared<Match>(matchId, white, black, date);
+    match->setTournamentId(tournamentId);
+
+    if (whiteArchived && !blackArchived) {
+        match->setResult(MatchResult::Result::BlackWin, MatchResult::Reason::Manual);
+    } else if (blackArchived && !whiteArchived) {
+        match->setResult(MatchResult::Result::WhiteWin, MatchResult::Reason::Manual);
+    } else {
+        match->setResult(MatchResult::Result::BlackWin, MatchResult::Reason::Manual);
+    }
+
+    _club.addMatch(match);
+    *tournament += match;
+    applyElo(*match);
+    return true;
+}
+
 bool clubMatchService::setMatchResult(int matchId, MatchResult::Result result, int kOverride) const
 {
     auto match = _club.findMatchById(matchId);
@@ -216,6 +254,34 @@ bool clubMatchService::setMatchResult(int matchId, MatchResult::Result result, i
     match->setResult(result, MatchResult::Reason::Manual);
     applyElo(*match, kOverride);
 
+    return true;
+}
+
+bool clubMatchService::forfeitMatch(int matchId, int absentPlayerId) const
+{
+    auto match = _club.findMatchById(matchId);
+    if (!match || match->getResult().isPlayed()) {
+        return false;
+    }
+
+    auto white = match->getWhitePlayer();
+    auto black = match->getBlackPlayer();
+    if (!white || !black) {
+        return false;
+    }
+
+    const int wId = white->getId();
+    const int bId = black->getId();
+    if (absentPlayerId != wId && absentPlayerId != bId) {
+        return false;
+    }
+
+    const auto outcome = (absentPlayerId == wId)
+        ? MatchResult::Result::BlackWin
+        : MatchResult::Result::WhiteWin;
+
+    match->setResult(outcome, MatchResult::Reason::Manual);
+    applyElo(*match);
     return true;
 }
 

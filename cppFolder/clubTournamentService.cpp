@@ -45,19 +45,26 @@ bool clubTournamentService::withdrawPlayer(int tournamentId, int playerId) const
         return false;
     }
 
-    std::vector<int> matchIds;
+    std::vector<int> matchIdsToRemove;
     for (const auto& match : tournament->getMatches()) {
-        if (match->getWhitePlayer()->getId() == playerId
-            || match->getBlackPlayer()->getId() == playerId) {
-            if (!match->getResult().isPlayed()) {
-                matchIds.push_back(match->getId());
-            } else {
-                match->setTournamentId(0);
-                match->setArchived(true);
-            }
+        if (!match) {
+            continue;
+        }
+        const bool wMatch = match->getWhitePlayer() && match->getWhitePlayer()->getId() == playerId;
+        const bool bMatch = match->getBlackPlayer() && match->getBlackPlayer()->getId() == playerId;
+        if (!wMatch && !bMatch) {
+            continue;
+        }
+
+        if (!match->getResult().isPlayed()) {
+            matchIdsToRemove.push_back(match->getId());
+        } else {
+            match->setTournamentId(0);
+            match->setArchived(true);
         }
     }
-    for (int matchId : matchIds) {
+
+    for (const int matchId : matchIdsToRemove) {
         _club.removeMatch(matchId);
     }
 
