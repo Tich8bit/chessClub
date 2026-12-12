@@ -53,6 +53,23 @@ T *makeLayout(Args &&...args)
     return ptr.release();
 }
 
+bool askRuConfirm(QWidget *parent,
+                  const QString &title,
+                  const QString &text,
+                  const QString &yesText = QStringLiteral("Да"),
+                  const QString &noText = QStringLiteral("Нет"))
+{
+    QMessageBox box(parent);
+    box.setWindowTitle(title);
+    box.setText(text);
+    box.setIcon(QMessageBox::Question);
+    auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
+    auto *noBtn = box.addButton(noText, QMessageBox::RejectRole);
+    box.setDefaultButton(noBtn);
+    box.exec();
+    return box.clickedButton() == yesBtn;
+}
+
 QString promotionCodeForChoice(const QString &choice)
 {
     if (choice == QStringLiteral("Ферзь")) {
@@ -294,13 +311,10 @@ bool GameDialog::confirmDiscardProgress()
         _clock.clockTimer->stop();
     }
 
-    if (const QMessageBox::StandardButton answer = QMessageBox::question(
+    if (!askRuConfirm(
             this,
             QStringLiteral("Незавершённая партия"),
-            QStringLiteral("Партия не завершена. При выходе текущий прогресс будет сброшен.\nВыйти из партии?"),
-            QMessageBox::Yes | QMessageBox::No,
-            QMessageBox::No);
-        answer != QMessageBox::Yes) {
+            QStringLiteral("Партия не завершена. При выходе текущий прогресс будет сброшен.\nВыйти из партии?"))) {
         if (wasRunning && _clock.clockTimer) {
             _clock.clockTimer->start();
         }
@@ -345,7 +359,7 @@ void GameDialog::updateClocks()
     }
 
     const bool activeWhite = !_clock.flagged && _game && !_game->isOver() && _game->whiteToMove();
-    const bool activeBlack = !_clock.flagged && _game && !_game->isOver() && _game->whiteToMove();
+    const bool activeBlack = !_clock.flagged && _game && !_game->isOver() && !_game->whiteToMove();
 
     _ui.whiteClock->setText(QStringLiteral("Белые: %1").arg(formatSeconds(_clock.whiteSec)));
     _ui.blackClock->setText(QStringLiteral("Чёрные: %1").arg(formatSeconds(_clock.blackSec)));
@@ -673,10 +687,11 @@ void GameDialog::resign()
     }
 
     const bool whiteResigns = _game->whiteToMove();
-    if (const QString who = whiteResigns ? QStringLiteral("белые") : QStringLiteral("чёрные");
-        QMessageBox::question(this, QStringLiteral("Сдача"),
-                              QStringLiteral("Сдать партию (%1)?\nЭто зачтётся как поражение.").arg(who))
-        != QMessageBox::Yes) {
+    const QString who = whiteResigns ? QStringLiteral("белые") : QStringLiteral("чёрные");
+    if (!askRuConfirm(
+            this,
+            QStringLiteral("Сдача"),
+            QStringLiteral("Сдать партию (%1)?\nЭто зачтётся как поражение.").arg(who))) {
         if (wasRunning && _clock.clockTimer) {
             _clock.clockTimer->start();
         }
@@ -697,9 +712,10 @@ void GameDialog::drawAgree()
         _clock.clockTimer->stop();
     }
 
-    if (QMessageBox::question(this, QStringLiteral("Ничья"),
-                              QStringLiteral("Зафиксировать ничью по согласию?"))
-        != QMessageBox::Yes) {
+    if (!askRuConfirm(
+            this,
+            QStringLiteral("Ничья"),
+            QStringLiteral("Зафиксировать ничью по согласию?"))) {
         if (wasRunning && _clock.clockTimer) {
             _clock.clockTimer->start();
         }

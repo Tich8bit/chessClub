@@ -272,12 +272,46 @@ QDateTime alignToNextHalfHour(const QDateTime &dt)
     return cursor;
 }
 
+QDateTime initialDrawSearchCursor(const chessClub &club, const std::shared_ptr<Tournament> &tournament)
+{
+    QDateTime cursor = alignToNextHalfHour(QDateTime::currentDateTime());
+    if (!tournament) {
+        return cursor;
+    }
+
+    std::time_t latestEnd = 0;
+    const int durationMin = ScheduleValidator::estimatedMatchDurationMin(tournament->getTimeControl());
+    for (const auto &match : tournament->getMatches()) {
+        if (!match) {
+            continue;
+        }
+        std::time_t start = 0;
+        QDate d;
+        QTime t;
+        if (ScheduleValidator::parseDateTimeString(match->getDate().toString(), start, d, t)) {
+            const std::time_t end = start + static_cast<std::time_t>(durationMin) * 60;
+            latestEnd = std::max(latestEnd, end);
+        }
+    }
+
+    if (latestEnd > 0) {
+        const QDateTime afterPrevRound = alignToNextHalfHour(QDateTime::fromSecsSinceEpoch(latestEnd));
+        if (afterPrevRound > cursor) {
+            cursor = afterPrevRound;
+        }
+    }
+
+    (void)club;
+    return cursor;
+}
+
 bool isSlotCandidateAvailable(const chessClub &club,
                               int whiteId,
                               int blackId,
                               int durationMin,
                               std::time_t nowEpoch,
-                              const QDateTime &cursor)
+                              const QDateTime &cursor,
+                              const QVector<ScheduleSlot> &knownSlots)
 {
     const QDate d = cursor.date();
     const QTime t = cursor.time();
@@ -300,26 +334,44 @@ bool isSlotCandidateAvailable(const chessClub &club,
     candidate.memberIds = {whiteId, blackId};
     candidate.label = QStringLiteral("Партия турнира");
 
-    return !ScheduleValidator::findConflict(club, candidate).hasConflict;
+    return !ScheduleValidator::findConflict(club, candidate, &knownSlots).hasConflict;
 }
 
 bool findNextFreeTournamentSlot(const chessClub &club,
                                 int whiteId,
                                 int blackId,
                                 Tournament::TimeControl control,
-                                DateTime &outDateTime)
+                                DateTime &outDateTime,
+                                QVector<ScheduleSlot> &knownSlots,
+                                QDateTime &searchCursor)
 {
     const auto durationMin = ScheduleValidator::estimatedMatchDurationMin(control);
     const auto nowEpoch = currentEpochSeconds();
-    QDateTime cursor = alignToNextHalfHour(QDateTime::currentDateTime());
+    if (!searchCursor.isValid()) {
+        searchCursor = alignToNextHalfHour(QDateTime::currentDateTime());
+    }
 
+    QDateTime probe = searchCursor;
     for (int step = 0; step < 60 * 48; ++step) {
-        if (isSlotCandidateAvailable(club, whiteId, blackId, durationMin, nowEpoch, cursor)) {
-            outDateTime = DateTime(cursor.date().day(), cursor.date().month(), cursor.date().year(),
-                                   cursor.time().hour(), cursor.time().minute(), 0);
+        if (isSlotCandidateAvailable(club, whiteId, blackId, durationMin, nowEpoch, probe, knownSlots)) {
+            const QDate d = probe.date();
+            const QTime t = probe.time();
+            const auto startEpoch = ScheduleValidator::toLocalEpoch(
+                d.year(), d.month(), d.day(), t.hour(), t.minute(), 0);
+
+            ScheduleSlot booked;
+            booked.kind = ScheduleEventKind::Match;
+            booked.start = startEpoch;
+            booked.end = startEpoch + static_cast<std::time_t>(durationMin) * 60;
+            booked.memberIds = {whiteId, blackId};
+            booked.label = QStringLiteral("Партия турнира");
+            knownSlots.push_back(booked);
+
+            outDateTime = DateTime(d.day(), d.month(), d.year(), t.hour(), t.minute(), 0);
+            searchCursor = probe.addSecs(static_cast<qint64>(durationMin) * 60);
             return true;
         }
-        cursor = cursor.addSecs(30 * 60);
+        probe = probe.addSecs(30 * 60);
     }
     return false;
 }
@@ -688,6 +740,8 @@ void runDrawAction(MainWindow &window,
     }
 
     const bool knockout = isKnockoutTournamentObj(tournament);
+    QVector<ScheduleSlot> knownSlots = ScheduleValidator::collectActiveSlots(club);
+    QDateTime searchCursor = initialDrawSearchCursor(club, tournament);
     int createdCount = 0;
 
     for (const auto &[wId, bId] : pairs) {
@@ -696,7 +750,7 @@ void runDrawAction(MainWindow &window,
         }
 
         DateTime dt(1, 1, 2026, 15, 0, 0);
-        if (!findNextFreeTournamentSlot(club, wId, bId, tournament->getTimeControl(), dt)) {
+        if (!findNextFreeTournamentSlot(club, wId, bId, tournament->getTimeControl(), dt, knownSlots, searchCursor)) {
             continue;
         }
 

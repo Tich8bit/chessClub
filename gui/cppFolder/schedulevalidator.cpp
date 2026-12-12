@@ -113,7 +113,7 @@ QVector<ScheduleSlot> ScheduleValidator::collectActiveSlots(const chessClub &clu
     QVector<ScheduleSlot> activeSlots;
 
     for (const auto &match : club.getMatches()) {
-        if (!match || match->isArchived() || match->getResult().isPlayed()) {
+        if (!match || match->isArchived()) {
             continue;
         }
         if (!match->getWhitePlayer() || !match->getBlackPlayer()) {

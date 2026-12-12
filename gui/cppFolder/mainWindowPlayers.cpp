@@ -9,13 +9,10 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QSet>
 #include <QStatusBar>
 #include <QStringList>
-#include <QTabWidget>
 #include <QTableWidget>
 #include <QTableWidgetItem>
-#include <QTextEdit>
 #include <QVariant>
 #include <QVBoxLayout>
 #include <QVector>
@@ -418,12 +415,7 @@ void showPlayerHistory(MainWindow &window, const chessClub &club, int id)
             .arg(matches.size()));
     mainLayout->addWidget(summaryLabel);
 
-    auto *subTabs = makeOwned<QTabWidget>(&dialog);
-    mainLayout->addWidget(subTabs, 1);
-
-    auto *historyPage = makeOwned<QWidget>(subTabs);
-    auto *historyLayout = makeOwned<QVBoxLayout>(historyPage);
-    auto *matchesTable = makeOwned<QTableWidget>(historyPage);
+    auto *matchesTable = makeOwned<QTableWidget>(&dialog);
     matchesTable->setColumnCount(6);
     matchesTable->setHorizontalHeaderLabels({
         QStringLiteral("Дата"), QStringLiteral("Цвет"), QStringLiteral("Соперник"),
@@ -435,31 +427,7 @@ void showPlayerHistory(MainWindow &window, const chessClub &club, int id)
     matchesTable->verticalHeader()->setVisible(false);
 
     populatePlayerHistoryTable(matchesTable, club, id, matches);
-
-    historyLayout->addWidget(matchesTable, 1);
-    subTabs->addTab(historyPage, QStringLiteral("История матчей"));
-
-    auto *profilePage = makeOwned<QWidget>(subTabs);
-    auto *profileLayout = makeOwned<QVBoxLayout>(profilePage);
-    auto *profileView = makeOwned<QTextEdit>(profilePage);
-    profileView->setReadOnly(true);
-    profileView->setPlainText(
-        QStringLiteral("ФИО: %1\n"
-                       "ID: %2\n"
-                       "Рейтинг (классика / рапид / блиц): %3 / %4 / %5\n"
-                       "Статистика в профиле (В / Н / П): %6 / %7 / %8\n"
-                       "Всего партий в базе: %9")
-            .arg(QString::fromStdString(player->getFullName()))
-            .arg(id)
-            .arg(player->getRatings().getClassical())
-            .arg(player->getRatings().getRapid())
-            .arg(player->getRatings().getBlitz())
-            .arg(player->getWins())
-            .arg(player->getDraws())
-            .arg(player->getLosses())
-            .arg(matches.size()));
-    profileLayout->addWidget(profileView, 1);
-    subTabs->addTab(profilePage, QStringLiteral("Профиль"));
+    mainLayout->addWidget(matchesTable, 1);
 
     auto *closeRow = makeManaged<QHBoxLayout>();
     auto *closeBtn = makeOwned<QPushButton>(&dialog, QStringLiteral("Закрыть"));

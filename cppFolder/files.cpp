@@ -256,9 +256,21 @@ void StorageManager::saveMatches(std::ofstream& ofs, const chessClub& club)
 
 void StorageManager::loadState(const std::string& filename, chessClub& club)
 {
-    std::ifstream ifs(filename);
+    std::ifstream ifs(filename, std::ios::binary);
     if (!ifs.is_open()) {
         throw InvalidOperationException("не удалось открыть файл для загрузки");
+    }
+
+    unsigned char bom[3] = {0, 0, 0};
+    if (ifs.read(reinterpret_cast<char*>(bom), 3)) {
+        const bool isUtf8Bom = (bom[0] == 0xEF && bom[1] == 0xBB && bom[2] == 0xBF);
+        if (!isUtf8Bom) {
+            ifs.clear();
+            ifs.seekg(0);
+        }
+    } else {
+        ifs.clear();
+        ifs.seekg(0);
     }
 
     std::string header;

@@ -209,11 +209,18 @@ void MainWindow::validateNoTimeConflictsInClubOrCrash() const
     const QVector<ScheduleConflict> conflicts = ScheduleValidator::findAllConflictsInClub(*_club);
     if (!conflicts.isEmpty()) {
         const ScheduleConflict &first = conflicts.first();
-        const QString msg = QStringLiteral("CRITICAL SCHEDULE CONFLICT ON LOAD: %1\n").arg(first.reason);
+        const QString msg = QStringLiteral("Обнаружен конфликт расписания при загрузке: %1").arg(first.reason);
         const QByteArray bytes = msg.toUtf8();
+        std::fwrite("SCHEDULE CONFLICT ON LOAD: ", 1, 28, stderr);
         std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()), stderr);
+        std::fwrite("\n", 1, 1, stderr);
         std::fflush(stderr);
-        std::abort();
+
+        QMessageBox::warning(
+            const_cast<MainWindow *>(this),
+            QStringLiteral("Конфликт расписания"),
+            QStringLiteral("%1\n\nПриложение загружено — проверьте расписание и сохраните изменения.")
+                .arg(first.reason));
     }
 }
 
