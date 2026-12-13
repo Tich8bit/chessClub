@@ -228,13 +228,13 @@ void rotateRoundRobinRing(QVector<int> &ring)
     ring[1] = last;
 }
 
-QVector<QVector<QPair<int, int>>> buildSingleCircleSchedule(const QVector<int> &playerIds,
-                                                             int circleIdx,
-                                                             bool alternateColors)
+QVector<QPair<int, int>> buildSingleCircleMatches(const QVector<int> &playerIds,
+                                                   int circleIdx,
+                                                   bool alternateColors)
 {
-    QVector<QVector<QPair<int, int>>> rounds;
+    QVector<QPair<int, int>> circleMatches;
     if (playerIds.size() < 2) {
-        return rounds;
+        return circleMatches;
     }
 
     QVector<int> ring = playerIds;
@@ -248,7 +248,6 @@ QVector<QVector<QPair<int, int>>> buildSingleCircleSchedule(const QVector<int> &
     const bool invertCircleColors = alternateColors && ((circleIdx % 2) == 1);
 
     for (qsizetype r = 0; r < numRounds; ++r) {
-        QVector<QPair<int, int>> roundPairs;
         for (qsizetype i = 0; i < half; ++i) {
             const auto a = ring[i];
             const auto b = ring[n - 1 - i];
@@ -257,26 +256,26 @@ QVector<QVector<QPair<int, int>>> buildSingleCircleSchedule(const QVector<int> &
             }
             const bool swapInRound = (i == 0) ? ((r % 2) == 1) : (((r + i) % 2) == 1);
             const bool finalSwap = swapInRound ^ invertCircleColors;
-            roundPairs.push_back(finalSwap ? qMakePair(b, a) : qMakePair(a, b));
-        }
-        if (!roundPairs.isEmpty()) {
-            rounds.push_back(roundPairs);
+            circleMatches.push_back(finalSwap ? qMakePair(b, a) : qMakePair(a, b));
         }
         rotateRoundRobinRing(ring);
     }
 
-    return rounds;
+    return circleMatches;
 }
 
-QVector<QVector<QPair<int, int>>> buildMultiCircleSchedule(const QVector<int> &playerIds,
-                                                             const RoundRobinConfig &cfg)
+QVector<QVector<QPair<int, int>>> buildRoundRobinBlocks(const QVector<int> &playerIds,
+                                                          const RoundRobinConfig &cfg)
 {
-    QVector<QVector<QPair<int, int>>> allRounds;
+    QVector<QVector<QPair<int, int>>> blocks;
+    blocks.reserve(cfg.circles);
     for (int c = 0; c < cfg.circles; ++c) {
-        const auto circleRounds = buildSingleCircleSchedule(playerIds, c, cfg.alternateColors);
-        allRounds.append(circleRounds);
+        auto matches = buildSingleCircleMatches(playerIds, c, cfg.alternateColors);
+        if (!matches.isEmpty()) {
+            blocks.push_back(std::move(matches));
+        }
     }
-    return allRounds;
+    return blocks;
 }
 
 int initialKnockoutMatchesCount(const std::shared_ptr<Tournament> &tournament, int matchCount)
@@ -359,6 +358,40 @@ QVector<QVector<std::shared_ptr<Match>>> splitKnockoutStages(
         stages.push_back(stage);
         ++roundIdx;
     }
+    return stages;
+}
+
+QVector<QVector<std::shared_ptr<Match>>> splitRoundRobinCircles(
+    const std::shared_ptr<Tournament> &tournament,
+    const QVector<std::shared_ptr<Match>> &validMatches)
+{
+    QVector<QVector<std::shared_ptr<Match>>> stages;
+    if (validMatches.isEmpty()) {
+        return stages;
+    }
+
+    const auto cfg = resolveRoundRobinConfig(tournament);
+    const int playerCount = static_cast<int>(tournament ? tournament->getParticipants().size() : 0);
+    const int matchesPerCircle = std::max(1, (playerCount * (playerCount - 1)) / 2);
+    const int maxChunks = std::max(1, cfg.circles);
+
+    qsizetype idx = 0;
+    while (idx < validMatches.size() && static_cast<int>(stages.size()) < maxChunks) {
+        const auto take = std::min(static_cast<qsizetype>(matchesPerCircle), validMatches.size() - idx);
+        QVector<std::shared_ptr<Match>> circleStage;
+        circleStage.reserve(take);
+        for (qsizetype k = 0; k < take; ++k, ++idx) {
+            circleStage.push_back(validMatches[idx]);
+        }
+        stages.push_back(std::move(circleStage));
+    }
+
+    if (idx < validMatches.size() && !stages.isEmpty()) {
+        for (; idx < validMatches.size(); ++idx) {
+            stages.last().push_back(validMatches[idx]);
+        }
+    }
+
     return stages;
 }
 
@@ -676,10 +709,7 @@ QVector<QPair<int, int>> pairSwissPool(const QVector<SwissEntry> &ranked,
         if (pairedIds.contains(a)) {
             continue;
         }
-        auto bestIdx = selectSwissOpponent(ranked, idx, pairedIds, existingUnordered, avoidRematches);
-        if (bestIdx < 0 && avoidRematches) {
-            bestIdx = selectSwissOpponent(ranked, idx, pairedIds, existingUnordered, false);
-        }
+        const auto bestIdx = selectSwissOpponent(ranked, idx, pairedIds, existingUnordered, avoidRematches);
         if (bestIdx >= 0) {
             const auto b = ranked[bestIdx].id;
             pairedIds.insert(a);
@@ -752,20 +782,21 @@ QVector<QPair<int, int>> generateRoundRobinPairs(const std::shared_ptr<Tournamen
     }
 
     const auto cfg = resolveRoundRobinConfig(tournament);
-    const auto rounds = buildMultiCircleSchedule(playerIds, cfg);
+    const auto blocks = buildRoundRobinBlocks(playerIds, cfg);
     qsizetype consumedMatches = validMatches.size();
 
-    for (const auto &roundPairs : rounds) {
-        const auto rSize = roundPairs.size();
-        if (consumedMatches >= rSize) {
-            consumedMatches -= rSize;
+    for (const auto &circleBlock : blocks) {
+        const auto bSize = circleBlock.size();
+        if (consumedMatches >= bSize) {
+            consumedMatches -= bSize;
             continue;
         }
-        QVector<QPair<int, int>> remainingInRound;
-        for (qsizetype i = consumedMatches; i < rSize; ++i) {
-            remainingInRound.push_back(roundPairs[i]);
+        QVector<QPair<int, int>> remainingInCircle;
+        remainingInCircle.reserve(bSize - consumedMatches);
+        for (qsizetype i = consumedMatches; i < bSize; ++i) {
+            remainingInCircle.push_back(circleBlock[i]);
         }
-        return remainingInRound;
+        return remainingInCircle;
     }
     return {};
 }
@@ -814,7 +845,10 @@ QVector<QVector<std::shared_ptr<Match>>> splitTournamentStages(
     if (isKnockoutTournament(tournament)) {
         return splitKnockoutStages(tournament, validMatches);
     }
-    if (isRoundRobinTournament(tournament) || isSwissTournament(tournament)) {
+    if (isRoundRobinTournament(tournament)) {
+        return splitRoundRobinCircles(tournament, validMatches);
+    }
+    if (isSwissTournament(tournament)) {
         return splitByDisjointPlayers(validMatches);
     }
 

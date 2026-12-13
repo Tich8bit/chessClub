@@ -8,6 +8,7 @@
 class QCheckBox;
 class QComboBox;
 class QDateEdit;
+class QLabel;
 class QLineEdit;
 class QSpinBox;
 class QTimeEdit;
@@ -66,6 +67,8 @@ protected:
 private:
     void buildSystemOptionWidgets();
     void updateSystemOptionsVisibility(int systemIndex);
+    void syncSwissRoundsConstraints();
+    void syncRoundRobinConstraints();
 
     QString m_titleVal;
     int m_timeControlVal = 2;
@@ -86,10 +89,12 @@ private:
     QWidget *m_roundRobinOptions = nullptr;
     QSpinBox *m_circlesCount = nullptr;
     QCheckBox *m_alternateColors = nullptr;
+    QLabel *m_circlesHint = nullptr;
 
     QWidget *m_swissOptions = nullptr;
     QSpinBox *m_swissRounds = nullptr;
     QCheckBox *m_avoidRematches = nullptr;
+    QLabel *m_swissRoundsHint = nullptr;
 
     QWidget *m_knockoutOptions = nullptr;
     QCheckBox *m_thirdPlaceMatch = nullptr;

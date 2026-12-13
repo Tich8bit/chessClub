@@ -443,6 +443,17 @@ QString resolveStageTitle(const std::shared_ptr<Tournament> &tournament,
         }
         return QStringLiteral("Ступень %1").arg(stageIdx + 1);
     }
+
+    if (tournament && tournament->getSystem()) {
+        if (tournament->getSystem()->getTypeId() == 1) {
+            return QStringLiteral("Тур %1").arg(stageIdx + 1);
+        }
+        const QString sysLower = QString::fromStdString(tournament->getSystem()->getName()).toLower();
+        if (!sysLower.contains(QStringLiteral("swiss")) && !sysLower.contains(QStringLiteral("швейц"))) {
+            return QStringLiteral("Круг %1").arg(stageIdx + 1);
+        }
+    }
+
     return QStringLiteral("Тур %1").arg(stageIdx + 1);
 }
 

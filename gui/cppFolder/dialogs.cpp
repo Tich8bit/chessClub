@@ -6,6 +6,7 @@
 #include <QDateEdit>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
@@ -14,6 +15,7 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <algorithm>
 #include <memory>
 #include <type_traits>
 #include <utility>
@@ -44,6 +46,14 @@ T *makeLayout(Args &&...args)
 {
     auto ptr = std::make_unique<T>(std::forward<Args>(args)...);
     return ptr.release();
+}
+
+int maxNonRepeatingSwissRounds(int playerCount)
+{
+    if (playerCount < 2) {
+        return 1;
+    }
+    return std::max(1, playerCount - 1);
 }
 
 void styleDialogButtons(QDialogButtonBox *buttons)
@@ -223,7 +233,7 @@ AddTournamentDialog::AddTournamentDialog(QWidget *parent)
     : QDialog(parent)
 {
     setWindowTitle("Новый турнир");
-    resize(470, 370);
+    resize(500, 420);
 
     auto *form = makeLayout<QFormLayout>();
     configureAlignedForm(form);
@@ -263,7 +273,20 @@ AddTournamentDialog::AddTournamentDialog(QWidget *parent)
     QObject::connect(m_system, &QComboBox::currentIndexChanged, this, [this](int index) {
         updateSystemOptionsVisibility(index);
     });
+    QObject::connect(m_maxPlayers, &QSpinBox::valueChanged, this, [this](int) {
+        syncSwissRoundsConstraints();
+        syncRoundRobinConstraints();
+    });
+    QObject::connect(m_avoidRematches, &QCheckBox::toggled, this, [this](bool) {
+        syncSwissRoundsConstraints();
+    });
+    QObject::connect(m_alternateColors, &QCheckBox::toggled, this, [this](bool) {
+        syncRoundRobinConstraints();
+    });
+
     updateSystemOptionsVisibility(m_system->currentIndex());
+    syncSwissRoundsConstraints();
+    syncRoundRobinConstraints();
 }
 
 void AddTournamentDialog::buildSystemOptionWidgets()
@@ -273,16 +296,22 @@ void AddTournamentDialog::buildSystemOptionWidgets()
     configureAlignedForm(rrForm);
     m_circlesCount = makeEditableIntSpin(m_roundRobinOptions, 1, 10, 1);
     m_alternateColors = makeStyledCheckBox(m_roundRobinOptions, "Чередовать цвета по кругам", true);
+    m_circlesHint = makeOwned<QLabel>(m_roundRobinOptions);
+    m_circlesHint->setStyleSheet("color: #b7b2c9; font-size: 12px;");
     rrForm->addRow("Число кругов:", m_circlesCount);
+    rrForm->addRow("", m_circlesHint);
     rrForm->addRow("Цвета:", m_alternateColors);
     m_roundRobinOptions->setLayout(rrForm);
 
     m_swissOptions = makeOwned<QWidget>(this);
     auto *swForm = makeLayout<QFormLayout>();
     configureAlignedForm(swForm);
-    m_swissRounds = makeEditableIntSpin(m_swissOptions, 1, 20, 5);
+    m_swissRounds = makeEditableIntSpin(m_swissOptions, 1, 20, 3);
     m_avoidRematches = makeStyledCheckBox(m_swissOptions, "Избегать повторных встреч", true);
+    m_swissRoundsHint = makeOwned<QLabel>(m_swissOptions);
+    m_swissRoundsHint->setStyleSheet("color: #b7b2c9; font-size: 12px;");
     swForm->addRow("Число туров:", m_swissRounds);
+    swForm->addRow("", m_swissRoundsHint);
     swForm->addRow("Повторы:", m_avoidRematches);
     m_swissOptions->setLayout(swForm);
 
@@ -292,6 +321,68 @@ void AddTournamentDialog::buildSystemOptionWidgets()
     m_thirdPlaceMatch = makeStyledCheckBox(m_knockoutOptions, "Матч за третье место", false);
     koForm->addRow("Финал:", m_thirdPlaceMatch);
     m_knockoutOptions->setLayout(koForm);
+}
+
+void AddTournamentDialog::syncSwissRoundsConstraints()
+{
+    if (!m_swissRounds || !m_maxPlayers || !m_avoidRematches) {
+        return;
+    }
+
+    const int players = m_maxPlayers->value();
+    const bool noRematches = m_avoidRematches->isChecked();
+    const int maxUnique = maxNonRepeatingSwissRounds(players);
+
+    if (noRematches) {
+        m_swissRounds->setRange(1, maxUnique);
+        if (m_swissRounds->value() > maxUnique) {
+            m_swissRounds->setValue(maxUnique);
+        }
+        if (m_swissRoundsHint) {
+            m_swissRoundsHint->setText(
+                QStringLiteral("Без повторов для %1 игроков доступно до %2 туров")
+                    .arg(players)
+                    .arg(maxUnique));
+        }
+    } else {
+        m_swissRounds->setRange(1, 30);
+        if (m_swissRoundsHint) {
+            m_swissRoundsHint->setText(
+                QStringLiteral("Повторные встречи разрешены (без повторов: до %1 туров)")
+                    .arg(maxUnique));
+        }
+    }
+}
+
+void AddTournamentDialog::syncRoundRobinConstraints()
+{
+    if (!m_circlesCount || !m_maxPlayers || !m_alternateColors) {
+        return;
+    }
+
+    const int players = m_maxPlayers->value();
+    const bool altColors = m_alternateColors->isChecked();
+
+    if (!altColors) {
+        constexpr int maxWithoutColorSwap = 2;
+        m_circlesCount->setRange(1, maxWithoutColorSwap);
+        if (m_circlesCount->value() > maxWithoutColorSwap) {
+            m_circlesCount->setValue(maxWithoutColorSwap);
+        }
+        if (m_circlesHint) {
+            m_circlesHint->setText(
+                QStringLiteral("Без чередования цветов доступно до %1 кругов (для %2 игроков)")
+                    .arg(maxWithoutColorSwap)
+                    .arg(players));
+        }
+    } else {
+        m_circlesCount->setRange(1, 10);
+        if (m_circlesHint) {
+            m_circlesHint->setText(
+                QStringLiteral("Чередование цветов включено для %1 игроков — лимита кругов нет")
+                    .arg(players));
+        }
+    }
 }
 
 void AddTournamentDialog::updateSystemOptionsVisibility(int systemIndex)
