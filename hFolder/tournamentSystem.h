@@ -19,6 +19,8 @@ public:
     int getTypeId() const override;
     int calculateOptimalRounds(int maxPlayers) const override;
     void validateRules(int maxPlayers) const override;
+    int circlesCount() const noexcept { return _circlesCount; }
+    bool alternateColors() const noexcept { return _alternateColors; }
 private:
     int _circlesCount;
     bool _alternateColors;
@@ -31,6 +33,8 @@ public:
     int getTypeId() const override;
     int calculateOptimalRounds(int maxPlayers) const override;
     void validateRules(int maxPlayers) const override;
+    int roundsCount() const noexcept { return _roundsCount; }
+    bool avoidRematches() const noexcept { return _avoidRematches; }
 private:
     int _roundsCount;
     bool _avoidRematches;
@@ -43,6 +47,7 @@ public:
     int getTypeId() const override;
     int calculateOptimalRounds(int maxPlayers) const override;
     void validateRules(int maxPlayers) const override;
+    bool hasThirdPlaceMatch() const noexcept { return _hasThirdPlaceMatch; }
 private:
     bool _hasThirdPlaceMatch;
 };

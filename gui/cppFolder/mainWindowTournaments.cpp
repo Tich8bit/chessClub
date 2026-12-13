@@ -242,6 +242,15 @@ bool isKnockoutTournamentObj(const std::shared_ptr<Tournament> &tournament)
         || sysLower.contains(QStringLiteral("выбыван"));
 }
 
+bool tournamentHasThirdPlace(const std::shared_ptr<Tournament> &tournament)
+{
+    if (!tournament || !tournament->getSystem()) {
+        return false;
+    }
+    const auto *ko = dynamic_cast<const KnockoutSystem *>(tournament->getSystem().get());
+    return ko != nullptr && ko->hasThirdPlaceMatch();
+}
+
 int initialBracketStageMatches(const std::shared_ptr<Tournament> &tournament)
 {
     if (!tournament) {
@@ -519,7 +528,8 @@ QPushButton *createMatchCardButton(MainWindow &window,
                                    QWidget *parent,
                                    int tournamentId,
                                    const std::shared_ptr<Match> &m,
-                                   const QString &stageName)
+                                   const QString &stageName,
+                                   const QString &matchRoleLabel = {})
 {
     const auto mid = m->getId();
     const QString wName = decoratedPlayerName(m->getWhitePlayer());
@@ -535,17 +545,25 @@ QPushButton *createMatchCardButton(MainWindow &window,
         statusShort = QStringLiteral("Прошло · только просмотр");
     }
 
+    const QString headerLine = matchRoleLabel.isEmpty()
+        ? QStringLiteral("#%1").arg(mid)
+        : QStringLiteral("#%1 · %2").arg(mid).arg(matchRoleLabel);
+
     auto *cardBtn = makeOwned<QPushButton>(parent);
-    cardBtn->setFixedSize(280, 112);
+    cardBtn->setFixedSize(290, 118);
     cardBtn->setCursor(Qt::PointingHandCursor);
-    cardBtn->setText(QStringLiteral("#%1\nБ: %2\nЧ: %3\n%4").arg(mid).arg(wName, bName, statusShort));
+    cardBtn->setText(QStringLiteral("%1\nБ: %2\nЧ: %3\n%4")
+                         .arg(headerLine, wName, bName, statusShort));
     cardBtn->setToolTip(
-        QStringLiteral("<b>Партия #%1</b> (%2)<br>"
-                       "<b>Белые:</b> %3<br>"
-                       "<b>Чёрные:</b> %4<br>"
-                       "<b>Дата:</b> %5<br>"
-                       "<b>Статус:</b> %6")
-            .arg(mid).arg(stageName).arg(wName, bName, dateStr, statusShort));
+        QStringLiteral("<b>Партия #%1</b> (%2%3)<br>"
+                       "<b>Белые:</b> %4<br>"
+                       "<b>Чёрные:</b> %5<br>"
+                       "<b>Дата:</b> %6<br>"
+                       "<b>Статус:</b> %7")
+            .arg(mid)
+            .arg(stageName)
+            .arg(matchRoleLabel.isEmpty() ? QString() : QStringLiteral(" — %1").arg(matchRoleLabel))
+            .arg(wName, bName, dateStr, statusShort));
 
     const bool finishedStyle = played || past;
     cardBtn->setStyleSheet(finishedStyle
@@ -587,14 +605,31 @@ void populateBracketView(MainWindow &window,
 
     const auto stages = splitTournamentStages(tournament, validMatches);
     const auto totalStages = static_cast<int>(stages.size());
+    const bool isKnockout = isKnockoutTournamentObj(tournament);
+    const bool hasThirdPlace = isKnockout && tournamentHasThirdPlace(tournament);
+    const int initialSlots = initialBracketStageMatches(tournament);
 
     for (auto rIdx = 0; rIdx < totalStages; ++rIdx) {
         const bool isCurrentStage = (rIdx == totalStages - 1);
-        const QString stageName = resolveStageTitle(
-            tournament, rIdx, static_cast<int>(stages[rIdx].size()));
+        const auto &stageMatches = stages[rIdx];
+
+        int slotsForRound = initialSlots;
+        for (int i = 0; i < rIdx && slotsForRound > 1; ++i) {
+            slotsForRound = std::max(1, slotsForRound / 2);
+        }
+
+        const bool isFinalRound = (slotsForRound == 1);
+        const bool isFinalStageWithBronze = isKnockout
+            && hasThirdPlace
+            && isFinalRound
+            && (stageMatches.size() == 2);
+
+        const QString stageName = isFinalStageWithBronze
+            ? QStringLiteral("Финал и матч за 3-е место")
+            : resolveStageTitle(tournament, rIdx, static_cast<int>(stageMatches.size()));
 
         auto *colWidget = makeOwned<QWidget>(canvas);
-        colWidget->setMinimumWidth(290);
+        colWidget->setMinimumWidth(305);
         auto *colLayout = makeOwned<QVBoxLayout>(colWidget);
         colLayout->setSpacing(12);
         colLayout->setContentsMargins(4, 4, 4, 4);
@@ -604,8 +639,15 @@ void populateBracketView(MainWindow &window,
                 .arg(stageName)
                 .arg(isCurrentStage ? QStringLiteral(" · текущий") : QString())));
 
-        for (const auto &m : stages[rIdx]) {
-            colLayout->addWidget(createMatchCardButton(window, dialog, colWidget, tournamentId, m, stageName));
+        for (qsizetype mIdx = 0; mIdx < stageMatches.size(); ++mIdx) {
+            QString roleLabel;
+            if (isFinalStageWithBronze) {
+                roleLabel = (mIdx == 0)
+                    ? QStringLiteral("Финал")
+                    : QStringLiteral("За 3-е место");
+            }
+            colLayout->addWidget(createMatchCardButton(
+                window, dialog, colWidget, tournamentId, stageMatches[mIdx], stageName, roleLabel));
         }
 
         colLayout->addStretch();
@@ -951,11 +993,11 @@ void addTournament(MainWindow &window, chessClub &club)
 
     std::shared_ptr<TournamentSystem> system;
     if (dialog.system() == 0) {
-        system = std::make_shared<RoundRobinSystem>(1, true);
+        system = std::make_shared<RoundRobinSystem>(dialog.circlesCount(), dialog.alternateColors());
     } else if (dialog.system() == 1) {
-        system = std::make_shared<SwissSystem>(5, true);
+        system = std::make_shared<SwissSystem>(dialog.swissRounds(), dialog.avoidRematches());
     } else {
-        system = std::make_shared<KnockoutSystem>(false);
+        system = std::make_shared<KnockoutSystem>(dialog.hasThirdPlaceMatch());
     }
 
     try {

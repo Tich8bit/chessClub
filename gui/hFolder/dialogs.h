@@ -5,11 +5,13 @@
 #include <QString>
 #include <QTime>
 
+class QCheckBox;
 class QComboBox;
 class QDateEdit;
 class QLineEdit;
 class QSpinBox;
 class QTimeEdit;
+class QWidget;
 
 class AddPlayerDialog : public QDialog
 {
@@ -52,19 +54,45 @@ public:
     int system() const noexcept { return m_systemVal; }
     int maxPlayers() const noexcept { return m_maxPlayersVal; }
 
+    int circlesCount() const noexcept { return m_circlesCountVal; }
+    bool alternateColors() const noexcept { return m_alternateColorsVal; }
+    int swissRounds() const noexcept { return m_swissRoundsVal; }
+    bool avoidRematches() const noexcept { return m_avoidRematchesVal; }
+    bool hasThirdPlaceMatch() const noexcept { return m_hasThirdPlaceMatchVal; }
+
 protected:
     void accept() override;
 
 private:
+    void buildSystemOptionWidgets();
+    void updateSystemOptionsVisibility(int systemIndex);
+
     QString m_titleVal;
     int m_timeControlVal = 2;
     int m_systemVal = 0;
     int m_maxPlayersVal = 8;
 
+    int m_circlesCountVal = 1;
+    bool m_alternateColorsVal = true;
+    int m_swissRoundsVal = 5;
+    bool m_avoidRematchesVal = true;
+    bool m_hasThirdPlaceMatchVal = false;
+
     QLineEdit *m_title = nullptr;
     QComboBox *m_timeControl = nullptr;
     QComboBox *m_system = nullptr;
     QSpinBox *m_maxPlayers = nullptr;
+
+    QWidget *m_roundRobinOptions = nullptr;
+    QSpinBox *m_circlesCount = nullptr;
+    QCheckBox *m_alternateColors = nullptr;
+
+    QWidget *m_swissOptions = nullptr;
+    QSpinBox *m_swissRounds = nullptr;
+    QCheckBox *m_avoidRematches = nullptr;
+
+    QWidget *m_knockoutOptions = nullptr;
+    QCheckBox *m_thirdPlaceMatch = nullptr;
 };
 
 class CreateMatchDialog : public QDialog

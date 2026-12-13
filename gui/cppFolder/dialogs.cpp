@@ -1,5 +1,6 @@
 #include "dialogs.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDateEdit>
@@ -7,9 +8,11 @@
 #include <QFormLayout>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QTimeEdit>
 #include <QVBoxLayout>
+#include <QWidget>
 
 #include <memory>
 #include <type_traits>
@@ -43,9 +46,66 @@ T *makeLayout(Args &&...args)
     return ptr.release();
 }
 
+void styleDialogButtons(QDialogButtonBox *buttons)
+{
+    if (!buttons) {
+        return;
+    }
+    constexpr int btnWidth = 124;
+    constexpr int btnHeight = 36;
+
+    for (QAbstractButton *btn : buttons->buttons()) {
+        auto *pushBtn = qobject_cast<QPushButton *>(btn);
+        if (!pushBtn) {
+            continue;
+        }
+        pushBtn->setAutoDefault(false);
+        pushBtn->setDefault(false);
+        pushBtn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        pushBtn->setFixedSize(btnWidth, btnHeight);
+        pushBtn->setCursor(Qt::PointingHandCursor);
+
+        const auto role = buttons->buttonRole(btn);
+        if (role == QDialogButtonBox::AcceptRole) {
+            pushBtn->setStyleSheet(
+                "QPushButton {"
+                "  background-color: #7c5295;"
+                "  color: #ffffff;"
+                "  border: 1px solid #9d72b8;"
+                "  border-radius: 8px;"
+                "  padding: 0px;"
+                "  font-weight: 600;"
+                "}"
+                "QPushButton:hover {"
+                "  background-color: #8f62ab;"
+                "}"
+                "QPushButton:pressed {"
+                "  background-color: #65407b;"
+                "}");
+        } else {
+            pushBtn->setStyleSheet(
+                "QPushButton {"
+                "  background-color: #3c3a4a;"
+                "  color: #e6e3f0;"
+                "  border: 1px solid #59556e;"
+                "  border-radius: 8px;"
+                "  padding: 0px;"
+                "  font-weight: 500;"
+                "}"
+                "QPushButton:hover {"
+                "  background-color: #4b485c;"
+                "}"
+                "QPushButton:pressed {"
+                "  background-color: #312f3d;"
+                "}");
+        }
+    }
+}
+
 QDialogButtonBox *makeButtons(QDialog *dialog)
 {
     auto *buttons = makeOwned<QDialogButtonBox>(dialog, QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    styleDialogButtons(buttons);
     QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
     return buttons;
@@ -56,7 +116,7 @@ QSpinBox *makeEditableIntSpin(QWidget *parent, int minVal, int maxVal, int value
     auto *spin = makeOwned<QSpinBox>(parent);
     spin->setRange(minVal, maxVal);
     spin->setValue(value);
-    spin->setMinimumWidth(150);
+    spin->setMinimumWidth(160);
     spin->setMinimumHeight(34);
     spin->setReadOnly(false);
     spin->setEnabled(true);
@@ -69,6 +129,48 @@ QSpinBox *makeEditableIntSpin(QWidget *parent, int minVal, int maxVal, int value
     return spin;
 }
 
+QCheckBox *makeStyledCheckBox(QWidget *parent, const QString &text, bool checked)
+{
+    auto *box = makeOwned<QCheckBox>(parent, text);
+    box->setChecked(checked);
+    box->setMinimumHeight(30);
+    box->setCursor(Qt::PointingHandCursor);
+    box->setStyleSheet(
+        "QCheckBox {"
+        "  color: #f0edf7;"
+        "  spacing: 10px;"
+        "  font-size: 13px;"
+        "}"
+        "QCheckBox::indicator {"
+        "  width: 20px;"
+        "  height: 20px;"
+        "  border-radius: 5px;"
+        "  border: 2px solid #8a84a3;"
+        "  background-color: #2b2938;"
+        "}"
+        "QCheckBox::indicator:hover {"
+        "  border-color: #b58fd1;"
+        "}"
+        "QCheckBox::indicator:checked {"
+        "  border: 2px solid #c49ce0;"
+        "  background-color: #8b5cf6;"
+        "}");
+    return box;
+}
+
+void configureAlignedForm(QFormLayout *form)
+{
+    if (!form) {
+        return;
+    }
+    form->setContentsMargins(0, 0, 0, 0);
+    form->setHorizontalSpacing(14);
+    form->setVerticalSpacing(10);
+    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    form->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
+    form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+}
+
 } // namespace
 
 AddPlayerDialog::AddPlayerDialog(QWidget *parent)
@@ -78,6 +180,7 @@ AddPlayerDialog::AddPlayerDialog(QWidget *parent)
     resize(420, 320);
 
     auto *form = makeLayout<QFormLayout>();
+    configureAlignedForm(form);
     m_lastName = makeOwned<QLineEdit>(this);
     m_firstName = makeOwned<QLineEdit>(this);
     m_middleName = makeOwned<QLineEdit>(this);
@@ -93,6 +196,8 @@ AddPlayerDialog::AddPlayerDialog(QWidget *parent)
     form->addRow("Рейтинг (блиц):", m_blitz);
 
     auto *layout = makeOwned<QVBoxLayout>(this);
+    layout->setContentsMargins(16, 16, 16, 16);
+    layout->setSpacing(12);
     layout->addLayout(form);
     layout->addWidget(makeButtons(this));
 }
@@ -118,18 +223,23 @@ AddTournamentDialog::AddTournamentDialog(QWidget *parent)
     : QDialog(parent)
 {
     setWindowTitle("Новый турнир");
-    resize(420, 260);
+    resize(470, 370);
 
     auto *form = makeLayout<QFormLayout>();
+    configureAlignedForm(form);
+
     m_title = makeOwned<QLineEdit>(this);
     m_title->setPlaceholderText("Например: Осенний кубок");
+    m_title->setMinimumHeight(34);
 
     m_timeControl = makeOwned<QComboBox>(this);
     m_timeControl->addItems({"Блиц", "Рапид", "Классика"});
     m_timeControl->setCurrentIndex(2);
+    m_timeControl->setMinimumHeight(34);
 
     m_system = makeOwned<QComboBox>(this);
     m_system->addItems({"Круговая", "Швейцарская", "Плей-офф"});
+    m_system->setMinimumHeight(34);
 
     m_maxPlayers = makeEditableIntSpin(this, 2, 200, 4);
 
@@ -138,9 +248,63 @@ AddTournamentDialog::AddTournamentDialog(QWidget *parent)
     form->addRow("Система:", m_system);
     form->addRow("Макс. игроков:", m_maxPlayers);
 
+    buildSystemOptionWidgets();
+
     auto *layout = makeOwned<QVBoxLayout>(this);
+    layout->setContentsMargins(16, 16, 16, 16);
+    layout->setSpacing(10);
     layout->addLayout(form);
+    layout->addWidget(m_roundRobinOptions);
+    layout->addWidget(m_swissOptions);
+    layout->addWidget(m_knockoutOptions);
+    layout->addStretch();
     layout->addWidget(makeButtons(this));
+
+    QObject::connect(m_system, &QComboBox::currentIndexChanged, this, [this](int index) {
+        updateSystemOptionsVisibility(index);
+    });
+    updateSystemOptionsVisibility(m_system->currentIndex());
+}
+
+void AddTournamentDialog::buildSystemOptionWidgets()
+{
+    m_roundRobinOptions = makeOwned<QWidget>(this);
+    auto *rrForm = makeLayout<QFormLayout>();
+    configureAlignedForm(rrForm);
+    m_circlesCount = makeEditableIntSpin(m_roundRobinOptions, 1, 10, 1);
+    m_alternateColors = makeStyledCheckBox(m_roundRobinOptions, "Чередовать цвета по кругам", true);
+    rrForm->addRow("Число кругов:", m_circlesCount);
+    rrForm->addRow("Цвета:", m_alternateColors);
+    m_roundRobinOptions->setLayout(rrForm);
+
+    m_swissOptions = makeOwned<QWidget>(this);
+    auto *swForm = makeLayout<QFormLayout>();
+    configureAlignedForm(swForm);
+    m_swissRounds = makeEditableIntSpin(m_swissOptions, 1, 20, 5);
+    m_avoidRematches = makeStyledCheckBox(m_swissOptions, "Избегать повторных встреч", true);
+    swForm->addRow("Число туров:", m_swissRounds);
+    swForm->addRow("Повторы:", m_avoidRematches);
+    m_swissOptions->setLayout(swForm);
+
+    m_knockoutOptions = makeOwned<QWidget>(this);
+    auto *koForm = makeLayout<QFormLayout>();
+    configureAlignedForm(koForm);
+    m_thirdPlaceMatch = makeStyledCheckBox(m_knockoutOptions, "Матч за третье место", false);
+    koForm->addRow("Финал:", m_thirdPlaceMatch);
+    m_knockoutOptions->setLayout(koForm);
+}
+
+void AddTournamentDialog::updateSystemOptionsVisibility(int systemIndex)
+{
+    if (m_roundRobinOptions) {
+        m_roundRobinOptions->setVisible(systemIndex == 0);
+    }
+    if (m_swissOptions) {
+        m_swissOptions->setVisible(systemIndex == 1);
+    }
+    if (m_knockoutOptions) {
+        m_knockoutOptions->setVisible(systemIndex == 2);
+    }
 }
 
 void AddTournamentDialog::accept()
@@ -155,6 +319,12 @@ void AddTournamentDialog::accept()
     m_systemVal = m_system->currentIndex();
     m_maxPlayersVal = m_maxPlayers->value();
 
+    m_circlesCountVal = m_circlesCount ? m_circlesCount->value() : 1;
+    m_alternateColorsVal = m_alternateColors ? m_alternateColors->isChecked() : true;
+    m_swissRoundsVal = m_swissRounds ? m_swissRounds->value() : 5;
+    m_avoidRematchesVal = m_avoidRematches ? m_avoidRematches->isChecked() : true;
+    m_hasThirdPlaceMatchVal = m_thirdPlaceMatch ? m_thirdPlaceMatch->isChecked() : false;
+
     QDialog::accept();
 }
 
@@ -167,6 +337,7 @@ CreateMatchDialog::CreateMatchDialog(QWidget *parent)
     const QDateTime now = QDateTime::currentDateTime();
 
     auto *form = makeLayout<QFormLayout>();
+    configureAlignedForm(form);
     m_tournamentId = makeEditableIntSpin(this, 0, 99999, 0);
     m_tournamentId->setSpecialValueText("вне турнира");
 
@@ -176,11 +347,13 @@ CreateMatchDialog::CreateMatchDialog(QWidget *parent)
     m_date = makeOwned<QDateEdit>(this, now.date());
     m_date->setMinimumDate(now.date());
     m_date->setDisplayFormat("dd.MM.yyyy");
+    m_date->setMinimumHeight(34);
     m_date->setReadOnly(false);
     m_date->setFocusPolicy(Qt::StrongFocus);
 
     m_time = makeOwned<QTimeEdit>(this, now.time());
     m_time->setDisplayFormat("HH:mm");
+    m_time->setMinimumHeight(34);
     m_time->setReadOnly(false);
     m_time->setFocusPolicy(Qt::StrongFocus);
 
@@ -191,6 +364,8 @@ CreateMatchDialog::CreateMatchDialog(QWidget *parent)
     form->addRow("Время:", m_time);
 
     auto *layout = makeOwned<QVBoxLayout>(this);
+    layout->setContentsMargins(16, 16, 16, 16);
+    layout->setSpacing(12);
     layout->addLayout(form);
     layout->addWidget(makeButtons(this));
 }
@@ -219,20 +394,25 @@ ResultDialog::ResultDialog(QWidget *parent)
     setWindowTitle("Результат партии");
 
     auto *form = makeLayout<QFormLayout>();
+    configureAlignedForm(form);
 
     using enum MatchResult::Result;
     m_result = makeOwned<QComboBox>(this);
     m_result->addItem("Ничья", toUnderlying(Draw));
     m_result->addItem("Победа белых", toUnderlying(WhiteWin));
     m_result->addItem("Победа чёрных", toUnderlying(BlackWin));
+    m_result->setMinimumHeight(34);
 
     m_reason = makeOwned<QComboBox>(this);
+    m_reason->setMinimumHeight(34);
     rebuildReasons();
 
     form->addRow("Исход:", m_result);
     form->addRow("Причина:", m_reason);
 
     auto *layout = makeOwned<QVBoxLayout>(this);
+    layout->setContentsMargins(16, 16, 16, 16);
+    layout->setSpacing(12);
     layout->addLayout(form);
 
     QObject::connect(m_result, &QComboBox::currentIndexChanged, this, [this](int) {
