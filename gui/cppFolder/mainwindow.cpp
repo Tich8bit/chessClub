@@ -420,10 +420,10 @@ QWidget *MainWindow::buildMatchesTabWidget()
     auto *page = buildTableTab(
         _matchesTab,
         {QStringLiteral("ID"), QStringLiteral("Белые"), QStringLiteral("Чёрные"),
-         QStringLiteral("Дата"), QStringLiteral("Статус"), QStringLiteral("Результат"),
-         QStringLiteral("Причина"), QStringLiteral("Турнир")},
+         QStringLiteral("Дата"), QStringLiteral("Контроль"), QStringLiteral("Статус"),
+         QStringLiteral("Результат"), QStringLiteral("Причина"), QStringLiteral("Турнир")},
         true);
-    configureFixedTable(_matchesTab.view, {65, 195, 195, 160, 115, 145, 140, 85});
+    configureFixedTable(_matchesTab.view, {65, 195, 195, 160, 105, 115, 145, 140, 85});
 
     auto *add = makeOwned<QPushButton>(page, QStringLiteral("Добавить"));
     auto *remove = makeOwned<QPushButton>(page, QStringLiteral("Удалить"));
@@ -606,7 +606,7 @@ void MainWindow::refreshAll()
 void MainWindow::refreshMatches()
 {
     if (_club) {
-        main_window_matches::refreshMatches(*_club, _matchesTab);
+        main_window_matches::refreshMatches(*_club, _matchesTab, standaloneMatchControls());
     }
 }
 

@@ -33,6 +33,7 @@ void viewMatchProtocolAction(MainWindow &win,
                              const MainWindowTab &matchesTab);
 
 void refreshMatches(const chessClub &club,
-                    MainWindowTab &matchesTab);
+                    MainWindowTab &matchesTab,
+                    const QMap<int, Tournament::TimeControl> &standaloneControls = {});
 
 }

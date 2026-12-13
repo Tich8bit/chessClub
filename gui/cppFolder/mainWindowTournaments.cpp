@@ -123,6 +123,21 @@ QString timeControlName(Tournament::TimeControl control)
     return QStringLiteral("?");
 }
 
+int ratingForTournamentControl(const std::shared_ptr<Player> &player, Tournament::TimeControl control)
+{
+    if (!player) {
+        return 0;
+    }
+    const auto &ratings = player->getRatings();
+    using enum Tournament::TimeControl;
+    switch (control) {
+    case Blitz:   return ratings.getBlitz();
+    case Rapid:   return ratings.getRapid();
+    case Classic: return ratings.getClassical();
+    }
+    return ratings.getClassical();
+}
+
 QString extractReasonText(const MatchResult &res)
 {
     if (!res.isPlayed()) {
@@ -440,12 +455,13 @@ void clearLayoutWidgets(QLayout *layout)
 void populateStandingsTable(QTableWidget *table, const std::shared_ptr<Tournament> &tournament)
 {
     const auto standings = tournament->getStandings(true);
+    const auto control = tournament->getTimeControl();
     table->setRowCount(static_cast<int>(standings.size()));
 
     for (auto i = 0; i < static_cast<int>(standings.size()); ++i) {
         const auto &entry = standings[static_cast<size_t>(i)];
         const bool archived = isArchivedPlayer(entry.player);
-        const auto rating = entry.player ? entry.player->getRatings().getClassical() : 0;
+        const auto rating = ratingForTournamentControl(entry.player, control);
 
         auto *posItem = makeCenteredTableItem(QStringLiteral("#%1").arg(i + 1));
         posItem->setData(Qt::UserRole, entry.player ? entry.player->getId() : -1);
@@ -609,7 +625,6 @@ void populateTournamentPlayersTable(QTableWidget *table,
             continue;
         }
         const bool archived = isArchivedPlayer(player);
-        const auto rating = player->getRatings().getClassical();
 
         auto *idItem = makeCenteredTableItem(QString::number(player->getId()));
         idItem->setData(Qt::UserRole, player->getId());
@@ -619,10 +634,9 @@ void populateTournamentPlayersTable(QTableWidget *table,
 
         table->setItem(row, 0, idItem);
         table->setItem(row, 1, nameItem);
-        table->setItem(row, 2, makeCenteredTableItem(QString::number(rating)));
         ++row;
     }
-    configureFixedTable(table, {75, 330, 165});
+    configureFixedTable(table, {85, 420});
 }
 
 void refreshTournamentInfoDialog(MainWindow &window,
@@ -853,7 +867,7 @@ void rebuildEnrollLists(const chessClub &club,
             ui.combo->addItem(QStringLiteral("ID %1 · %2 (рейтинг %3)")
                                   .arg(player->getId())
                                   .arg(QString::fromStdString(player->getFullName()))
-                                  .arg(player->getRatings().getClassical()),
+                                  .arg(ratingForTournamentControl(player, tournament->getTimeControl())),
                               player->getId());
         }
     }
@@ -1228,9 +1242,9 @@ void showTournamentInfo(MainWindow &window, chessClub &club, QSet<int> &finished
     auto *playersPage = makeOwned<QWidget>(subTabs);
     auto *playersLayout = makeOwned<QVBoxLayout>(playersPage);
     auto *playersTable = makeOwned<QTableWidget>(playersPage);
-    playersTable->setColumnCount(3);
+    playersTable->setColumnCount(2);
     playersTable->setHorizontalHeaderLabels({
-        QStringLiteral("ID"), QStringLiteral("ФИО"), QStringLiteral("Рейтинг (классика)")
+        QStringLiteral("ID"), QStringLiteral("ФИО")
     });
     playersTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     playersTable->setSelectionBehavior(QAbstractItemView::SelectRows);

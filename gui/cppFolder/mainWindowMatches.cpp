@@ -244,6 +244,17 @@ Tournament::TimeControl resolveMatchControl(const chessClub &club,
     return Tournament::TimeControl::Rapid;
 }
 
+QString timeControlLabel(Tournament::TimeControl control)
+{
+    using enum Tournament::TimeControl;
+    switch (control) {
+    case Blitz:   return QStringLiteral("Блиц");
+    case Rapid:   return QStringLiteral("Рапид");
+    case Classic: return QStringLiteral("Классика");
+    }
+    return QStringLiteral("Рапид");
+}
+
 void applyEloIfTournamentFinished(const MainWindow &win,
                                   const chessClub &club,
                                   const std::shared_ptr<Match> &match,
@@ -371,14 +382,19 @@ bool matchesFilterCriteria(const Match &match, int filterMode, int tournamentFil
     return !((filterMode == 1 && played) || (filterMode == 2 && !played));
 }
 
-ChessTableModel::Row buildMatchRow(const Match &match)
+ChessTableModel::Row buildMatchRow(const chessClub &club,
+                                   const std::shared_ptr<Match> &matchPtr,
+                                   const QMap<int, Tournament::TimeControl> &standaloneControls)
 {
+    const Match &match = *matchPtr;
     const int tid = match.getTournamentId();
     const bool whiteArchived = isArchivedPlayer(match.getWhitePlayer());
     const bool blackArchived = isArchivedPlayer(match.getBlackPlayer());
     const QString whiteName = playerNameOrDash(match.getWhitePlayer());
     const QString blackName = playerNameOrDash(match.getBlackPlayer());
     const QString dateStr = QString::fromStdString(match.getDate().toString());
+    const QString controlStr = timeControlLabel(
+        resolveMatchControl(club, match.getId(), matchPtr, standaloneControls));
     const QString statusStr = matchStatusLabel(match);
     const QString resultStr = matchResultLabel(match);
     const QString reasonStr = matchReasonLabel(match);
@@ -387,12 +403,14 @@ ChessTableModel::Row buildMatchRow(const Match &match)
     ChessTableModel::Row row;
     row.id = match.getId();
     row.muted = false;
-    row.mutedColumns = {false, whiteArchived, blackArchived, false, false, false, false, false};
+    row.mutedColumns = {false, whiteArchived, blackArchived, false, false, false, false, false, false};
     row.text = QStringList{
-        QString::number(match.getId()), whiteName, blackName, dateStr, statusStr, resultStr, reasonStr, tournamentStr
+        QString::number(match.getId()), whiteName, blackName, dateStr, controlStr,
+        statusStr, resultStr, reasonStr, tournamentStr
     };
     row.values = QVector<QVariant>{
-        match.getId(), whiteName, blackName, dateStr, statusStr, resultStr, reasonStr, tid
+        match.getId(), whiteName, blackName, dateStr, controlStr,
+        statusStr, resultStr, reasonStr, tid
     };
     return row;
 }
@@ -767,7 +785,8 @@ void viewMatchProtocolAction(MainWindow &win,
 }
 
 void refreshMatches(const chessClub &club,
-                    MainWindowTab &matchesTab)
+                    MainWindowTab &matchesTab,
+                    const QMap<int, Tournament::TimeControl> &standaloneControls)
 {
     if (!matchesTab.model || !matchesTab.view) {
         return;
@@ -784,15 +803,15 @@ void refreshMatches(const chessClub &club,
     QVector<ChessTableModel::Row> rows;
     for (const auto &match : club.getMatches()) {
         if (match && matchesFilterCriteria(*match, filterMode, tournamentFilterId)) {
-            rows.push_back(buildMatchRow(*match));
+            rows.push_back(buildMatchRow(club, match, standaloneControls));
         }
     }
 
     matchesTab.model->resetRows(
         {QStringLiteral("ID"), QStringLiteral("Белые"), QStringLiteral("Чёрные"),
-         QStringLiteral("Дата"), QStringLiteral("Статус"), QStringLiteral("Результат"),
-         QStringLiteral("Причина"), QStringLiteral("Турнир")}, rows);
-    configureFixedTable(matchesTab.view, {65, 195, 195, 160, 115, 145, 140, 85});
+         QStringLiteral("Дата"), QStringLiteral("Контроль"), QStringLiteral("Статус"),
+         QStringLiteral("Результат"), QStringLiteral("Причина"), QStringLiteral("Турнир")}, rows);
+    configureFixedTable(matchesTab.view, {65, 195, 195, 160, 105, 115, 145, 140, 85});
 }
 
 }
