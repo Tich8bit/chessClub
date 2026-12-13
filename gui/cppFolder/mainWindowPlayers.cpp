@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "analytics.h"
@@ -57,6 +58,11 @@ struct PlayerImpactSummary {
 bool isArchivedPlayer(const std::shared_ptr<Player> &player)
 {
     return player && player->isArchived();
+}
+
+QString qStringFromView(std::string_view sv)
+{
+    return QString::fromUtf8(sv.data(), static_cast<qsizetype>(sv.size()));
 }
 
 void styleArchivedItem(QTableWidgetItem *item, bool archived)
@@ -279,8 +285,7 @@ void populatePlayerHistoryTable(QTableWidget *matchesTable,
         const QString reason = result.isPlayed() ? extractReasonText(result) : QStringLiteral("—");
         const auto tournamentLabel = resolveTournamentLabel(club, match->getTournamentId());
 
-        auto *oppItem = makeTableItem(
-            playerNameOrDash(opponent) + (oppArchived ? QStringLiteral(" [архив]") : QString()));
+        auto *oppItem = makeTableItem(playerNameOrDash(opponent));
         styleArchivedItem(oppItem, oppArchived);
 
         matchesTable->setItem(i, 0, makeCenteredTableItem(QString::fromStdString(match->getDate().toString())));
@@ -303,7 +308,7 @@ QStringList playerHeaders()
     return {
         QStringLiteral("ID"), QStringLiteral("ФИО"), QStringLiteral("Классика"),
         QStringLiteral("Рапид"), QStringLiteral("Блиц"), QStringLiteral("В"),
-        QStringLiteral("Н"), QStringLiteral("П")
+        QStringLiteral("Н"), QStringLiteral("П"), QStringLiteral("Статус")
     };
 }
 
@@ -313,18 +318,20 @@ void refreshPlayers(const MainWindow &window, const chessClub &club, MainWindowT
     QVector<ChessTableModel::Row> rows;
 
     for (const auto &player : club.getPlayers()) {
-        if (!player || player->isArchived()) {
+        if (!player) {
             continue;
         }
 
+        const bool archived = player->isArchived();
         const QString fullName = QString::fromStdString(player->getFullName());
+        const QString statusStr = qStringFromView(player->getStatusText());
         const int c = player->getRatings().getClassical();
         const int r = player->getRatings().getRapid();
         const int b = player->getRatings().getBlitz();
 
         ChessTableModel::Row row;
         row.id = player->getId();
-        row.muted = false;
+        row.muted = archived;
         row.text = QStringList{
             QString::number(player->getId()),
             fullName,
@@ -333,7 +340,8 @@ void refreshPlayers(const MainWindow &window, const chessClub &club, MainWindowT
             QString::number(b),
             QString::number(player->getWins()),
             QString::number(player->getDraws()),
-            QString::number(player->getLosses())
+            QString::number(player->getLosses()),
+            statusStr
         };
         row.values = QVector<QVariant>{
             player->getId(),
@@ -343,13 +351,14 @@ void refreshPlayers(const MainWindow &window, const chessClub &club, MainWindowT
             b,
             player->getWins(),
             player->getDraws(),
-            player->getLosses()
+            player->getLosses(),
+            statusStr
         };
         rows.push_back(row);
     }
 
     playersTab.model->resetRows(playerHeaders(), rows);
-    configureFixedTable(playersTab.view, {65, 280, 105, 105, 105, 65, 65, 65});
+    configureFixedTable(playersTab.view, {65, 280, 105, 105, 105, 65, 65, 65, 110});
 }
 
 void addPlayer(MainWindow &window, chessClub &club)

@@ -195,8 +195,7 @@ void styleArchivedItem(QTableWidgetItem *item, bool archived)
 
 QString decoratedPlayerName(const std::shared_ptr<Player> &player)
 {
-    const bool archived = isArchivedPlayer(player);
-    return playerNameOrDash(player) + (archived ? QStringLiteral(" [архив]") : QString());
+    return playerNameOrDash(player);
 }
 
 bool tournamentHasPlayedMatches(const std::shared_ptr<Tournament> &tournament)

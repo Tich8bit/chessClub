@@ -145,25 +145,19 @@ int parseTrailingArchivedFlag(std::ifstream& ifs)
     return archived;
 }
 
-bool hasAnyArchivedEntity(const chessClub& club)
+void skipUtf8BomIfPresent(std::ifstream& ifs)
 {
-    if (const bool anyPlayer = std::ranges::any_of(club.getPlayers(), [](const auto& p) {
-            return p && p->isArchived();
-        });
-        anyPlayer) {
-        return true;
+    unsigned char bom[3] = {0, 0, 0};
+    if (ifs.read(reinterpret_cast<char*>(bom), 3)) {
+        const bool isUtf8Bom = (bom[0] == 0xEF && bom[1] == 0xBB && bom[2] == 0xBF);
+        if (!isUtf8Bom) {
+            ifs.clear();
+            ifs.seekg(0);
+        }
+        return;
     }
-
-    if (const bool anyEvent = std::ranges::any_of(club.getEvents(), [](const auto& t) {
-            return t && t->isArchived();
-        });
-        anyEvent) {
-        return true;
-    }
-
-    return std::ranges::any_of(club.getMatches(), [](const auto& m) {
-        return m && m->isArchived();
-    });
+    ifs.clear();
+    ifs.seekg(0);
 }
 
 } // namespace
@@ -261,17 +255,7 @@ void StorageManager::loadState(const std::string& filename, chessClub& club)
         throw InvalidOperationException("не удалось открыть файл для загрузки");
     }
 
-    unsigned char bom[3] = {0, 0, 0};
-    if (ifs.read(reinterpret_cast<char*>(bom), 3)) {
-        const bool isUtf8Bom = (bom[0] == 0xEF && bom[1] == 0xBB && bom[2] == 0xBF);
-        if (!isUtf8Bom) {
-            ifs.clear();
-            ifs.seekg(0);
-        }
-    } else {
-        ifs.clear();
-        ifs.seekg(0);
-    }
+    skipUtf8BomIfPresent(ifs);
 
     std::string header;
     ifs >> header;
@@ -474,7 +458,6 @@ void StorageManager::generateReport(const std::string& reportFilename, const che
     reportEvents(ofs, club);
     reportMatches(ofs, club);
     reportStandings(ofs, club);
-    reportArchive(ofs, club);
 }
 
 void StorageManager::reportPlayers(std::ofstream& ofs, const chessClub& club)
@@ -488,7 +471,7 @@ void StorageManager::reportPlayers(std::ofstream& ofs, const chessClub& club)
         }
         ofs << "  - [" << p->getRole() << "] " << p->getFullName()
             << " | ID: " << p->getId()
-            << (p->isArchived() ? " | АРХИВ" : "")
+            << " | Статус: " << p->getStatusText()
             << " | " << p->getRatings()
             << " | В/Н/П: " << p->getWins() << "/" << p->getDraws() << "/" << p->getLosses()
             << " | Очки: " << p->getScore() << "\n";
@@ -506,8 +489,7 @@ void StorageManager::reportEvents(std::ofstream& ofs, const chessClub& club)
             continue;
         }
         const std::string sysName = t->getSystem() ? t->getSystem()->getName() : std::string("—");
-        ofs << "  - [" << t->getType() << "] " << t->getTitle() << " | ID: " << t->getId()
-            << (t->isArchived() ? " | АРХИВ" : "") << "\n";
+        ofs << "  - [" << t->getType() << "] " << t->getTitle() << " | ID: " << t->getId() << "\n";
         ofs << "      Система: " << sysName
             << " | Участников: " << t->getParticipants().size() << "/" << t->getMaxPlayers()
             << " | Партий: " << t->getMatches().size() << "\n";
@@ -527,8 +509,7 @@ void StorageManager::reportMatches(std::ofstream& ofs, const chessClub& club)
         ofs << "  - " << m->getWhitePlayer()->getFullName()
             << " vs " << m->getBlackPlayer()->getFullName()
             << " | Дата: " << m->getDate()
-            << " | Результат: " << m->getResult()
-            << (m->isArchived() ? " | АРХИВ" : "") << "\n";
+            << " | Результат: " << m->getResult() << "\n";
     }
     ofs << "\n";
 }
@@ -559,36 +540,6 @@ void StorageManager::reportStandings(std::ofstream& ofs, const chessClub& club)
         }
         ofs << "\n";
     }
-}
-
-void StorageManager::reportArchive(std::ofstream& ofs, const chessClub& club)
-{
-    if (!hasAnyArchivedEntity(club)) {
-        return;
-    }
-
-    ofs << "АРХИВ:\n";
-    for (const auto& player : club.getPlayers()) {
-        if (player && player->isArchived()) {
-            ofs << "  - [" << player->getRole() << "] " << player->getFullName()
-                << " | ID: " << player->getId()
-                << " | " << player->getRatings() << "\n";
-        }
-    }
-    for (const auto& t : club.getEvents()) {
-        if (t && t->isArchived()) {
-            ofs << "  - [" << t->getType() << "] " << t->getTitle()
-                << " | ID: " << t->getId() << "\n";
-        }
-    }
-    for (const auto& m : club.getMatches()) {
-        if (m && m->isArchived() && m->getWhitePlayer() && m->getBlackPlayer()) {
-            ofs << "  - [Партия] " << m->getWhitePlayer()->getFullName()
-                << " vs " << m->getBlackPlayer()->getFullName()
-                << " | ID: " << m->getId() << "\n";
-        }
-    }
-    ofs << "\n";
 }
 
 void StorageManager::logAction(const std::string& logFilename, const std::string& action)

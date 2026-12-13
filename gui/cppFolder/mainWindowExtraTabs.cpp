@@ -12,29 +12,20 @@
 #include <QSizePolicy>
 #include <QStatusBar>
 #include <QTabWidget>
-#include <QTableWidget>
 #include <QTextEdit>
 #include <QVBoxLayout>
-#include <QVector>
 #include <QWidget>
-
-#include <memory>
 
 #include "chessClub.h"
 #include "exceptions/exception.h"
 #include "files.h"
-#include "mainWindowPlayers.h"
 #include "mainWindowUiHelpers.h"
 #include "mainwindow.h"
-#include "player.h"
 
 namespace {
 
-using main_window_ui::configureFixedTable;
-using main_window_ui::makeCenteredTableItem;
 using main_window_ui::makeManaged;
 using main_window_ui::makeOwned;
-using main_window_ui::makeTableItem;
 
 constexpr auto LOG_FILE    = "journal.log";
 constexpr auto REPORT_FILE = "report.txt";
@@ -99,54 +90,6 @@ QWidget *wrapWithRightButton(QWidget *mainWidget, QPushButton *button, int butto
     return page;
 }
 
-int selectedArchivedPlayerId(MainWindow &win, const QTableWidget *table)
-{
-    const int row = table ? table->currentRow() : -1;
-    if (row < 0 || !table->item(row, 0)) {
-        QMessageBox::information(&win, QStringLiteral("chessClub"),
-                               QStringLiteral("Выберите игрока в архиве."));
-        return -1;
-    }
-    return table->item(row, 0)->data(Qt::UserRole).toInt();
-}
-
-void buildArchiveTab(MainWindow &win, const chessClub *club, QTabWidget &tabs)
-{
-    auto *playersTable = makeManaged<QTableWidget>();
-    playersTable->setObjectName(QStringLiteral("archivePlayersTable"));
-    playersTable->setColumnCount(8);
-    playersTable->setHorizontalHeaderLabels({
-        QStringLiteral("ID"), QStringLiteral("ФИО"), QStringLiteral("Классика"),
-        QStringLiteral("Рапид"), QStringLiteral("Блиц"), QStringLiteral("В"),
-        QStringLiteral("Н"), QStringLiteral("П")
-    });
-    playersTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    playersTable->setSelectionBehavior(QAbstractItemView::SelectRows);
-    playersTable->setSelectionMode(QAbstractItemView::SingleSelection);
-
-    auto *restoreBtn = makeManaged<QPushButton>(QStringLiteral("Восстановить из архива"));
-    QWidget *page = wrapWithRightButton(playersTable, restoreBtn, 210);
-
-    QObject::connect(playersTable, &QTableWidget::doubleClicked, &win,
-                     [&win, club, playersTable](const QModelIndex &) {
-        if (!club) {
-            return;
-        }
-        if (const int id = selectedArchivedPlayerId(win, playersTable); id > 0) {
-            main_window_players::showPlayerHistory(win, *club, id);
-        }
-    });
-
-    QObject::connect(restoreBtn, &QPushButton::clicked, &win,
-                     [&win, playersTable]() {
-        if (const int id = selectedArchivedPlayerId(win, playersTable); id > 0) {
-            win.restoreArchivedPlayer(id);
-        }
-    });
-
-    tabs.addTab(page, QStringLiteral("Архив"));
-}
-
 void buildReportTab(MainWindow &win, const chessClub *club, QTabWidget &tabs)
 {
     auto *reportView = makeManaged<QTextEdit>();
@@ -195,33 +138,6 @@ void buildLogsTab(MainWindow &win, QTabWidget &tabs)
     tabs.addTab(page, QStringLiteral("Логи"));
 }
 
-void refreshArchiveTable(const chessClub &club, QTableWidget *archiveTable)
-{
-    QVector<std::shared_ptr<Player>> archPlayers;
-    for (const auto &p : club.getPlayers()) {
-        if (p && p->isArchived()) {
-            archPlayers.push_back(p);
-        }
-    }
-
-    archiveTable->setRowCount(static_cast<int>(archPlayers.size()));
-    int rowIdx = 0;
-    for (const auto &p : archPlayers) {
-        auto *idItem = makeCenteredTableItem(QString::number(p->getId()));
-        idItem->setData(Qt::UserRole, p->getId());
-        archiveTable->setItem(rowIdx, 0, idItem);
-        archiveTable->setItem(rowIdx, 1, makeTableItem(QString::fromStdString(p->getFullName())));
-        archiveTable->setItem(rowIdx, 2, makeCenteredTableItem(QString::number(p->getRatings().getClassical())));
-        archiveTable->setItem(rowIdx, 3, makeCenteredTableItem(QString::number(p->getRatings().getRapid())));
-        archiveTable->setItem(rowIdx, 4, makeCenteredTableItem(QString::number(p->getRatings().getBlitz())));
-        archiveTable->setItem(rowIdx, 5, makeCenteredTableItem(QString::number(p->getWins())));
-        archiveTable->setItem(rowIdx, 6, makeCenteredTableItem(QString::number(p->getDraws())));
-        archiveTable->setItem(rowIdx, 7, makeCenteredTableItem(QString::number(p->getLosses())));
-        ++rowIdx;
-    }
-    configureFixedTable(archiveTable, {65, 280, 105, 105, 105, 65, 65, 65});
-}
-
 void refreshTextViewer(QTextEdit *viewer, const char *fileName, const QString &emptyMessage)
 {
     if (QFile f(extraFilePath(fileName)); f.exists() && f.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -237,7 +153,6 @@ namespace main_window_extra_tabs {
 
 void appendExtraTabs(MainWindow &win, const chessClub *club, QTabWidget &tabs)
 {
-    buildArchiveTab(win, club, tabs);
     buildReportTab(win, club, tabs);
     buildLogsTab(win, tabs);
 }
@@ -248,9 +163,6 @@ void refreshExtraTabs(const MainWindow &, const chessClub *club, const QTabWidge
         return;
     }
 
-    if (auto *archiveTable = tabs.findChild<QTableWidget *>(QStringLiteral("archivePlayersTable"))) {
-        refreshArchiveTable(*club, archiveTable);
-    }
     if (auto *reportView = tabs.findChild<QTextEdit *>(QStringLiteral("reportTabViewer"))) {
         refreshTextViewer(reportView, REPORT_FILE,
                           QStringLiteral("Отчёт ещё не сформирован. Нажмите «Сформировать отчёт» справа."));

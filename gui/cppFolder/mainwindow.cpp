@@ -360,7 +360,7 @@ void MainWindow::refreshCalendar()
 QWidget *MainWindow::buildPlayersTabWidget()
 {
     auto *page = buildTableTab(_playersTab, main_window_players::playerHeaders());
-    configureFixedTable(_playersTab.view, {65, 280, 105, 105, 105, 65, 65, 65});
+    configureFixedTable(_playersTab.view, {65, 280, 105, 105, 105, 65, 65, 65, 110});
 
     auto *add = makeOwned<QPushButton>(page, QStringLiteral("Добавить"));
     auto *remove = makeOwned<QPushButton>(page, QStringLiteral("Удалить"));

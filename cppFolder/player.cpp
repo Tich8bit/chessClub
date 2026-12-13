@@ -75,6 +75,10 @@ void Player::resetStatistics() {
 bool Player::isArchived() const { return _archived; }
 void Player::setArchived(bool archived) { _archived = archived; }
 
+std::string_view Player::getStatusText() const {
+    return _archived ? "В архиве" : "Активен";
+}
+
 void Player::printInfo(std::ostream& os) const {
     os << "\n  Рейтинги: " << _ratings
        << "\n  В/Н/П: " << _record.wins << "/" << _record.draws << "/" << _record.losses

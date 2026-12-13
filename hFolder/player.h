@@ -48,6 +48,7 @@ public:
 
     bool isArchived() const;
     void setArchived(bool archived);
+    std::string_view getStatusText() const;
 
     void printInfo(std::ostream& os) const;
 

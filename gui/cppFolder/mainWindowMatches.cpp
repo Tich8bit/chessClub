@@ -376,10 +376,8 @@ ChessTableModel::Row buildMatchRow(const Match &match)
     const int tid = match.getTournamentId();
     const bool whiteArchived = isArchivedPlayer(match.getWhitePlayer());
     const bool blackArchived = isArchivedPlayer(match.getBlackPlayer());
-    const QString whiteName = playerNameOrDash(match.getWhitePlayer())
-        + (whiteArchived ? QStringLiteral(" [архив]") : QString());
-    const QString blackName = playerNameOrDash(match.getBlackPlayer())
-        + (blackArchived ? QStringLiteral(" [архив]") : QString());
+    const QString whiteName = playerNameOrDash(match.getWhitePlayer());
+    const QString blackName = playerNameOrDash(match.getBlackPlayer());
     const QString dateStr = QString::fromStdString(match.getDate().toString());
     const QString statusStr = matchStatusLabel(match);
     const QString resultStr = matchResultLabel(match);

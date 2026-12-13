@@ -28,7 +28,6 @@ private:
     static void reportEvents(std::ofstream& ofs, const chessClub& club);
     static void reportMatches(std::ofstream& ofs, const chessClub& club);
     static void reportStandings(std::ofstream& ofs, const chessClub& club);
-    static void reportArchive(std::ofstream& ofs, const chessClub& club);
 
     static constexpr const char* HEADER = "CHESSDB4";
     static constexpr const char* PREFIX_PLAYER     = "PLR";
