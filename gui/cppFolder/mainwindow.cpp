@@ -364,7 +364,8 @@ QWidget *MainWindow::buildPlayersTabWidget()
 
     auto *add = makeOwned<QPushButton>(page, QStringLiteral("Добавить"));
     auto *remove = makeOwned<QPushButton>(page, QStringLiteral("Удалить"));
-    attachSideActions(page, _playersTab.view, {add, remove});
+    auto *restore = makeOwned<QPushButton>(page, QStringLiteral("Восстановить"));
+    attachSideActions(page, _playersTab.view, {add, remove, restore});
 
     connect(add, &QPushButton::clicked, this, [this]() {
         if (_club) {
@@ -374,6 +375,29 @@ QWidget *MainWindow::buildPlayersTabWidget()
     connect(remove, &QPushButton::clicked, this, [this]() {
         if (_club) {
             main_window_players::deletePlayer(*this, *_club, selectedId(_playersTab));
+        }
+    });
+    connect(restore, &QPushButton::clicked, this, [this]() {
+        const int id = selectedId(_playersTab);
+        if (id < 0) {
+            QMessageBox::information(this, QStringLiteral("chessClub"),
+                                   QStringLiteral("Выберите игрока в таблице."));
+            return;
+        }
+        const auto player = _club ? _club->findPlayerById(id) : nullptr;
+        if (!player) {
+            QMessageBox::information(this, QStringLiteral("chessClub"),
+                                   QStringLiteral("Игрок не найден."));
+            return;
+        }
+        if (!player->isArchived()) {
+            QMessageBox::warning(this, QStringLiteral("Восстановление невозможно"),
+                                 QStringLiteral("Нельзя восстановить активного игрока."));
+            return;
+        }
+        if (!restoreArchivedPlayer(id)) {
+            QMessageBox::warning(this, QStringLiteral("Восстановление невозможно"),
+                                 QStringLiteral("Не удалось восстановить игрока из архива."));
         }
     });
     connect(_playersTab.view, &QTableView::doubleClicked, this, [this](const QModelIndex &) {

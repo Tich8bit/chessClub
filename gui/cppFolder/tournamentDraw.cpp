@@ -110,6 +110,11 @@ int swissTargetRounds(int playerCount)
     return std::min(autoRounds, maxPossibleRounds);
 }
 
+int expectedSwissRoundMatches(int playerCount)
+{
+    return std::max(0, playerCount / 2);
+}
+
 qint64 unorderedPairKey(int a, int b)
 {
     const auto lo = std::min(a, b);
@@ -118,7 +123,8 @@ qint64 unorderedPairKey(int a, int b)
 }
 
 int selectSwissOpponent(const QVector<SwissEntry> &ranked, qsizetype startIdx,
-                        const QSet<int> &pairedIds, const QSet<qint64> &existingUnordered)
+                        const QSet<int> &pairedIds, const QSet<qint64> &existingUnordered,
+                        bool allowRepeat)
 {
     const auto a = ranked[startIdx].id;
     auto bestIdx = qsizetype{-1};
@@ -126,7 +132,11 @@ int selectSwissOpponent(const QVector<SwissEntry> &ranked, qsizetype startIdx,
     auto bestRatingDiff = 1 << 30;
 
     for (qsizetype j = startIdx + 1; j < ranked.size(); ++j) {
-        if (const auto b = ranked[j].id; pairedIds.contains(b) || existingUnordered.contains(unorderedPairKey(a, b))) {
+        const auto b = ranked[j].id;
+        if (pairedIds.contains(b)) {
+            continue;
+        }
+        if (!allowRepeat && existingUnordered.contains(unorderedPairKey(a, b))) {
             continue;
         }
         const auto scoreDiff = std::abs(ranked[startIdx].points - ranked[j].points);
@@ -506,50 +516,21 @@ QVector<QPair<int, int>> generateKnockoutPairs(const std::shared_ptr<Tournament>
     return pairAdjacentWinners(winners, existingUnordered);
 }
 
-void tryPairSwissEntry(const QVector<SwissEntry> &ranked,
-                       qsizetype idx,
-                       const QMap<int, int> &colorBalance,
-                       int roundSalt,
-                       QSet<int> &pairedIds,
-                       const QSet<qint64> &existingUnordered,
-                       QVector<QPair<int, int>> &pairs)
-{
-    const auto a = ranked[idx].id;
-    if (pairedIds.contains(a)) {
-        return;
-    }
-    const auto bestIdx = selectSwissOpponent(ranked, idx, pairedIds, existingUnordered);
-    if (bestIdx >= 0) {
-        const auto b = ranked[bestIdx].id;
-        pairedIds.insert(a);
-        pairedIds.insert(b);
-        pairs.push_back(orientPairByBalance(a, b, colorBalance, roundSalt + static_cast<int>(pairs.size())));
-    }
-}
-
-QVector<QPair<int, int>> generateSwissPairs(const std::shared_ptr<Tournament> &tournament,
+QVector<SwissEntry> buildRankedSwissEntries(const std::shared_ptr<Tournament> &tournament,
                                            const QVector<std::shared_ptr<Player>> &players,
-                                           const QVector<std::shared_ptr<Match>> &validMatches,
-                                           const QSet<qint64> &existingUnordered,
-                                           const QMap<int, int> &colorBalance)
+                                           const QSet<int> &excludedIds)
 {
-    QVector<QPair<int, int>> pairs;
-    const auto targetRounds = swissTargetRounds(static_cast<int>(players.size()));
-    const auto completedRounds = static_cast<int>(tournament_draw::splitTournamentStages(tournament, validMatches).size());
-    if (completedRounds >= targetRounds) {
-        return pairs;
-    }
-
     QVector<SwissEntry> ranked;
     ranked.reserve(players.size());
+
     QMap<int, int> playerRating;
-    QSet<int> activeIds;
+    QSet<int> eligibleIds;
     for (const auto &p : players) {
-        if (!p) {
+        if (!p || excludedIds.contains(p->getId())) {
             continue;
         }
         playerRating[p->getId()] = p->getRatings().getClassical();
-        activeIds.insert(p->getId());
+        eligibleIds.insert(p->getId());
     }
 
     const auto standings = tournament->getStandings(true);
@@ -559,13 +540,13 @@ QVector<QPair<int, int>> generateSwissPairs(const std::shared_ptr<Tournament> &t
             continue;
         }
         const int pid = st.player->getId();
-        if (activeIds.contains(pid) && !seenIds.contains(pid)) {
+        if (eligibleIds.contains(pid) && !seenIds.contains(pid)) {
             ranked.push_back({pid, st.points, playerRating.value(pid, 1200)});
             seenIds.insert(pid);
         }
     }
     for (const auto &p : players) {
-        if (p && !seenIds.contains(p->getId())) {
+        if (p && eligibleIds.contains(p->getId()) && !seenIds.contains(p->getId())) {
             ranked.push_back({p->getId(), 0.0, p->getRatings().getClassical()});
         }
     }
@@ -577,12 +558,88 @@ QVector<QPair<int, int>> generateSwissPairs(const std::shared_ptr<Tournament> &t
                                  }
                                  return lhs.rating > rhs.rating;
                              });
+    return ranked;
+}
+
+QVector<QPair<int, int>> pairSwissPool(const QVector<SwissEntry> &ranked,
+                                     const QMap<int, int> &colorBalance,
+                                     int roundSalt,
+                                     const QSet<qint64> &existingUnordered,
+                                     int maxPairs)
+{
+    QVector<QPair<int, int>> pairs;
+    if (maxPairs <= 0 || ranked.size() < 2) {
+        return pairs;
+    }
 
     QSet<int> pairedIds;
     for (const auto idx : std::views::iota(qsizetype{0}, ranked.size())) {
-        tryPairSwissEntry(ranked, idx, colorBalance, completedRounds, pairedIds, existingUnordered, pairs);
+        if (static_cast<int>(pairs.size()) >= maxPairs) {
+            break;
+        }
+        const auto a = ranked[idx].id;
+        if (pairedIds.contains(a)) {
+            continue;
+        }
+        auto bestIdx = selectSwissOpponent(ranked, idx, pairedIds, existingUnordered, false);
+        if (bestIdx < 0) {
+            bestIdx = selectSwissOpponent(ranked, idx, pairedIds, existingUnordered, true);
+        }
+        if (bestIdx >= 0) {
+            const auto b = ranked[bestIdx].id;
+            pairedIds.insert(a);
+            pairedIds.insert(b);
+            pairs.push_back(orientPairByBalance(a, b, colorBalance, roundSalt + static_cast<int>(pairs.size())));
+        }
     }
     return pairs;
+}
+
+QVector<QPair<int, int>> generateSwissPairs(const std::shared_ptr<Tournament> &tournament,
+                                           const QVector<std::shared_ptr<Player>> &players,
+                                           const QVector<std::shared_ptr<Match>> &validMatches,
+                                           const QSet<qint64> &existingUnordered,
+                                           const QMap<int, int> &colorBalance)
+{
+    const auto targetRounds = swissTargetRounds(static_cast<int>(players.size()));
+    const int expectedPerRound = expectedSwissRoundMatches(static_cast<int>(players.size()));
+    if (targetRounds <= 0 || expectedPerRound <= 0) {
+        return {};
+    }
+
+    const auto stages = tournament_draw::splitTournamentStages(tournament, validMatches);
+    if (!stages.isEmpty()) {
+        const auto &lastStage = stages.last();
+        const int lastSize = static_cast<int>(lastStage.size());
+        if (lastSize < expectedPerRound) {
+            QSet<int> busyInCurrentRound;
+            for (const auto &m : lastStage) {
+                if (!m) {
+                    continue;
+                }
+                if (m->getWhitePlayer()) {
+                    busyInCurrentRound.insert(m->getWhitePlayer()->getId());
+                }
+                if (m->getBlackPlayer()) {
+                    busyInCurrentRound.insert(m->getBlackPlayer()->getId());
+                }
+            }
+
+            const QVector<SwissEntry> remainingRanked = buildRankedSwissEntries(
+                tournament, players, busyInCurrentRound);
+            const int missingPairs = expectedPerRound - lastSize;
+            const int currentRoundIdx = std::max(0, static_cast<int>(stages.size()) - 1);
+            return pairSwissPool(remainingRanked, colorBalance, currentRoundIdx, existingUnordered, missingPairs);
+        }
+    }
+
+    const int completedRounds = static_cast<int>(stages.size());
+    if (completedRounds >= targetRounds) {
+        return {};
+    }
+
+    const QVector<SwissEntry> ranked = buildRankedSwissEntries(tournament, players, {});
+    return pairSwissPool(ranked, colorBalance, completedRounds, existingUnordered, expectedPerRound);
 }
 
 QVector<QPair<int, int>> generateRoundRobinPairs(const QVector<std::shared_ptr<Player>> &players,
@@ -737,8 +794,15 @@ bool isTournamentCompleted(const std::shared_ptr<Tournament> &tournament)
     if (isSwissTournament(tournament)) {
         const auto playerCount = static_cast<int>(allTournamentParticipants(tournament).size());
         const auto targetRounds = swissTargetRounds(playerCount);
-        const auto completedRounds = static_cast<int>(splitTournamentStages(tournament, validMatches).size());
-        if (targetRounds > 0 && completedRounds >= targetRounds) {
+        const int expectedPerRound = expectedSwissRoundMatches(playerCount);
+        const auto stages = splitTournamentStages(tournament, validMatches);
+        int fullRounds = 0;
+        for (const auto &st : stages) {
+            if (static_cast<int>(st.size()) >= expectedPerRound && expectedPerRound > 0) {
+                ++fullRounds;
+            }
+        }
+        if (targetRounds > 0 && fullRounds >= targetRounds) {
             return true;
         }
     }
