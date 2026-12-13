@@ -59,6 +59,13 @@ QVariant ChessTableModel::data(const QModelIndex &index, int role) const
         return r.text.at(col);
     }
 
+    if (role == Qt::DecorationRole) {
+        if (col < r.icons.size() && !r.icons.at(col).isNull()) {
+            return r.icons.at(col);
+        }
+        return {};
+    }
+
     if (role == static_cast<int>(toUnderlyingValue(Roles::SortRole))) {
         if (col < r.values.size()) {
             return r.values.at(col);
@@ -73,14 +80,32 @@ QVariant ChessTableModel::data(const QModelIndex &index, int role) const
         return static_cast<int>(Qt::AlignCenter);
     }
 
-    if (role == Qt::ForegroundRole && cellMuted) {
-        return QColor(QStringLiteral("#8e8a9c"));
+    if (role == Qt::ForegroundRole) {
+        if (col < r.foregrounds.size() && r.foregrounds.at(col).isValid()) {
+            return r.foregrounds.at(col);
+        }
+        if (cellMuted) {
+            return QColor(QStringLiteral("#8e8a9c"));
+        }
     }
 
-    if (role == Qt::FontRole && cellMuted) {
+    if (role == Qt::BackgroundRole) {
+        if (col < r.backgrounds.size() && r.backgrounds.at(col).isValid()) {
+            return r.backgrounds.at(col);
+        }
+    }
+
+    if (role == Qt::FontRole) {
         QFont f;
-        f.setItalic(true);
-        return f;
+        if (cellMuted) {
+            f.setItalic(true);
+        }
+        if (col < r.foregrounds.size() && r.foregrounds.at(col).isValid()) {
+            f.setBold(true);
+        }
+        if (f.italic() || f.bold()) {
+            return f;
+        }
     }
 
     return {};
@@ -96,6 +121,13 @@ QVariant ChessTableModel::headerData(int section, Qt::Orientation orientation, i
         return _headers.at(section);
     }
 
+    if (role == Qt::DecorationRole) {
+        if (section < _headerIcons.size() && !_headerIcons.at(section).isNull()) {
+            return _headerIcons.at(section);
+        }
+        return {};
+    }
+
     if (role == Qt::TextAlignmentRole) {
         return static_cast<int>(Qt::AlignCenter);
     }
@@ -109,6 +141,14 @@ void ChessTableModel::resetRows(const QStringList &headers, const QVector<Row> &
     _headers = headers;
     _rows = rows;
     endResetModel();
+}
+
+void ChessTableModel::setHorizontalHeaderIcons(const QVector<QIcon> &icons)
+{
+    _headerIcons = icons;
+    if (!_headers.isEmpty()) {
+        emit headerDataChanged(Qt::Horizontal, 0, _headers.size() - 1);
+    }
 }
 
 int ChessTableModel::idAt(int row) const

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QMap>
 #include <QPair>
 #include <QSet>
 #include <QVector>
@@ -10,7 +11,21 @@ class Tournament;
 
 namespace tournament_draw {
 
+struct TournamentEloEntry {
+    int beforeRating = 0;
+    int afterRating = 0;
+    int delta = 0;
+};
+
 QSet<int> &eloAppliedTournaments();
+
+const QMap<int, TournamentEloEntry> &tournamentEloChanges(int tournamentId);
+
+const QMap<int, QMap<int, TournamentEloEntry>> &allTournamentEloHistory();
+
+void clearEloHistory();
+
+void setTournamentEloEntry(int tournamentId, int playerId, const TournamentEloEntry &entry);
 
 QVector<QVector<std::shared_ptr<Match>>> splitTournamentStages(
     const std::shared_ptr<Tournament> &tournament,

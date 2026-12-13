@@ -1,5 +1,6 @@
 #include "mainWindowMatches.h"
 
+#include <QColor>
 #include <QComboBox>
 #include <QDate>
 #include <QDateTime>
@@ -124,7 +125,7 @@ bool askRuConfirm(QWidget *parent,
     box.setText(text);
     box.setIcon(QMessageBox::Question);
     auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
-    box.addButton(noText, QMessageBox::RejectRole);
+    auto *noBtn = box.addButton(noText, QMessageBox::RejectRole);
     box.setDefaultButton(yesBtn);
     box.exec();
     return box.clickedButton() == yesBtn;
@@ -365,6 +366,7 @@ ChessTableModel::Row buildMatchRow(const chessClub &club,
     const int tid = match.getTournamentId();
     const bool whiteArchived = isArchivedPlayer(match.getWhitePlayer());
     const bool blackArchived = isArchivedPlayer(match.getBlackPlayer());
+    const bool played = match.getResult().isPlayed();
     const QString whiteName = playerNameOrDash(match.getWhitePlayer());
     const QString blackName = playerNameOrDash(match.getBlackPlayer());
     const QString dateStr = QString::fromStdString(match.getDate().toString());
@@ -379,6 +381,14 @@ ChessTableModel::Row buildMatchRow(const chessClub &club,
     row.id = match.getId();
     row.muted = false;
     row.mutedColumns = {false, whiteArchived, blackArchived, false, false, false, false, false, false};
+    row.foregrounds = QVector<QColor>(9, QColor());
+    row.backgrounds = QVector<QColor>(9, QColor());
+    row.foregrounds[5] = played
+        ? QColor(QStringLiteral("#8fe3b0"))
+        : QColor(QStringLiteral("#f0c475"));
+    row.backgrounds[5] = played
+        ? QColor(QStringLiteral("#2c4a39"))
+        : QColor(QStringLiteral("#4a3e28"));
     row.text = QStringList{
         QString::number(match.getId()), whiteName, blackName, dateStr, controlStr,
         statusStr, resultStr, reasonStr, tournamentStr
@@ -546,6 +556,12 @@ void addMatch(MainWindow &win,
 
     auto *btnBox = makeOwned<QDialogButtonBox>(&dialog, QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     auto *okBtn = btnBox->button(QDialogButtonBox::Ok);
+    if (okBtn) {
+        okBtn->setText(QStringLiteral("ОК"));
+    }
+    if (auto *cancelBtn = btnBox->button(QDialogButtonBox::Cancel)) {
+        cancelBtn->setText(QStringLiteral("Отмена"));
+    }
 
     form->addRow(QStringLiteral("Дата:"), dateEdit);
     form->addRow(QStringLiteral("Время:"), timeEdit);
@@ -754,7 +770,7 @@ void refreshMatches(const chessClub &club,
         {QStringLiteral("ID"), QStringLiteral("Белые"), QStringLiteral("Чёрные"),
          QStringLiteral("Дата"), QStringLiteral("Контроль"), QStringLiteral("Статус"),
          QStringLiteral("Результат"), QStringLiteral("Причина"), QStringLiteral("Турнир")}, rows);
-    configureFixedTable(matchesTab.view, {65, 195, 195, 160, 105, 115, 145, 140, 85});
+    configureFixedTable(matchesTab.view, {65, 195, 195, 160, 105, 120, 145, 140, 85});
 }
 
 }

@@ -43,6 +43,12 @@ struct SwissConfig {
     bool avoidRematches = true;
 };
 
+QMap<int, QMap<int, tournament_draw::TournamentEloEntry>> &eloHistoryStore()
+{
+    static QMap<int, QMap<int, tournament_draw::TournamentEloEntry>> store;
+    return store;
+}
+
 Elo::Discipline disciplineForControl(Tournament::TimeControl control)
 {
     switch (control) {
@@ -370,13 +376,12 @@ QVector<QVector<std::shared_ptr<Match>>> splitRoundRobinCircles(
         return stages;
     }
 
-    const auto cfg = resolveRoundRobinConfig(tournament);
-    const int playerCount = static_cast<int>(tournament ? tournament->getParticipants().size() : 0);
-    const int matchesPerCircle = std::max(1, (playerCount * (playerCount - 1)) / 2);
-    const int maxChunks = std::max(1, cfg.circles);
+    const int participantCount = static_cast<int>(tournament ? tournament->getParticipants().size() : 0);
+    const int basePlayers = std::max(participantCount, tournament ? tournament->getMaxPlayers() : 0);
+    const int matchesPerCircle = std::max(1, (basePlayers * std::max(0, basePlayers - 1)) / 2);
 
     qsizetype idx = 0;
-    while (idx < validMatches.size() && static_cast<int>(stages.size()) < maxChunks) {
+    while (idx < validMatches.size()) {
         const auto take = std::min(static_cast<qsizetype>(matchesPerCircle), validMatches.size() - idx);
         QVector<std::shared_ptr<Match>> circleStage;
         circleStage.reserve(take);
@@ -384,12 +389,6 @@ QVector<QVector<std::shared_ptr<Match>>> splitRoundRobinCircles(
             circleStage.push_back(validMatches[idx]);
         }
         stages.push_back(std::move(circleStage));
-    }
-
-    if (idx < validMatches.size() && !stages.isEmpty()) {
-        for (; idx < validMatches.size(); ++idx) {
-            stages.last().push_back(validMatches[idx]);
-        }
     }
 
     return stages;
@@ -835,6 +834,33 @@ QSet<int> &eloAppliedTournaments()
     return set;
 }
 
+const QMap<int, TournamentEloEntry> &tournamentEloChanges(int tournamentId)
+{
+    static const QMap<int, TournamentEloEntry> emptyMap;
+    const auto it = eloHistoryStore().constFind(tournamentId);
+    return (it != eloHistoryStore().constEnd()) ? it.value() : emptyMap;
+}
+
+const QMap<int, QMap<int, TournamentEloEntry>> &allTournamentEloHistory()
+{
+    return eloHistoryStore();
+}
+
+void clearEloHistory()
+{
+    eloHistoryStore().clear();
+    eloAppliedTournaments().clear();
+}
+
+void setTournamentEloEntry(int tournamentId, int playerId, const TournamentEloEntry &entry)
+{
+    if (tournamentId <= 0 || playerId <= 0) {
+        return;
+    }
+    eloHistoryStore()[tournamentId][playerId] = entry;
+    eloAppliedTournaments().insert(tournamentId);
+}
+
 QVector<QVector<std::shared_ptr<Match>>> splitTournamentStages(
     const std::shared_ptr<Tournament> &tournament,
     const QVector<std::shared_ptr<Match>> &validMatches)
@@ -995,14 +1021,16 @@ void applyTournamentEloIfCompleted(const std::shared_ptr<Tournament> &tournament
         }
     }
 
+    QMap<int, TournamentEloEntry> tournamentChanges;
     for (const auto &p : players) {
         const auto pid = p->getId();
+        const auto rSelf = initialRating.value(pid, 1200);
         const auto gp = gamesPlayed.value(pid, 0);
         if (gp <= 0) {
+            tournamentChanges[pid] = TournamentEloEntry{rSelf, rSelf, 0};
             continue;
         }
 
-        const auto rSelf = initialRating.value(pid, 1200);
         auto expectedSum = 0.0;
         for (const auto &opp : players) {
             if (opp->getId() == pid) {
@@ -1014,9 +1042,13 @@ void applyTournamentEloIfCompleted(const std::shared_ptr<Tournament> &tournament
 
         const auto scale = static_cast<double>(gp) / std::max(1, static_cast<int>(players.size()) - 1);
         const auto delta = static_cast<int>(std::lround(k * (actualPoints.value(pid, 0.0) - expectedSum * scale)));
-        p->setRatings(applyDeltaByDiscipline(p->getRatings(), disc, delta));
+        const Ratings updatedRatings = applyDeltaByDiscipline(p->getRatings(), disc, delta);
+        p->setRatings(updatedRatings);
+        const int afterRating = getRatingByDiscipline(updatedRatings, disc);
+        tournamentChanges[pid] = TournamentEloEntry{rSelf, afterRating, afterRating - rSelf};
     }
 
+    eloHistoryStore().insert(tid, tournamentChanges);
     eloAppliedTournaments().insert(tid);
 }
 

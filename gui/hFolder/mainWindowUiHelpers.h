@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHeaderView>
+#include <QIcon>
 #include <QString>
 #include <QTableWidgetItem>
 #include <QVector>
@@ -35,6 +36,11 @@ QString playerNameOrDash(const std::shared_ptr<Player> &player);
 bool isMatchInPast(const Match &match);
 void prepareSpinAndEditWidgets(const QWidget *root);
 void applyBlueTheme();
+
+QIcon winBadgeIcon();
+QIcon drawBadgeIcon();
+QIcon lossBadgeIcon();
+void useCenteredHeaderIcons(QHeaderView *header, const QSize &iconSize = QSize(16, 16));
 
 template <typename TableLike>
 void configureFixedTable(TableLike *table, const QVector<int> &widths)

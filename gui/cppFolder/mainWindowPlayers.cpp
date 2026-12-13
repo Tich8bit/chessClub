@@ -6,6 +6,7 @@
 #include <QFont>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QIcon>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
@@ -42,17 +43,21 @@
 namespace {
 
 using main_window_ui::configureFixedTable;
+using main_window_ui::drawBadgeIcon;
+using main_window_ui::lossBadgeIcon;
 using main_window_ui::makeCenteredTableItem;
 using main_window_ui::makeManaged;
 using main_window_ui::makeOwned;
 using main_window_ui::makeTableItem;
 using main_window_ui::playerNameOrDash;
 using main_window_ui::prepareSpinAndEditWidgets;
+using main_window_ui::useCenteredHeaderIcons;
+using main_window_ui::winBadgeIcon;
 
 struct PlayerImpactSummary {
     QStringList items;
     std::vector<int> unformedTournamentIds;
-    std::vector<std::pair<int, int>> forfeitMatches; // {matchId, playerId}
+    std::vector<std::pair<int, int>> forfeitMatches;
 };
 
 bool isArchivedPlayer(const std::shared_ptr<Player> &player)
@@ -293,7 +298,7 @@ void populatePlayerHistoryTable(QTableWidget *matchesTable,
         matchesTable->setItem(i, 2, oppItem);
         matchesTable->setItem(i, 3, makeCenteredTableItem(outcome));
         matchesTable->setItem(i, 4, makeCenteredTableItem(reason));
-        matchesTable->setItem(i, 5, makeTableItem(tournamentLabel));
+        matchesTable->setItem(i, 5, makeCenteredTableItem(tournamentLabel));
     }
 
     configureFixedTable(matchesTable, {155, 85, 195, 125, 150, 145});
@@ -307,8 +312,8 @@ QStringList playerHeaders()
 {
     return {
         QStringLiteral("ID"), QStringLiteral("ФИО"), QStringLiteral("Классика"),
-        QStringLiteral("Рапид"), QStringLiteral("Блиц"), QStringLiteral("В"),
-        QStringLiteral("Н"), QStringLiteral("П"), QStringLiteral("Статус")
+        QStringLiteral("Рапид"), QStringLiteral("Блиц"), QString(),
+        QString(), QString(), QStringLiteral("Статус")
     };
 }
 
@@ -328,19 +333,30 @@ void refreshPlayers(const MainWindow &window, const chessClub &club, MainWindowT
         const int c = player->getRatings().getClassical();
         const int r = player->getRatings().getRapid();
         const int b = player->getRatings().getBlitz();
+        const int wins = player->getWins();
+        const int draws = player->getDraws();
+        const int losses = player->getLosses();
 
         ChessTableModel::Row row;
         row.id = player->getId();
         row.muted = archived;
+        row.foregrounds = QVector<QColor>(9, QColor());
+        row.backgrounds = QVector<QColor>(9, QColor());
+        row.foregrounds[8] = archived
+            ? QColor(QStringLiteral("#e8a2ad"))
+            : QColor(QStringLiteral("#8fe3b0"));
+        row.backgrounds[8] = archived
+            ? QColor(QStringLiteral("#543642"))
+            : QColor(QStringLiteral("#2c4a39"));
         row.text = QStringList{
             QString::number(player->getId()),
             fullName,
             QString::number(c),
             QString::number(r),
             QString::number(b),
-            QString::number(player->getWins()),
-            QString::number(player->getDraws()),
-            QString::number(player->getLosses()),
+            QString::number(wins),
+            QString::number(draws),
+            QString::number(losses),
             statusStr
         };
         row.values = QVector<QVariant>{
@@ -349,16 +365,23 @@ void refreshPlayers(const MainWindow &window, const chessClub &club, MainWindowT
             c,
             r,
             b,
-            player->getWins(),
-            player->getDraws(),
-            player->getLosses(),
+            wins,
+            draws,
+            losses,
             statusStr
         };
         rows.push_back(row);
     }
 
     playersTab.model->resetRows(playerHeaders(), rows);
-    configureFixedTable(playersTab.view, {65, 280, 105, 105, 105, 65, 65, 65, 110});
+    playersTab.model->setHorizontalHeaderIcons({
+        QIcon(), QIcon(), QIcon(), QIcon(), QIcon(),
+        winBadgeIcon(), drawBadgeIcon(), lossBadgeIcon(), QIcon()
+    });
+    if (playersTab.view) {
+        useCenteredHeaderIcons(playersTab.view->horizontalHeader(), QSize(16, 16));
+    }
+    configureFixedTable(playersTab.view, {65, 280, 105, 105, 105, 78, 78, 78, 120});
 }
 
 void addPlayer(MainWindow &window, chessClub &club)

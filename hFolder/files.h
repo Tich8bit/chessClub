@@ -16,6 +16,10 @@ public:
     static void generateReport(const std::string& reportFilename, const chessClub& club);
 
 private:
+    static std::string eloSidecarPath(const std::string& filename);
+    static void saveEloHistory(const std::string& filename);
+    static void loadEloHistory(const std::string& filename);
+
     static void savePlayers(std::ofstream& ofs, const chessClub& club);
     static void saveEvents(std::ofstream& ofs, const chessClub& club);
     static void saveMatches(std::ofstream& ofs, const chessClub& club);
@@ -30,6 +34,8 @@ private:
     static void reportStandings(std::ofstream& ofs, const chessClub& club);
 
     static constexpr const char* HEADER = "CHESSDB4";
+    static constexpr const char* ELO_HEADER = "CHESSELO1";
+    static constexpr const char* PREFIX_ELO        = "ELO";
     static constexpr const char* PREFIX_PLAYER     = "PLR";
     static constexpr const char* PREFIX_TOURNAMENT = "TRN";
     static constexpr const char* PREFIX_MATCH      = "MTC";

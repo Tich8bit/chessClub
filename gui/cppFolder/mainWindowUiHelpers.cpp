@@ -5,8 +5,16 @@
 #include <QColor>
 #include <QDate>
 #include <QHeaderView>
+#include <QIcon>
 #include <QLineEdit>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPalette>
+#include <QPen>
+#include <QPixmap>
+#include <QRect>
+#include <QSize>
+#include <QStyleOptionHeader>
 #include <QTime>
 #include <chrono>
 #include <ctime>
@@ -15,6 +23,102 @@
 #include "match.h"
 #include "player.h"
 #include "schedulevalidator.h"
+
+namespace {
+
+QIcon makeBadgeIcon(const QColor &bgColor, int mode)
+{
+    constexpr int size = 16;
+    QPixmap pixmap(size, size);
+    pixmap.fill(Qt::transparent);
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(bgColor);
+    painter.drawRoundedRect(0.5, 0.5, size - 1.0, size - 1.0, 4.0, 4.0);
+
+    QPen pen(QColor(QStringLiteral("#ffffff")));
+    pen.setWidthF(1.75);
+    pen.setCapStyle(Qt::RoundCap);
+    pen.setJoinStyle(Qt::RoundJoin);
+    painter.setPen(pen);
+    painter.setBrush(Qt::NoBrush);
+
+    if (mode == 0) {
+        QPainterPath check;
+        check.moveTo(4.0, 8.3);
+        check.lineTo(6.9, 11.2);
+        check.lineTo(12.2, 5.0);
+        painter.drawPath(check);
+    } else if (mode == 1) {
+        painter.drawLine(QPointF(4.2, 6.1), QPointF(11.8, 6.1));
+        painter.drawLine(QPointF(4.2, 9.9), QPointF(11.8, 9.9));
+    } else {
+        painter.drawLine(QPointF(4.6, 4.6), QPointF(11.4, 11.4));
+        painter.drawLine(QPointF(11.4, 4.6), QPointF(4.6, 11.4));
+    }
+
+    return QIcon(pixmap);
+}
+
+class CenteredIconHeaderView final : public QHeaderView {
+public:
+    CenteredIconHeaderView(Qt::Orientation orientation, QSize iconSize, QWidget *parent = nullptr)
+        : QHeaderView(orientation, parent)
+        , _iconSize(iconSize)
+    {
+    }
+
+protected:
+    void paintSection(QPainter *painter, const QRect &rect, int logicalIndex) const override
+    {
+        if (!painter || !rect.isValid() || !model()) {
+            QHeaderView::paintSection(painter, rect, logicalIndex);
+            return;
+        }
+
+        const QVariant deco = model()->headerData(logicalIndex, orientation(), Qt::DecorationRole);
+        const QVariant textVal = model()->headerData(logicalIndex, orientation(), Qt::DisplayRole);
+        const QString text = textVal.toString();
+        const QIcon icon = deco.canConvert<QIcon>() ? deco.value<QIcon>() : QIcon();
+
+        if (icon.isNull() || !text.isEmpty()) {
+            QHeaderView::paintSection(painter, rect, logicalIndex);
+            return;
+        }
+
+        QStyleOptionHeader opt;
+        initStyleOption(&opt);
+        opt.rect = rect;
+        opt.section = logicalIndex;
+        opt.text.clear();
+        opt.icon = QIcon();
+
+        if (isSortIndicatorShown() && sortIndicatorSection() == logicalIndex) {
+            opt.sortIndicator = (sortIndicatorOrder() == Qt::AscendingOrder)
+                ? QStyleOptionHeader::SortUp
+                : QStyleOptionHeader::SortDown;
+        }
+
+        style()->drawControl(QStyle::CE_Header, &opt, painter, this);
+
+        const int w = _iconSize.width();
+        const int h = _iconSize.height();
+        const QRect iconRect(
+            rect.x() + (rect.width() - w) / 2,
+            rect.y() + (rect.height() - h) / 2,
+            w,
+            h);
+        icon.paint(painter, iconRect, Qt::AlignCenter);
+    }
+
+private:
+    QSize _iconSize;
+};
+
+} // namespace
 
 namespace main_window_ui {
 
@@ -71,6 +175,43 @@ void prepareSpinAndEditWidgets(const QWidget *root)
         lineEdit->setEnabled(true);
         lineEdit->setFocusPolicy(Qt::StrongFocus);
     }
+}
+
+QIcon winBadgeIcon()
+{
+    static const QIcon icon = makeBadgeIcon(QColor(QStringLiteral("#3e7c59")), 0);
+    return icon;
+}
+
+QIcon drawBadgeIcon()
+{
+    static const QIcon icon = makeBadgeIcon(QColor(QStringLiteral("#59657d")), 1);
+    return icon;
+}
+
+QIcon lossBadgeIcon()
+{
+    static const QIcon icon = makeBadgeIcon(QColor(QStringLiteral("#8f464c")), 2);
+    return icon;
+}
+
+void useCenteredHeaderIcons(QHeaderView *header, const QSize &iconSize)
+{
+    if (!header || header->orientation() != Qt::Horizontal) {
+        return;
+    }
+    if (dynamic_cast<CenteredIconHeaderView *>(header) != nullptr) {
+        return;
+    }
+    auto *tableView = qobject_cast<QTableView *>(header->parentWidget());
+    if (!tableView) {
+        return;
+    }
+    auto *customHeader = makeManaged<CenteredIconHeaderView>(Qt::Horizontal, iconSize, tableView);
+    customHeader->setSectionsClickable(header->sectionsClickable());
+    customHeader->setSortIndicatorShown(header->isSortIndicatorShown());
+    customHeader->setHighlightSections(header->highlightSections());
+    tableView->setHorizontalHeader(customHeader);
 }
 
 void applyBlueTheme()

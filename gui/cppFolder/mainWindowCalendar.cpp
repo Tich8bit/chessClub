@@ -28,7 +28,6 @@
 
 namespace {
 
-using main_window_ui::isMatchInPast;
 using main_window_ui::makeManaged;
 using main_window_ui::makeOwned;
 
@@ -37,22 +36,79 @@ constexpr int CALENDAR_END_HOUR = 21;
 constexpr int CALENDAR_CELL_HEIGHT = 32;
 constexpr int CALENDAR_SQUARE_SPACING = 3;
 
+enum EventCategoryCode {
+    CAT_ALL = 0,
+    CAT_TOURNAMENT_PLAYED = 1,
+    CAT_TOURNAMENT_UNPLAYED = 2,
+    CAT_STANDALONE_UNPLAYED = 3,
+    CAT_STANDALONE_PLAYED = 4
+};
+
 struct CalEvent {
-    int kind = 1;
+    int kind = CAT_TOURNAMENT_UNPLAYED;
     int id = -1;
     QDate date;
     QTime startTime;
     QTime endTime;
     QString title;
     QString subtitle;
-    bool muted = false;
     QVector<int> memberIds;
 };
 
 struct CalendarFilter {
-    int kind = 0;
+    int kind = CAT_ALL;
     int memberId = -1;
 };
+
+int resolveEventCategory(const Match &match)
+{
+    const bool isTourneyMatch = (match.getTournamentId() > 0);
+    const bool isPlayed = match.getResult().isPlayed();
+
+    if (isTourneyMatch) {
+        return isPlayed ? CAT_TOURNAMENT_PLAYED : CAT_TOURNAMENT_UNPLAYED;
+    }
+    return isPlayed ? CAT_STANDALONE_PLAYED : CAT_STANDALONE_UNPLAYED;
+}
+
+QString categoryLabelText(int categoryCode)
+{
+    switch (categoryCode) {
+    case CAT_TOURNAMENT_PLAYED:
+        return QString("Партия в турнире - сыграна");
+    case CAT_TOURNAMENT_UNPLAYED:
+        return QString("Партия в турнире - не сыграна");
+    case CAT_STANDALONE_UNPLAYED:
+        return QString("Партия вне турнира - не сыграна");
+    case CAT_STANDALONE_PLAYED:
+        return QString("Партия вне турнира - сыграна");
+    default:
+        return QString("Все события");
+    }
+}
+
+void categoryPalette(int categoryCode, QString &bg, QString &border)
+{
+    switch (categoryCode) {
+    case CAT_TOURNAMENT_PLAYED:
+        bg = "#478f63";
+        border = "#77c494";
+        break;
+    case CAT_TOURNAMENT_UNPLAYED:
+        bg = "#8f6791";
+        border = "#c99ecc";
+        break;
+    case CAT_STANDALONE_UNPLAYED:
+        bg = "#b88435";
+        border = "#ebb860";
+        break;
+    case CAT_STANDALONE_PLAYED:
+    default:
+        bg = "#68708a";
+        border = "#9ba3bd";
+        break;
+    }
+}
 
 QVector<CalEvent> collectWeekEvents(
     const chessClub &club,
@@ -86,7 +142,7 @@ QVector<CalEvent> collectWeekEvents(
 
         const int durMin = ScheduleValidator::estimatedMatchDurationMin(ctrl);
         CalEvent ev;
-        ev.kind = isTourneyMatch ? 1 : 2;
+        ev.kind = resolveEventCategory(*match);
         ev.id = match->getId();
         ev.date = d;
         ev.startTime = st;
@@ -97,7 +153,6 @@ QVector<CalEvent> collectWeekEvents(
         ev.subtitle = QString("%1 — %2")
             .arg(QString::fromStdString(match->getWhitePlayer()->getFullName()),
                  QString::fromStdString(match->getBlackPlayer()->getFullName()));
-        ev.muted = match->getResult().isPlayed() || isMatchInPast(*match);
         ev.memberIds = {match->getWhitePlayer()->getId(), match->getBlackPlayer()->getId()};
         events.push_back(std::move(ev));
     }
@@ -114,25 +169,17 @@ QLabel *makeEventChip(QWidget *slotCell, const CalEvent &ev)
     chip->setText(QString());
     chip->setAttribute(Qt::WA_TransparentForMouseEvents, false);
 
-    const QString kindLabel = (ev.kind == 1)
-        ? QString("Турнирная партия")
-        : QString("Партия вне турнира");
+    const QString kindLabel = categoryLabelText(ev.kind);
 
     chip->setToolTip(QString(
         "<b>%1</b> (%2–%3)<br>"
-        "<b>Тип:</b> %4<br>"
+        "<b>Категория:</b> %4<br>"
         "%5")
         .arg(ev.title, ev.startTime.toString("HH:mm"), ev.endTime.toString("HH:mm"), kindLabel, ev.subtitle));
 
-    QString bg = "#6f8360";
-    QString border = "#95ad84";
-    if (ev.muted) {
-        bg = "#5a5848";
-        border = "#838068";
-    } else if (ev.kind == 1) {
-        bg = "#5a7468";
-        border = "#7ea090";
-    }
+    QString bg;
+    QString border;
+    categoryPalette(ev.kind, bg, border);
 
     chip->setStyleSheet(QString(
         "QLabel { background-color: %1; border: 1px solid %2; "
@@ -211,7 +258,7 @@ QWidget *buildSlotCell(
     for (const auto &ev : events) {
         const bool matchesSlot = (ev.date == dayDate)
             && (ev.startTime.hour() == hour)
-            && (filter.kind == 0 || ev.kind == filter.kind)
+            && (filter.kind == CAT_ALL || ev.kind == filter.kind)
             && (filter.memberId <= 0 || ev.memberIds.contains(filter.memberId));
         if (matchesSlot) {
             cellLayout->addWidget(makeEventChip(slotCell, ev));
@@ -301,9 +348,11 @@ QWidget *buildCalendarTab(
 
     auto *kindCombo = makeOwned<QComboBox>(page);
     kindCombo->setObjectName("calendarKindCombo");
-    kindCombo->addItem("Все события", 0);
-    kindCombo->addItem("Турнирные партии", 1);
-    kindCombo->addItem("Партии вне турнира", 2);
+    kindCombo->addItem("Все события", CAT_ALL);
+    kindCombo->addItem(categoryLabelText(CAT_TOURNAMENT_PLAYED), CAT_TOURNAMENT_PLAYED);
+    kindCombo->addItem(categoryLabelText(CAT_TOURNAMENT_UNPLAYED), CAT_TOURNAMENT_UNPLAYED);
+    kindCombo->addItem(categoryLabelText(CAT_STANDALONE_UNPLAYED), CAT_STANDALONE_UNPLAYED);
+    kindCombo->addItem(categoryLabelText(CAT_STANDALONE_PLAYED), CAT_STANDALONE_PLAYED);
     kindCombo->setStyleSheet("padding: 3px 8px; min-height: 22px; font-size: 12px;");
 
     auto *memberCombo = makeOwned<QComboBox>(page);
@@ -340,21 +389,26 @@ QWidget *buildCalendarTab(
     legendBar->setSpacing(10);
     legendBar->setContentsMargins(2, 0, 2, 0);
 
-    auto addLegendItem = [page, legendBar](const QString &hexColor, const QString &borderHex, const QString &labelText) {
+    auto addLegendItem = [page, legendBar](int categoryCode) {
+        QString bg;
+        QString border;
+        categoryPalette(categoryCode, bg, border);
+
         auto *swatch = makeOwned<QWidget>(page);
         swatch->setFixedSize(12, 12);
         swatch->setStyleSheet(QString(
             "background-color: %1; border: 1px solid %2; border-radius: 3px;")
-            .arg(hexColor, borderHex));
-        auto *lbl = makeOwned<QLabel>(page, labelText);
+            .arg(bg, border));
+        auto *lbl = makeOwned<QLabel>(page, categoryLabelText(categoryCode));
         lbl->setStyleSheet("font-size: 11px; color: #d5d2e3;");
         legendBar->addWidget(swatch);
         legendBar->addWidget(lbl);
     };
 
-    addLegendItem("#5a7468", "#7ea090", "Турнир");
-    addLegendItem("#6f8360", "#95ad84", "Партия");
-    addLegendItem("#5a5848", "#838068", "Завершено / прошло");
+    addLegendItem(CAT_TOURNAMENT_PLAYED);
+    addLegendItem(CAT_TOURNAMENT_UNPLAYED);
+    addLegendItem(CAT_STANDALONE_UNPLAYED);
+    addLegendItem(CAT_STANDALONE_PLAYED);
     legendBar->addStretch();
     rootLayout->addLayout(legendBar);
 
@@ -426,7 +480,7 @@ void refreshCalendar(
     }
 
     const CalendarFilter filter{
-        kindCombo ? kindCombo->currentData().toInt() : 0,
+        kindCombo ? kindCombo->currentData().toInt() : CAT_ALL,
         memberCombo ? memberCombo->currentData().toInt() : -1
     };
     const QVector<CalEvent> events = collectWeekEvents(
@@ -435,4 +489,4 @@ void refreshCalendar(
     calendarScroll->setWidget(buildCalendarGrid(resolvedWeekStart, events, filter));
 }
 
-} // namespace main_window_calendar
+} // namespace main_window_calendar[cite: 23]

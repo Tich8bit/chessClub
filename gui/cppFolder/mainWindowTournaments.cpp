@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QDialog>
 #include <QFont>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -14,8 +15,11 @@
 #include <QListWidgetItem>
 #include <QMessageBox>
 #include <QMetaObject>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSize>
+#include <QSizePolicy>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -28,6 +32,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <ctime>
 #include <memory>
 #include <ranges>
@@ -66,6 +71,7 @@ using tournament_draw::eloAppliedTournaments;
 using tournament_draw::generateDrawPairs;
 using tournament_draw::isTournamentCompleted;
 using tournament_draw::splitTournamentStages;
+using tournament_draw::tournamentEloChanges;
 
 struct TournamentInfoWidgets {
     QDialog *dialog = nullptr;
@@ -106,7 +112,7 @@ bool askRuConfirm(QWidget *parent,
     box.setText(text);
     box.setIcon(QMessageBox::Question);
     auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
-    box.addButton(noText, QMessageBox::RejectRole);
+    auto *noBtn = box.addButton(noText, QMessageBox::RejectRole);
     box.setDefaultButton(yesBtn);
     box.exec();
     return box.clickedButton() == yesBtn;
@@ -171,20 +177,6 @@ QString outcomeOnlyLabel(const MatchResult &res)
         return detailed.isEmpty() ? QStringLiteral("завершена") : detailed;
     }
     }
-}
-
-QString formattedResultWithReason(const MatchResult &res)
-{
-    if (!res.isPlayed()) {
-        return QStringLiteral("—");
-    }
-    const QString base = outcomeOnlyLabel(res);
-    if (base == QStringLiteral("победа белых")
-        || base == QStringLiteral("победа чёрных")
-        || base == QStringLiteral("ничья")) {
-        return QStringLiteral("%1 · причина: %2").arg(base, extractReasonText(res));
-    }
-    return base;
 }
 
 QString matchStatusLabel(const Match &match)
@@ -472,31 +464,72 @@ void clearLayoutWidgets(QLayout *layout)
     }
 }
 
+QTableWidgetItem *makeEloDeltaItem(bool completed, bool hasChangeRecord, int delta)
+{
+    if (!completed || !hasChangeRecord) {
+        return makeCenteredTableItem(QStringLiteral("—"));
+    }
+
+    QString text;
+    QColor fgColor;
+    if (delta > 0) {
+        text = QStringLiteral("▲ +%1").arg(delta);
+        fgColor = QColor(QStringLiteral("#8fe3b0"));
+    } else if (delta < 0) {
+        text = QStringLiteral("▼ %1").arg(delta);
+        fgColor = QColor(QStringLiteral("#f38ba8"));
+    } else {
+        text = QStringLiteral("• 0");
+        fgColor = QColor(QStringLiteral("#b2aec4"));
+    }
+
+    auto *item = makeCenteredTableItem(text);
+    item->setForeground(fgColor);
+    QFont font = item->font();
+    font.setBold(delta != 0);
+    item->setFont(font);
+    return item;
+}
+
 void populateStandingsTable(QTableWidget *table, const std::shared_ptr<Tournament> &tournament)
 {
     const auto standings = tournament->getStandings(true);
     const auto control = tournament->getTimeControl();
+    const bool completed = isTournamentCompleted(tournament);
+    const auto &eloMap = tournamentEloChanges(tournament->getId());
     table->setRowCount(static_cast<int>(standings.size()));
 
     for (auto i = 0; i < static_cast<int>(standings.size()); ++i) {
         const auto &entry = standings[static_cast<size_t>(i)];
         const bool archived = isArchivedPlayer(entry.player);
-        const auto rating = ratingForTournamentControl(entry.player, control);
+        const int pid = entry.player ? entry.player->getId() : -1;
+        const auto currentRating = ratingForTournamentControl(entry.player, control);
+
+        const bool hasRecord = completed && (pid > 0) && eloMap.contains(pid);
+        const auto rec = hasRecord
+            ? eloMap.value(pid)
+            : tournament_draw::TournamentEloEntry{currentRating, currentRating, 0};
+
+        const QString beforeAfterText = (completed && hasRecord)
+            ? QStringLiteral("%1 → %2").arg(rec.beforeRating).arg(rec.afterRating)
+            : QStringLiteral("—");
 
         auto *posItem = makeCenteredTableItem(QStringLiteral("#%1").arg(i + 1));
-        posItem->setData(Qt::UserRole, entry.player ? entry.player->getId() : -1);
+        posItem->setData(Qt::UserRole, pid);
 
         auto *nameItem = makeTableItem(decoratedPlayerName(entry.player));
         styleArchivedItem(nameItem, archived);
 
         table->setItem(i, 0, posItem);
         table->setItem(i, 1, nameItem);
-        table->setItem(i, 2, makeCenteredTableItem(QString::number(rating)));
-        table->setItem(i, 3, makeCenteredTableItem(QString::number(entry.points)));
-        table->setItem(i, 4, makeCenteredTableItem(
+        table->setItem(i, 2, makeCenteredTableItem(QString::number(currentRating)));
+        table->setItem(i, 3, makeCenteredTableItem(beforeAfterText));
+        table->setItem(i, 4, makeEloDeltaItem(completed, hasRecord, rec.delta));
+        table->setItem(i, 5, makeCenteredTableItem(QString::number(entry.points)));
+        table->setItem(i, 6, makeCenteredTableItem(
             QStringLiteral("%1 / %2 / %3").arg(entry.wins).arg(entry.draws).arg(entry.losses)));
     }
-    configureFixedTable(table, {80, 290, 110, 90, 120});
+    configureFixedTable(table, {75, 260, 100, 130, 115, 85, 115});
 }
 
 void populateTournamentMatchesTable(QTableWidget *table,
@@ -534,62 +567,240 @@ void populateTournamentMatchesTable(QTableWidget *table,
     configureFixedTable(table, {55, 150, 175, 175, 110, 145, 145});
 }
 
-QPushButton *createMatchCardButton(MainWindow &window,
-                                   QDialog &dialog,
-                                   QWidget *parent,
-                                   int tournamentId,
-                                   const std::shared_ptr<Match> &m,
-                                   const QString &stageName,
-                                   const QString &matchRoleLabel = {})
+class MatchBracketCard : public QWidget
 {
-    const auto mid = m->getId();
-    const QString wName = decoratedPlayerName(m->getWhitePlayer());
-    const QString bName = decoratedPlayerName(m->getBlackPlayer());
-    const QString dateStr = QString::fromStdString(m->getDate().toString());
-    const bool played = m->getResult().isPlayed();
-    const bool past = isMatchInPast(*m);
-
-    auto statusShort = QStringLiteral("Не сыграна · нажмите для игры");
-    if (played) {
-        statusShort = formattedResultWithReason(m->getResult());
-    } else if (past) {
-        statusShort = QStringLiteral("Прошло · только просмотр");
+public:
+    MatchBracketCard(MainWindow &window,
+                     QDialog &dialog,
+                     int tournamentId,
+                     const std::shared_ptr<Match> &match,
+                     const QString &stageName,
+                     const QString &matchRoleLabel,
+                     QWidget *parent)
+        : QWidget(parent)
+        , m_window(window)
+        , m_dialog(dialog)
+        , m_tournamentId(tournamentId)
+        , m_match(match)
+        , m_stageName(stageName)
+        , m_roleLabel(matchRoleLabel)
+    {
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        buildUi();
     }
 
-    const QString headerLine = matchRoleLabel.isEmpty()
-        ? QStringLiteral("#%1").arg(mid)
-        : QStringLiteral("#%1 · %2").arg(mid).arg(matchRoleLabel);
+private:
+    static QString formatScore(double score)
+    {
+        if (std::fabs(score - 0.5) < 1e-6) {
+            return QStringLiteral("0.5");
+        }
+        return QString::number(static_cast<int>(std::llround(score)));
+    }
 
-    auto *cardBtn = makeOwned<QPushButton>(parent);
-    cardBtn->setFixedSize(290, 118);
-    cardBtn->setCursor(Qt::PointingHandCursor);
-    cardBtn->setText(QStringLiteral("%1\nБ: %2\nЧ: %3\n%4")
-                         .arg(headerLine, wName, bName, statusShort));
-    cardBtn->setToolTip(
-        QStringLiteral("<b>Партия #%1</b> (%2%3)<br>"
-                       "<b>Белые:</b> %4<br>"
-                       "<b>Чёрные:</b> %5<br>"
-                       "<b>Дата:</b> %6<br>"
-                       "<b>Статус:</b> %7")
-            .arg(mid)
-            .arg(stageName)
-            .arg(matchRoleLabel.isEmpty() ? QString() : QStringLiteral(" — %1").arg(matchRoleLabel))
-            .arg(wName, bName, dateStr, statusShort));
+    QWidget *buildPlayerRow(QWidget *parent,
+                            bool isWhite,
+                            const QString &name,
+                            const QString &scoreText,
+                            bool isWinner,
+                            bool archived)
+    {
+        auto *rowWidget = makeOwned<QWidget>(parent);
+        rowWidget->setFixedSize(276, 32);
+        rowWidget->setStyleSheet(isWinner
+            ? QStringLiteral("background-color: #6b4e73;")
+            : QStringLiteral("background-color: #2f313e;"));
 
-    const bool finishedStyle = played || past;
-    cardBtn->setStyleSheet(finishedStyle
-        ? QStringLiteral("QPushButton { background-color: #967395; color: #ffffff; border: 1px solid #b592b4; "
-                         "border-radius: 12px; padding: 10px 14px; text-align: left; font-weight: 500; }"
-                         "QPushButton:hover { background-color: #ab86aa; }")
-        : QStringLiteral("QPushButton { background-color: #8f6e8e; color: #f9f8fc; border: 1px solid #a988a8; "
-                         "border-radius: 12px; padding: 10px 14px; text-align: left; font-weight: 500; }"
-                         "QPushButton:hover { background-color: #a380a2; }"));
+        auto *layout = makeManaged<QHBoxLayout>(rowWidget);
+        layout->setContentsMargins(0, 0, 10, 0);
+        layout->setSpacing(8);
 
-    QObject::connect(cardBtn, &QPushButton::clicked, &dialog, [&window, &dialog, tournamentId, mid]() {
-        window.openTournamentMatch(&dialog, tournamentId, mid);
-        QMetaObject::invokeMethod(&dialog, [&dialog]() { dialog.update(); }, Qt::QueuedConnection);
-    });
-    return cardBtn;
+        auto *accent = makeOwned<QWidget>(rowWidget);
+        accent->setFixedSize(4, 32);
+        accent->setStyleSheet(isWinner
+            ? QStringLiteral("background-color: #d498d4;")
+            : QStringLiteral("background-color: transparent;"));
+
+        auto *dot = makeOwned<QWidget>(rowWidget);
+        dot->setFixedSize(10, 10);
+        dot->setStyleSheet(isWhite
+            ? QStringLiteral("background-color: #f4f2fb;")
+            : QStringLiteral("background-color: #191b23;"));
+
+        auto *nameLbl = makeOwned<QLabel>(rowWidget, name);
+        nameLbl->setToolTip(name);
+        nameLbl->setStyleSheet(isWinner
+            ? QStringLiteral("color: #ffffff; font-weight: 700; font-size: 13px; background: transparent;")
+            : (archived
+                ? QStringLiteral("color: #9692a8; font-style: italic; font-size: 13px; background: transparent;")
+                : QStringLiteral("color: #e4e1f0; font-weight: 500; font-size: 13px; background: transparent;")));
+
+        auto *scoreLbl = makeOwned<QLabel>(rowWidget, scoreText);
+        scoreLbl->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        scoreLbl->setFixedWidth(28);
+        scoreLbl->setStyleSheet(isWinner
+            ? QStringLiteral("color: #ffffff; font-weight: 700; font-size: 13px; background: transparent;")
+            : QStringLiteral("color: #b2aec4; font-weight: 600; font-size: 13px; background: transparent;"));
+
+        layout->addWidget(accent);
+        layout->addWidget(dot);
+        layout->addWidget(nameLbl, 1);
+        layout->addWidget(scoreLbl);
+
+        return rowWidget;
+    }
+
+    void buildUi()
+    {
+        auto *outer = makeManaged<QVBoxLayout>(this);
+        outer->setContentsMargins(0, 0, 0, 0);
+        outer->setSpacing(0);
+
+        const bool played = m_match && m_match->getResult().isPlayed();
+        const bool past = m_match && isMatchInPast(*m_match);
+        const bool canPlay = m_match && !played && !past;
+
+        auto *card = makeOwned<QWidget>(this);
+        card->setFixedWidth(300);
+        card->setCursor(Qt::PointingHandCursor);
+        card->setStyleSheet(canPlay
+            ? QStringLiteral("background-color: #3a3c4c;")
+            : QStringLiteral("background-color: #3d3f50;"));
+
+        auto *cardLayout = makeManaged<QVBoxLayout>(card);
+        cardLayout->setContentsMargins(12, 10, 12, 12);
+        cardLayout->setSpacing(6);
+
+        auto *headerRow = makeManaged<QHBoxLayout>();
+        headerRow->setContentsMargins(0, 0, 0, 0);
+        headerRow->setSpacing(6);
+
+        const int mid = m_match ? m_match->getId() : 0;
+        const QString idStr = m_roleLabel.isEmpty()
+            ? QStringLiteral("#%1").arg(mid)
+            : QStringLiteral("#%1 · %2").arg(mid).arg(m_roleLabel);
+
+        auto *idLbl = makeOwned<QLabel>(card, idStr);
+        idLbl->setStyleSheet(QStringLiteral("color: #b6b2c9; font-size: 11px; font-weight: 700; "
+                                            "background: transparent;"));
+
+        QString statusText = QStringLiteral("Не сыграна");
+        QString statusColor = QStringLiteral("#e3b874");
+        if (played && m_match) {
+            statusText = extractReasonText(m_match->getResult());
+            statusColor = QStringLiteral("#b4d8be");
+        } else if (past) {
+            statusText = QStringLiteral("Прошло");
+            statusColor = QStringLiteral("#a29eb5");
+        }
+
+        auto *statusLbl = makeOwned<QLabel>(card, statusText);
+        statusLbl->setStyleSheet(QStringLiteral("color: %1; font-size: 11px; font-weight: 600; "
+                                                "background: transparent;").arg(statusColor));
+
+        headerRow->addWidget(idLbl);
+        headerRow->addStretch();
+        headerRow->addWidget(statusLbl);
+        cardLayout->addLayout(headerRow);
+
+        const double wScore = (played && m_match) ? m_match->getResult().getWhiteScore() : 0.0;
+        const double bScore = (played && m_match) ? m_match->getResult().getBlackScore() : 0.0;
+        const bool whiteWon = played && (wScore > bScore);
+        const bool blackWon = played && (bScore > wScore);
+
+        const auto wPtr = m_match ? m_match->getWhitePlayer() : nullptr;
+        const auto bPtr = m_match ? m_match->getBlackPlayer() : nullptr;
+
+        cardLayout->addWidget(buildPlayerRow(
+            card,
+            true,
+            decoratedPlayerName(wPtr),
+            played ? formatScore(wScore) : QStringLiteral("—"),
+            whiteWon,
+            isArchivedPlayer(wPtr)));
+
+        cardLayout->addWidget(buildPlayerRow(
+            card,
+            false,
+            decoratedPlayerName(bPtr),
+            played ? formatScore(bScore) : QStringLiteral("—"),
+            blackWon,
+            isArchivedPlayer(bPtr)));
+
+        const QString dateStr = m_match ? QString::fromStdString(m_match->getDate().toString()) : QString();
+        auto *footerRow = makeManaged<QHBoxLayout>();
+        footerRow->setContentsMargins(2, 2, 2, 0);
+
+        auto *dateLbl = makeOwned<QLabel>(card, dateStr);
+        dateLbl->setStyleSheet(QStringLiteral("color: #9692a8; font-size: 11px; background: transparent;"));
+        footerRow->addWidget(dateLbl);
+        footerRow->addStretch();
+
+        if (canPlay) {
+            auto *playBtn = makeOwned<QPushButton>(card, QStringLiteral("Играть"));
+            playBtn->setCursor(Qt::PointingHandCursor);
+            playBtn->setFixedSize(96, 28);
+            QObject::connect(playBtn, &QPushButton::clicked, &m_dialog, [this]() {
+                triggerOpenMatch();
+            });
+            footerRow->addWidget(playBtn);
+        }
+
+        cardLayout->addLayout(footerRow);
+
+        card->setToolTip(
+            QStringLiteral("<b>Партия #%1</b> (%2%3)<br>"
+                           "<b>Белые:</b> %4<br>"
+                           "<b>Чёрные:</b> %5<br>"
+                           "<b>Дата:</b> %6<br>"
+                           "<b>Статус:</b> %7")
+                .arg(mid)
+                .arg(m_stageName)
+                .arg(m_roleLabel.isEmpty() ? QString() : QStringLiteral(" — %1").arg(m_roleLabel))
+                .arg(decoratedPlayerName(wPtr), decoratedPlayerName(bPtr), dateStr, statusText));
+
+        outer->addWidget(card);
+    }
+
+    void triggerOpenMatch()
+    {
+        if (!m_match) {
+            return;
+        }
+        const int mid = m_match->getId();
+        m_window.openTournamentMatch(&m_dialog, m_tournamentId, mid);
+        QMetaObject::invokeMethod(&m_dialog, [this]() { m_dialog.update(); }, Qt::QueuedConnection);
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event && event->button() == Qt::LeftButton) {
+            triggerOpenMatch();
+            event->accept();
+            return;
+        }
+        QWidget::mousePressEvent(event);
+    }
+
+    MainWindow &m_window;
+    QDialog &m_dialog;
+    int m_tournamentId = -1;
+    std::shared_ptr<Match> m_match;
+    QString m_stageName;
+    QString m_roleLabel;
+};
+
+void syncBracketCanvasSize(QWidget *canvas, QHBoxLayout *columnsLayout)
+{
+    if (!canvas || !columnsLayout) {
+        return;
+    }
+    columnsLayout->activate();
+    const QSize hint = columnsLayout->sizeHint();
+    const int minW = std::max(hint.width(), 320);
+    const int minH = std::max(hint.height(), 240);
+    canvas->setMinimumSize(minW, minH);
+    canvas->resize(minW, minH);
 }
 
 void populateBracketView(MainWindow &window,
@@ -611,17 +822,19 @@ void populateBracketView(MainWindow &window,
     if (validMatches.isEmpty()) {
         columnsLayout->addWidget(makeOwned<QLabel>(canvas,
             QStringLiteral("Партии текущего тура ещё не созданы. Сформируйте полный состав и нажмите «Жеребьёвка».")));
+        syncBracketCanvasSize(canvas, columnsLayout);
         return;
     }
 
     const auto stages = splitTournamentStages(tournament, validMatches);
     const auto totalStages = static_cast<int>(stages.size());
+    const bool completed = isTournamentCompleted(tournament);
     const bool isKnockout = isKnockoutTournamentObj(tournament);
     const bool hasThirdPlace = isKnockout && tournamentHasThirdPlace(tournament);
     const int initialSlots = initialBracketStageMatches(tournament);
 
     for (auto rIdx = 0; rIdx < totalStages; ++rIdx) {
-        const bool isCurrentStage = (rIdx == totalStages - 1);
+        const bool isCurrentStage = !completed && (rIdx == totalStages - 1);
         const auto &stageMatches = stages[rIdx];
 
         int slotsForRound = initialSlots;
@@ -640,7 +853,8 @@ void populateBracketView(MainWindow &window,
             : resolveStageTitle(tournament, rIdx, static_cast<int>(stageMatches.size()));
 
         auto *colWidget = makeOwned<QWidget>(canvas);
-        colWidget->setMinimumWidth(305);
+        colWidget->setFixedWidth(316);
+        colWidget->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
         auto *colLayout = makeOwned<QVBoxLayout>(colWidget);
         colLayout->setSpacing(12);
         colLayout->setContentsMargins(4, 4, 4, 4);
@@ -657,14 +871,15 @@ void populateBracketView(MainWindow &window,
                     ? QStringLiteral("Финал")
                     : QStringLiteral("За 3-е место");
             }
-            colLayout->addWidget(createMatchCardButton(
-                window, dialog, colWidget, tournamentId, stageMatches[mIdx], stageName, roleLabel));
+            colLayout->addWidget(makeOwned<MatchBracketCard>(
+                colWidget, window, dialog, tournamentId, stageMatches[mIdx], stageName, roleLabel));
         }
 
         colLayout->addStretch();
         columnsLayout->addWidget(colWidget);
     }
     columnsLayout->addStretch();
+    syncBracketCanvasSize(canvas, columnsLayout);
 }
 
 void populateTournamentPlayersTable(QTableWidget *table,
@@ -968,6 +1183,8 @@ void refreshTournaments(MainWindow &,
         }
 
         const auto tid = tournament->getId();
+        const bool completed = isTournamentCompleted(tournament);
+        const bool formed = finishedTournaments.contains(tid);
         const QString titleStr = toQString(tournament->getTitle());
         const QString ctrlStr = timeControlName(tournament->getTimeControl());
         const QString sysStr = systemNameDisplay(tournament);
@@ -977,7 +1194,19 @@ void refreshTournaments(MainWindow &,
 
         ChessTableModel::Row row;
         row.id = tid;
-        row.muted = finishedTournaments.contains(tid) || isTournamentCompleted(tournament);
+        row.muted = false;
+        row.foregrounds = QVector<QColor>(8, QColor());
+        row.backgrounds = QVector<QColor>(8, QColor());
+        if (completed) {
+            row.foregrounds[7] = QColor(QStringLiteral("#e8a2ad"));
+            row.backgrounds[7] = QColor(QStringLiteral("#543642"));
+        } else if (formed) {
+            row.foregrounds[7] = QColor(QStringLiteral("#8fe3b0"));
+            row.backgrounds[7] = QColor(QStringLiteral("#2c4a39"));
+        } else {
+            row.foregrounds[7] = QColor(QStringLiteral("#f0c475"));
+            row.backgrounds[7] = QColor(QStringLiteral("#4a3e28"));
+        }
         row.text = QStringList{
             QString::number(tid), titleStr, ctrlStr, sysStr,
             QString::number(enrolledCount), QString::number(tournament->getMaxPlayers()),
@@ -991,7 +1220,7 @@ void refreshTournaments(MainWindow &,
     }
 
     tournamentsTab.model->resetRows(tournamentHeaders(), rows);
-    configureFixedTable(tournamentsTab.view, {65, 260, 115, 200, 105, 115, 85, 135});
+    configureFixedTable(tournamentsTab.view, {65, 260, 115, 200, 105, 115, 85, 150});
 }
 
 void addTournament(MainWindow &window, chessClub &club)
@@ -1242,10 +1471,11 @@ void showTournamentInfo(MainWindow &window, chessClub &club, QSet<int> &finished
     auto *resultsPage = makeOwned<QWidget>(subTabs);
     auto *resultsLayout = makeOwned<QVBoxLayout>(resultsPage);
     auto *standingsTable = makeOwned<QTableWidget>(resultsPage);
-    standingsTable->setColumnCount(5);
+    standingsTable->setColumnCount(7);
     standingsTable->setHorizontalHeaderLabels({
         QStringLiteral("Место"), QStringLiteral("Шахматист"), QStringLiteral("Рейтинг"),
-        QStringLiteral("Очки"), QStringLiteral("В / Н / П")
+        QStringLiteral("До → После"), QStringLiteral("Изменение"), QStringLiteral("Очки"),
+        QStringLiteral("В / Н / П")
     });
     standingsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
     standingsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -1279,15 +1509,17 @@ void showTournamentInfo(MainWindow &window, chessClub &club, QSet<int> &finished
     auto *bracketPage = makeOwned<QWidget>(subTabs);
     auto *bracketOuter = makeOwned<QVBoxLayout>(bracketPage);
     auto *bracketScroll = makeOwned<QScrollArea>(bracketPage);
-    bracketScroll->setWidgetResizable(true);
+    bracketScroll->setWidgetResizable(false);
     bracketScroll->setFrameShape(QFrame::NoFrame);
     bracketScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     bracketScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 
     auto *bracketCanvas = makeManaged<QWidget>();
-    auto *bracketColumnsLayout = makeManaged<QHBoxLayout>(bracketCanvas);
-    bracketColumnsLayout->setSpacing(22);
-    bracketColumnsLayout->setContentsMargins(10, 10, 10, 10);
+    bracketCanvas->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    auto *bracketColumnsLayout = makeOwned<QHBoxLayout>(bracketCanvas);
+    bracketColumnsLayout->setSizeConstraint(QLayout::SetFixedSize);
+    bracketColumnsLayout->setSpacing(24);
+    bracketColumnsLayout->setContentsMargins(12, 12, 12, 12);
     bracketScroll->setWidget(bracketCanvas);
     bracketOuter->addWidget(bracketScroll, 1);
     subTabs->addTab(bracketPage, QStringLiteral("Сетка"));

@@ -2,6 +2,8 @@
 #define CHESTABLEMODEL_H
 
 #include <QAbstractTableModel>
+#include <QColor>
+#include <QIcon>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -19,6 +21,9 @@ public:
         int id = -1;
         bool muted = false;
         QVector<bool> mutedColumns;
+        QVector<QIcon> icons;
+        QVector<QColor> foregrounds;
+        QVector<QColor> backgrounds;
         QStringList text;
         QVector<QVariant> values;
     };
@@ -31,10 +36,12 @@ public:
     QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
 
     void resetRows(const QStringList &headers, const QVector<Row> &rows);
+    void setHorizontalHeaderIcons(const QVector<QIcon> &icons);
     int idAt(int row) const;
 
 private:
     QStringList _headers;
+    QVector<QIcon> _headerIcons;
     QVector<Row> _rows;
 };
 
