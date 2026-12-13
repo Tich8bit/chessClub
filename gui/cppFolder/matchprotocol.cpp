@@ -1,8 +1,12 @@
 #include "matchprotocol.h"
 
+#include <QPageSize>
+#include <QPdfWriter>
+#include <QString>
+#include <QTextDocument>
+
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <sstream>
 #include <vector>
 
@@ -119,6 +123,57 @@ void appendMovesSection(std::ostringstream &out, const Match &match)
     }
 }
 
+QString buildProtocolHtml(const chessClub &club, const Match &match)
+{
+    const QString clubName = QString::fromStdString(std::string(club.getName())).toHtmlEscaped();
+    const QString dateStr = QString::fromStdString(match.getDate().toString()).toHtmlEscaped();
+    const QString formatStr = QString::fromStdString(formatTournamentLine(club, match)).toHtmlEscaped();
+    const QString whiteStr = QString::fromStdString(formatPlayerLine(match.getWhitePlayer(), "Белые")).toHtmlEscaped();
+    const QString blackStr = QString::fromStdString(formatPlayerLine(match.getBlackPlayer(), "Чёрные")).toHtmlEscaped();
+    const QString resultStr = QString::fromStdString(formatResultSummary(match.getResult())).toHtmlEscaped();
+
+    QString movesHtml;
+    if (!match.hasGame() || !match.game()) {
+        movesHtml = QStringLiteral("<p>История ходов отсутствует.</p>");
+    } else {
+        const std::vector<std::string> moves = match.game()->history();
+        if (moves.empty()) {
+            movesHtml = QStringLiteral("<p>Ходов пока нет.</p>");
+        } else {
+            movesHtml += QStringLiteral(
+                "<table border='1' cellspacing='0' cellpadding='6' style='width:100%; border-collapse:collapse;'>"
+                "<tr><th>№</th><th>Белые</th><th>Чёрные</th></tr>");
+            for (size_t i = 0; i < moves.size(); i += 2) {
+                const size_t moveNum = (i / 2) + 1;
+                const QString wMove = QString::fromStdString(moves[i]).toHtmlEscaped();
+                const QString bMove = (i + 1 < moves.size())
+                    ? QString::fromStdString(moves[i + 1]).toHtmlEscaped()
+                    : QStringLiteral("—");
+                movesHtml += QStringLiteral("<tr><td>%1</td><td>%2</td><td>%3</td></tr>")
+                                 .arg(moveNum)
+                                 .arg(wMove, bMove);
+            }
+            movesHtml += QStringLiteral("</table>");
+        }
+    }
+
+    return QStringLiteral(
+        "<html><body style='font-family: Arial, sans-serif; color: #1a1a1a;'>"
+        "<h2>Протокол партии #%1</h2>"
+        "<p><b>Клуб:</b> %2<br>"
+        "<b>Дата и время:</b> %3<br>"
+        "<b>Формат:</b> %4<br>"
+        "%5<br>"
+        "%6<br>"
+        "<b>Итог:</b> %7</p>"
+        "<hr>"
+        "<h3>Ходы партии</h3>"
+        "%8"
+        "</body></html>")
+        .arg(match.getId())
+        .arg(clubName, dateStr, formatStr, whiteStr, blackStr, resultStr, movesHtml);
+}
+
 } // namespace
 
 namespace match_protocol {
@@ -144,7 +199,7 @@ std::string buildProtocolText(const chessClub &club, const Match &match)
 std::string defaultProtocolFilePath(int matchId)
 {
     auto dir = fs::path("protocols");
-    return (dir / std::format("match_{}.txt", matchId)).string();
+    return (dir / std::format("match_{}.pdf", matchId)).string();
 }
 
 std::string saveMatchProtocol(const chessClub &club, const Match &match, const std::string &customPath)
@@ -156,14 +211,16 @@ std::string saveMatchProtocol(const chessClub &club, const Match &match, const s
         fs::create_directories(targetPath.parent_path());
     }
 
-    std::ofstream file(targetPath, std::ios::out | std::ios::trunc);
-    if (!file.is_open()) {
-        throw ChessException("Не удалось открыть файл протокола для записи: " + targetPath.string());
-    }
+    QPdfWriter writer(QString::fromStdString(targetPath.string()));
+    writer.setPageSize(QPageSize(QPageSize::A4));
+    writer.setResolution(300);
 
-    file << buildProtocolText(club, match);
-    if (!file.good()) {
-        throw ChessException("Ошибка записи в файл протокола: " + targetPath.string());
+    QTextDocument doc;
+    doc.setHtml(buildProtocolHtml(club, match));
+    doc.print(&writer);
+
+    if (!fs::exists(targetPath) || fs::file_size(targetPath) == 0) {
+        throw ChessException("Не удалось сохранить PDF-протокол: " + targetPath.string());
     }
 
     return targetPath.string();

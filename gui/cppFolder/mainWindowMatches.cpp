@@ -7,7 +7,6 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QFile>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
@@ -20,7 +19,6 @@
 #include <QSortFilterProxyModel>
 #include <QStatusBar>
 #include <QTableView>
-#include <QTextEdit>
 #include <QTime>
 #include <QTimeEdit>
 #include <QVariant>
@@ -272,29 +270,6 @@ void applyEloIfTournamentFinished(const MainWindow &win,
         win.logAction(QStringLiteral("начислен/списан ELO за завершение турнира ID=%1")
                           .arg(tournament->getId()));
     }
-}
-
-void showProtocolTextDialog(MainWindow &win, const QString &title, const QString &text)
-{
-    QDialog dialog(&win);
-    dialog.setWindowTitle(title);
-    dialog.resize(620, 520);
-
-    auto *layout = makeOwned<QVBoxLayout>(&dialog);
-    auto *viewer = makeOwned<QTextEdit>(&dialog);
-    viewer->setReadOnly(true);
-    viewer->setLineWrapMode(QTextEdit::NoWrap);
-    viewer->setPlainText(text);
-
-    auto *closeBtn = makeOwned<QPushButton>(&dialog, QStringLiteral("Закрыть"));
-    auto *btnRow = makeManaged<QHBoxLayout>();
-    btnRow->addStretch();
-    btnRow->addWidget(closeBtn);
-
-    layout->addWidget(viewer, 1);
-    layout->addLayout(btnRow);
-    QObject::connect(closeBtn, &QPushButton::clicked, &dialog, &QDialog::accept);
-    dialog.exec();
 }
 
 QString extractReasonText(const MatchResult &res)
@@ -750,38 +725,6 @@ void saveMatchProtocolAction(MainWindow &win,
     } catch (const ChessException &e) {
         QMessageBox::warning(&win, QStringLiteral("Ошибка протокола"), e.what());
     }
-}
-
-void viewMatchProtocolAction(MainWindow &win,
-                             const chessClub &club,
-                             const MainWindowTab &matchesTab)
-{
-    const int id = selectedMatchId(matchesTab);
-    if (id < 0) {
-        QMessageBox::information(&win, QStringLiteral("chessClub"), QStringLiteral("Выберите партию в таблице."));
-        return;
-    }
-
-    auto match = club.findMatchById(id);
-    if (!match) {
-        QMessageBox::information(&win, QStringLiteral("chessClub"), QStringLiteral("Партия не найдена."));
-        return;
-    }
-
-    if (const QString path = QString::fromStdString(match_protocol::defaultProtocolFilePath(id));
-        QFile::exists(path)) {
-        if (QFile file(path); file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            showProtocolTextDialog(win, QStringLiteral("Протокол партии #%1").arg(id),
-                                   QString::fromUtf8(file.readAll()));
-        } else {
-            QMessageBox::warning(&win, QStringLiteral("Ошибка чтения"),
-                                 QStringLiteral("Не удалось открыть файл:\n%1").arg(QDir::toNativeSeparators(path)));
-        }
-        return;
-    }
-
-    showProtocolTextDialog(win, QStringLiteral("Протокол партии #%1").arg(id),
-                           QString::fromStdString(match_protocol::buildProtocolText(club, *match)));
 }
 
 void refreshMatches(const chessClub &club,

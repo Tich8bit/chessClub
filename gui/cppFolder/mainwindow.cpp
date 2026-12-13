@@ -428,8 +428,7 @@ QWidget *MainWindow::buildMatchesTabWidget()
     auto *add = makeOwned<QPushButton>(page, QStringLiteral("Добавить"));
     auto *remove = makeOwned<QPushButton>(page, QStringLiteral("Удалить"));
     auto *saveProto = makeOwned<QPushButton>(page, QStringLiteral("Сохранить протокол"));
-    auto *viewProto = makeOwned<QPushButton>(page, QStringLiteral("Протокол"));
-    attachSideActions(page, _matchesTab.view, {add, remove, saveProto, viewProto});
+    attachSideActions(page, _matchesTab.view, {add, remove, saveProto});
 
     connect(add, &QPushButton::clicked, this, [this]() {
         if (_club) {
@@ -444,11 +443,6 @@ QWidget *MainWindow::buildMatchesTabWidget()
     connect(saveProto, &QPushButton::clicked, this, [this]() {
         if (_club) {
             main_window_matches::saveMatchProtocolAction(*this, *_club, _matchesTab);
-        }
-    });
-    connect(viewProto, &QPushButton::clicked, this, [this]() {
-        if (_club) {
-            main_window_matches::viewMatchProtocolAction(*this, *_club, _matchesTab);
         }
     });
     connect(_matchesTab.view, &QTableView::doubleClicked, this, [this](const QModelIndex &) {
