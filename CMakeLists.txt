@@ -25,6 +25,9 @@ set(CLUB_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/matchResult.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/player.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/ratings.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/roundRobinSystem.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/swissSystem.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/knockoutSystem.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/tournament.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/tournamentSystem.cpp
 )

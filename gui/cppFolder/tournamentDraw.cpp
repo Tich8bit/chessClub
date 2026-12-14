@@ -7,7 +7,9 @@
 #include <ranges>
 #include <type_traits>
 #include <utility>
-
+#include "knockoutSystem.h"
+#include "roundRobinSystem.h"
+#include "swissSystem.h"
 #include "elo.h"
 #include "match.h"
 #include "player.h"

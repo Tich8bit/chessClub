@@ -37,7 +37,9 @@
 #include <memory>
 #include <ranges>
 #include <string>
-
+#include "knockoutSystem.h"
+#include "roundRobinSystem.h"
+#include "swissSystem.h"
 #include "chestablemodel.h"
 #include "chessClub.h"
 #include "clubMatchService.h"
