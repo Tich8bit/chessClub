@@ -40,7 +40,10 @@ set(GUI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/mainWindowPlayers.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/mainWindowTournaments.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/chestablemodel.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/dialogs.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/addPlayerDialog.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/addTournamentDialog.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/createMatchDialog.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/resultDialog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/gamedialog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/gameDialogHelpers.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/gameDialogReplay.cpp
@@ -58,6 +61,10 @@ set(GUI_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/mainWindowExtraTabs.h
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/mainWindowPlayers.h
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/mainWindowTournaments.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/addPlayerDialog.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/addTournamentDialog.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/createMatchDialog.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/resultDialog.h
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/gamedialog.h
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/gameDialogHelpers.h
     ${CMAKE_CURRENT_SOURCE_DIR}/hFolder/gameDialogReplay.h

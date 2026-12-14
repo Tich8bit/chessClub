@@ -1,9 +1,7 @@
-#include "dialogs.h"
+#include "addTournamentDialog.h"
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QDateTime>
-#include <QDateEdit>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -11,7 +9,6 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSpinBox>
-#include <QTimeEdit>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -19,8 +16,6 @@
 #include <memory>
 #include <type_traits>
 #include <utility>
-
-#include "matchResult.h"
 
 namespace {
 
@@ -214,51 +209,6 @@ void addTournamentRow(QFormLayout *form, QWidget *parent, const QString &labelTe
 
 } // namespace
 
-AddPlayerDialog::AddPlayerDialog(QWidget *parent)
-    : QDialog(parent)
-{
-    setWindowTitle("Новый игрок");
-    resize(420, 320);
-
-    auto *form = makeLayout<QFormLayout>();
-    configureAlignedForm(form);
-    m_lastName = makeOwned<QLineEdit>(this);
-    m_firstName = makeOwned<QLineEdit>(this);
-    m_middleName = makeOwned<QLineEdit>(this);
-    m_classical = makeEditableIntSpin(this, 0, 3500, 1200);
-    m_rapid = makeEditableIntSpin(this, 0, 3500, 1200);
-    m_blitz = makeEditableIntSpin(this, 0, 3500, 1200);
-
-    form->addRow("Фамилия:", m_lastName);
-    form->addRow("Имя:", m_firstName);
-    form->addRow("Отчество:", m_middleName);
-    form->addRow("Рейтинг (классика):", m_classical);
-    form->addRow("Рейтинг (рапид):", m_rapid);
-    form->addRow("Рейтинг (блиц):", m_blitz);
-
-    auto *layout = makeOwned<QVBoxLayout>(this);
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(12);
-    layout->addLayout(form);
-    layout->addWidget(makeButtons(this, QStringLiteral("Добавить")));
-}
-
-void AddPlayerDialog::accept()
-{
-    if (m_lastName->text().trimmed().isEmpty() || m_firstName->text().trimmed().isEmpty()) {
-        QMessageBox::warning(this, "Проверка", "Фамилия и имя обязательны.");
-        return;
-    }
-
-    m_lastNameVal = m_lastName->text().trimmed();
-    m_firstNameVal = m_firstName->text().trimmed();
-    m_middleNameVal = m_middleName->text().trimmed();
-    m_classicalVal = m_classical->value();
-    m_rapidVal = m_rapid->value();
-    m_blitzVal = m_blitz->value();
-
-    QDialog::accept();
-}
 
 AddTournamentDialog::AddTournamentDialog(QWidget *parent)
     : QDialog(parent)
@@ -449,121 +399,4 @@ void AddTournamentDialog::accept()
     m_hasThirdPlaceMatchVal = m_thirdPlaceMatch ? m_thirdPlaceMatch->isChecked() : false;
 
     QDialog::accept();
-}
-
-CreateMatchDialog::CreateMatchDialog(QWidget *parent)
-    : QDialog(parent)
-{
-    setWindowTitle("Новая партия");
-    resize(420, 260);
-
-    const QDateTime now = QDateTime::currentDateTime();
-
-    auto *form = makeLayout<QFormLayout>();
-    configureAlignedForm(form);
-    m_tournamentId = makeEditableIntSpin(this, 0, 99999, 0);
-    m_tournamentId->setSpecialValueText("вне турнира");
-
-    m_whiteId = makeEditableIntSpin(this, 1, 99999, 1);
-    m_blackId = makeEditableIntSpin(this, 1, 99999, 2);
-
-    m_date = makeOwned<QDateEdit>(this, now.date());
-    m_date->setMinimumDate(now.date());
-    m_date->setDisplayFormat("dd.MM.yyyy");
-    m_date->setMinimumHeight(34);
-    m_date->setReadOnly(false);
-    m_date->setFocusPolicy(Qt::StrongFocus);
-
-    m_time = makeOwned<QTimeEdit>(this, now.time());
-    m_time->setDisplayFormat("HH:mm");
-    m_time->setMinimumHeight(34);
-    m_time->setReadOnly(false);
-    m_time->setFocusPolicy(Qt::StrongFocus);
-
-    form->addRow("ID турнира:", m_tournamentId);
-    form->addRow("ID белого:", m_whiteId);
-    form->addRow("ID чёрного:", m_blackId);
-    form->addRow("Дата:", m_date);
-    form->addRow("Время:", m_time);
-
-    auto *layout = makeOwned<QVBoxLayout>(this);
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(12);
-    layout->addLayout(form);
-    layout->addWidget(makeButtons(this, QStringLiteral("Создать")));
-}
-
-void CreateMatchDialog::accept()
-{
-    if (const QDateTime selected(m_date->date(), m_time->time());
-        selected < QDateTime::currentDateTime()) {
-        QMessageBox::warning(this, "Проверка времени",
-                             "Нельзя назначить партию раньше текущего времени.");
-        return;
-    }
-
-    m_tournamentIdVal = m_tournamentId->value();
-    m_whiteIdVal = m_whiteId->value();
-    m_blackIdVal = m_blackId->value();
-    m_dateVal = m_date->date();
-    m_timeVal = m_time->time();
-
-    QDialog::accept();
-}
-
-ResultDialog::ResultDialog(QWidget *parent)
-    : QDialog(parent)
-{
-    setWindowTitle("Результат партии");
-
-    auto *form = makeLayout<QFormLayout>();
-    configureAlignedForm(form);
-
-    using enum MatchResult::Result;
-    m_result = makeOwned<QComboBox>(this);
-    m_result->addItem("Ничья", toUnderlying(Draw));
-    m_result->addItem("Победа белых", toUnderlying(WhiteWin));
-    m_result->addItem("Победа чёрных", toUnderlying(BlackWin));
-    m_result->setMinimumHeight(34);
-
-    m_reason = makeOwned<QComboBox>(this);
-    m_reason->setMinimumHeight(34);
-    rebuildReasons();
-
-    form->addRow("Исход:", m_result);
-    form->addRow("Причина:", m_reason);
-
-    auto *layout = makeOwned<QVBoxLayout>(this);
-    layout->setContentsMargins(16, 16, 16, 16);
-    layout->setSpacing(12);
-    layout->addLayout(form);
-
-    QObject::connect(m_result, &QComboBox::currentIndexChanged, this, [this](int) {
-        rebuildReasons();
-    });
-
-    auto *buttons = makeButtons(this, QStringLiteral("Сохранить"));
-    layout->addWidget(buttons);
-}
-
-void ResultDialog::rebuildReasons()
-{
-    if (!m_result || !m_reason) {
-        return;
-    }
-
-    using enum MatchResult::Reason;
-    const int resVal = m_result->currentData().toInt();
-    m_reason->clear();
-
-    if (resVal == toUnderlying(MatchResult::Result::Draw)) {
-        m_reason->addItem("Вручную", toUnderlying(Manual));
-        m_reason->addItem("По соглашению", toUnderlying(DrawAgreement));
-        m_reason->addItem("Пат", toUnderlying(Stalemate));
-    } else {
-        m_reason->addItem("Вручную", toUnderlying(Manual));
-        m_reason->addItem("Мат", toUnderlying(Checkmate));
-        m_reason->addItem("Сдача", toUnderlying(Resignation));
-        m_reason->addItem("Время вышло", toUnderlying(Timeout));
-    }
 }

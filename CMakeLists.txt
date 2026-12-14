@@ -42,7 +42,10 @@ set(GUI_SOURCES
     ${GUI_DIR}/cppFolder/mainWindowPlayers.cpp
     ${GUI_DIR}/cppFolder/mainWindowTournaments.cpp
     ${GUI_DIR}/cppFolder/chestablemodel.cpp
-    ${GUI_DIR}/cppFolder/dialogs.cpp
+    ${GUI_DIR}/cppFolder/addPlayerDialog.cpp
+    ${GUI_DIR}/cppFolder/addTournamentDialog.cpp
+    ${GUI_DIR}/cppFolder/createMatchDialog.cpp
+    ${GUI_DIR}/cppFolder/resultDialog.cpp
     ${GUI_DIR}/cppFolder/gamedialog.cpp
     ${GUI_DIR}/cppFolder/gameDialogHelpers.cpp
     ${GUI_DIR}/cppFolder/gameDialogReplay.cpp
@@ -60,6 +63,10 @@ set(GUI_HEADERS
     ${GUI_DIR}/hFolder/mainWindowExtraTabs.h
     ${GUI_DIR}/hFolder/mainWindowPlayers.h
     ${GUI_DIR}/hFolder/mainWindowTournaments.h
+    ${GUI_DIR}/hFolder/addPlayerDialog.h
+    ${GUI_DIR}/hFolder/addTournamentDialog.h
+    ${GUI_DIR}/hFolder/createMatchDialog.h
+    ${GUI_DIR}/hFolder/resultDialog.h
     ${GUI_DIR}/hFolder/gamedialog.h
     ${GUI_DIR}/hFolder/gameDialogHelpers.h
     ${GUI_DIR}/hFolder/gameDialogReplay.h
