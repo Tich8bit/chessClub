@@ -505,6 +505,7 @@ void populateStandingsTable(QTableWidget *table, const std::shared_ptr<Tournamen
     const auto standings = tournament->getStandings(true);
     const auto control = tournament->getTimeControl();
     const bool completed = isTournamentCompleted(tournament);
+    const bool knockout = isKnockoutTournamentObj(tournament);
     const auto &eloMap = tournamentEloChanges(tournament->getId());
     table->setRowCount(static_cast<int>(standings.size()));
 
@@ -523,6 +524,8 @@ void populateStandingsTable(QTableWidget *table, const std::shared_ptr<Tournamen
             ? QStringLiteral("%1 → %2").arg(rec.beforeRating).arg(rec.afterRating)
             : QStringLiteral("—");
 
+        const double displayPoints = knockout ? static_cast<double>(entry.wins) : entry.points;
+
         auto *posItem = makeCenteredTableItem(QStringLiteral("#%1").arg(i + 1));
         posItem->setData(Qt::UserRole, pid);
 
@@ -534,7 +537,7 @@ void populateStandingsTable(QTableWidget *table, const std::shared_ptr<Tournamen
         table->setItem(i, 2, makeCenteredTableItem(QString::number(currentRating)));
         table->setItem(i, 3, makeCenteredTableItem(beforeAfterText));
         table->setItem(i, 4, makeEloDeltaItem(completed, hasRecord, rec.delta));
-        table->setItem(i, 5, makeCenteredTableItem(QString::number(entry.points)));
+        table->setItem(i, 5, makeCenteredTableItem(QString::number(displayPoints)));
         table->setItem(i, 6, makeCenteredTableItem(
             QStringLiteral("%1 / %2 / %3").arg(entry.wins).arg(entry.draws).arg(entry.losses)));
     }

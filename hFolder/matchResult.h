@@ -4,7 +4,7 @@
 
 class MatchResult {
 public:
-    enum class Result { NotPlayed = -1, Draw = 0, WhiteWin = 1, BlackWin = 2 };
+    enum class Result { NotPlayed = -1, Draw = 0, WhiteWin = 1, BlackWin = 2, DoubleForfeit = 3 };
     enum class Reason {
         None = 0,
         Checkmate = 1,

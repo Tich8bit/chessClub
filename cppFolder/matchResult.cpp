@@ -76,10 +76,11 @@ std::string MatchResult::reasonToString() const {
 std::string MatchResult::toString() const {
     using enum MatchResult::Result;
     switch (_result) {
-    case NotPlayed: return "не сыграна";
-    case Draw:      return "ничья";
-    case WhiteWin:  return "победа белых";
-    case BlackWin:  return "победа чёрных";
+    case NotPlayed:     return "не сыграна";
+    case Draw:          return "ничья";
+    case WhiteWin:      return "победа белых";
+    case BlackWin:      return "победа чёрных";
+    case DoubleForfeit: return "двойная неявка";
     }
     return "";
 }

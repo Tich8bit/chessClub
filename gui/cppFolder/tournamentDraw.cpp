@@ -333,6 +333,115 @@ int totalKnockoutRoundsCount(const std::shared_ptr<Tournament> &tournament, int 
     return std::max(1, roundsCount);
 }
 
+bool hasDecisiveKnockoutOutcome(const std::shared_ptr<Match> &match)
+{
+    if (!match || !match->getWhitePlayer() || !match->getBlackPlayer() || !match->getResult().isPlayed()) {
+        return false;
+    }
+    const bool wArch = match->getWhitePlayer()->isArchived();
+    const bool bArch = match->getBlackPlayer()->isArchived();
+    if (wArch != bArch) {
+        return true;
+    }
+    return match->getResult().getWhiteScore() != match->getResult().getBlackScore();
+}
+
+bool tryGetDecisiveOutcomeIds(const std::shared_ptr<Match> &match, std::pair<int, int> &outWinnerLoser)
+{
+    if (!hasDecisiveKnockoutOutcome(match)) {
+        return false;
+    }
+    const auto wId = match->getWhitePlayer()->getId();
+    const auto bId = match->getBlackPlayer()->getId();
+    const bool wArch = match->getWhitePlayer()->isArchived();
+    const bool bArch = match->getBlackPlayer()->isArchived();
+
+    if (wArch && !bArch) {
+        outWinnerLoser = {bId, wId};
+        return true;
+    }
+    if (bArch && !wArch) {
+        outWinnerLoser = {wId, bId};
+        return true;
+    }
+
+    const auto ws = match->getResult().getWhiteScore();
+    const auto bs = match->getResult().getBlackScore();
+    if (ws > bs) {
+        outWinnerLoser = {wId, bId};
+        return true;
+    }
+    if (bs > ws) {
+        outWinnerLoser = {bId, wId};
+        return true;
+    }
+    return false;
+}
+
+QVector<std::pair<int, int>> stageDecisiveOutcomes(const QVector<std::shared_ptr<Match>> &stage)
+{
+    QVector<qint64> pairOrder;
+    QMap<qint64, std::pair<int, int>> latestByPair;
+
+    for (const auto &m : stage) {
+        if (!m || !m->getWhitePlayer() || !m->getBlackPlayer() || !m->getResult().isPlayed()) {
+            return {};
+        }
+        const qint64 key = unorderedPairKey(m->getWhitePlayer()->getId(), m->getBlackPlayer()->getId());
+        if (!latestByPair.contains(key)) {
+            pairOrder.push_back(key);
+        }
+        std::pair<int, int> outcome{};
+        if (tryGetDecisiveOutcomeIds(m, outcome)) {
+            latestByPair[key] = outcome;
+        } else if (!latestByPair.contains(key)) {
+            latestByPair[key] = {-1, -1};
+        }
+    }
+
+    QVector<std::pair<int, int>> result;
+    result.reserve(pairOrder.size());
+    for (const qint64 key : pairOrder) {
+        const auto &outcome = latestByPair[key];
+        if (outcome.first <= 0 || outcome.second <= 0) {
+            return {};
+        }
+        result.push_back(outcome);
+    }
+    return result;
+}
+
+QVector<QPair<int, int>> replayDrawnStagePairs(const QVector<std::shared_ptr<Match>> &stage,
+                                               const QMap<int, int> &colorBalance,
+                                               int roundSalt)
+{
+    QVector<QPair<int, int>> replays;
+    QSet<qint64> decidedKeys;
+    for (const auto &m : stage) {
+        if (hasDecisiveKnockoutOutcome(m)) {
+            decidedKeys.insert(unorderedPairKey(m->getWhitePlayer()->getId(), m->getBlackPlayer()->getId()));
+        }
+    }
+
+    QSet<qint64> seenDrawKeys;
+    for (const auto &m : stage) {
+        if (!m || !m->getWhitePlayer() || !m->getBlackPlayer()) {
+            continue;
+        }
+        const int wId = m->getWhitePlayer()->getId();
+        const int bId = m->getBlackPlayer()->getId();
+        const qint64 key = unorderedPairKey(wId, bId);
+        if (decidedKeys.contains(key)) {
+            continue;
+        }
+        if (!hasDecisiveKnockoutOutcome(m) && !seenDrawKeys.contains(key)) {
+            seenDrawKeys.insert(key);
+            replays.push_back(orientPairByBalance(wId, bId, colorBalance, roundSalt + static_cast<int>(replays.size())));
+        }
+    }
+    return replays;
+}
+
 QVector<QVector<std::shared_ptr<Match>>> splitKnockoutStages(
     const std::shared_ptr<Tournament> &tournament,
     const QVector<std::shared_ptr<Match>> &validMatches)
@@ -354,13 +463,29 @@ QVector<QVector<std::shared_ptr<Match>>> splitKnockoutStages(
         const bool isFinalRound = (baseRoundMatches == 1) || (roundIdx + 1 >= totalRounds);
         const int maxMatchesInStage = (isFinalRound && thirdPlaceEnabled) ? 2 : baseRoundMatches;
 
-        const auto remaining = validMatches.size() - idx;
-        const auto take = std::min(static_cast<qsizetype>(maxMatchesInStage), remaining);
-
         QVector<std::shared_ptr<Match>> stage;
-        stage.reserve(take);
-        for (qsizetype k = 0; k < take; ++k, ++idx) {
-            stage.push_back(validMatches[idx]);
+        QSet<qint64> decidedPairsInStage;
+        QSet<qint64> stagePairs;
+        while (idx < validMatches.size()) {
+            const auto &m = validMatches[idx];
+            if (!m || !m->getWhitePlayer() || !m->getBlackPlayer()) {
+                ++idx;
+                stage.push_back(m);
+                continue;
+            }
+            const qint64 pairKey = unorderedPairKey(m->getWhitePlayer()->getId(), m->getBlackPlayer()->getId());
+            const bool isReplayOfCurrentStage = stagePairs.contains(pairKey);
+
+            if (!isReplayOfCurrentStage && static_cast<int>(decidedPairsInStage.size()) >= maxMatchesInStage) {
+                break;
+            }
+
+            ++idx;
+            stage.push_back(m);
+            stagePairs.insert(pairKey);
+            if (hasDecisiveKnockoutOutcome(m)) {
+                decidedPairsInStage.insert(pairKey);
+            }
         }
         stages.push_back(stage);
         ++roundIdx;
@@ -466,68 +591,32 @@ QVector<std::shared_ptr<Match>> validTournamentMatches(const std::shared_ptr<Tou
     return validMatches;
 }
 
-std::pair<int, int> matchOutcomeIds(const std::shared_ptr<Match> &match,
-                                    const QVector<std::shared_ptr<Player>> &seeded)
-{
-    const auto wId = match->getWhitePlayer()->getId();
-    const auto bId = match->getBlackPlayer()->getId();
-    const bool wArch = match->getWhitePlayer()->isArchived();
-    const bool bArch = match->getBlackPlayer()->isArchived();
-
-    if (wArch && !bArch) {
-        return {bId, wId};
-    }
-    if (bArch && !wArch) {
-        return {wId, bId};
-    }
-
-    const auto ws = match->getResult().getWhiteScore();
-    const auto bs = match->getResult().getBlackScore();
-    if (ws > bs) {
-        return {wId, bId};
-    }
-    if (bs > ws) {
-        return {bId, wId};
-    }
-
-    auto ratingForId = [&seeded](int pid) {
-        const auto it = std::ranges::find_if(seeded,
-            [pid](const std::shared_ptr<Player> &p) { return p->getId() == pid; });
-        return (it != seeded.end()) ? (*it)->getRatings().getClassical() : 0;
-    };
-    return (ratingForId(wId) >= ratingForId(bId)) ? std::pair{wId, bId} : std::pair{bId, wId};
-}
-
-int pickMatchWinnerForBracket(const std::shared_ptr<Match> &match,
-                              const QVector<std::shared_ptr<Player>> &seeded)
-{
-    return matchOutcomeIds(match, seeded).first;
-}
-
 QVector<int> stageWinners(const QVector<std::shared_ptr<Match>> &stage,
-                          const QVector<std::shared_ptr<Player>> &seeded)
+                          const QVector<std::shared_ptr<Player>> & /*seeded*/)
 {
+    const auto outcomes = stageDecisiveOutcomes(stage);
+    if (outcomes.isEmpty()) {
+        return {};
+    }
     QVector<int> winners;
-    winners.reserve(stage.size());
-    for (const auto &m : stage) {
-        if (!m || !m->getResult().isPlayed()) {
-            return {};
-        }
-        winners.push_back(pickMatchWinnerForBracket(m, seeded));
+    winners.reserve(outcomes.size());
+    for (const auto &o : outcomes) {
+        winners.push_back(o.first);
     }
     return winners;
 }
 
 QVector<int> stageLosers(const QVector<std::shared_ptr<Match>> &stage,
-                         const QVector<std::shared_ptr<Player>> &seeded)
+                         const QVector<std::shared_ptr<Player>> & /*seeded*/)
 {
+    const auto outcomes = stageDecisiveOutcomes(stage);
+    if (outcomes.isEmpty()) {
+        return {};
+    }
     QVector<int> losers;
-    losers.reserve(stage.size());
-    for (const auto &m : stage) {
-        if (!m || !m->getResult().isPlayed()) {
-            return {};
-        }
-        losers.push_back(matchOutcomeIds(m, seeded).second);
+    losers.reserve(outcomes.size());
+    for (const auto &o : outcomes) {
+        losers.push_back(o.second);
     }
     return losers;
 }
@@ -611,7 +700,8 @@ QVector<QPair<int, int>> incompleteKnockoutStagePairs(
 QVector<QPair<int, int>> generateKnockoutPairs(const std::shared_ptr<Tournament> &tournament,
                                               const QVector<std::shared_ptr<Player>> &players,
                                               const QVector<std::shared_ptr<Match>> &validMatches,
-                                              const QSet<qint64> &existingUnordered)
+                                              const QSet<qint64> &decidedPairs,
+                                              const QMap<int, int> &colorBalance)
 {
     QVector<std::shared_ptr<Player>> seeded = players;
     std::ranges::sort(seeded,
@@ -620,7 +710,7 @@ QVector<QPair<int, int>> generateKnockoutPairs(const std::shared_ptr<Tournament>
                       });
 
     if (validMatches.isEmpty()) {
-        return initialKnockoutPairs(seeded, existingUnordered);
+        return initialKnockoutPairs(seeded, decidedPairs);
     }
 
     const auto stages = tournament_draw::splitTournamentStages(tournament, validMatches);
@@ -630,6 +720,12 @@ QVector<QPair<int, int>> generateKnockoutPairs(const std::shared_ptr<Tournament>
 
     const int lastIdx = static_cast<int>(stages.size()) - 1;
     const auto &lastStage = stages.last();
+
+    QVector<QPair<int, int>> replays = replayDrawnStagePairs(lastStage, colorBalance, lastIdx);
+    if (!replays.isEmpty()) {
+        return replays;
+    }
+
     const int baseMatchesInLast = knockoutRoundMatchesForIndex(
         tournament, static_cast<int>(validMatches.size()), lastIdx);
     const int totalRounds = totalKnockoutRoundsCount(
@@ -639,29 +735,41 @@ QVector<QPair<int, int>> generateKnockoutPairs(const std::shared_ptr<Tournament>
 
     if (isFinalStage && thirdPlaceEnabled && lastStage.size() == 1 && lastIdx > 0) {
         if (const QVector<int> losers = stageLosers(stages[lastIdx - 1], seeded); losers.size() == 2) {
-            return pairAdjacentPlayers(losers, existingUnordered);
+            return pairAdjacentPlayers(losers, decidedPairs);
         }
         return {};
     }
 
-    if (static_cast<int>(lastStage.size()) < baseMatchesInLast) {
-        return incompleteKnockoutStagePairs(lastStage, seeded, stages, lastIdx, existingUnordered);
+    QSet<qint64> distinctPairsInLast;
+    for (const auto &m : lastStage) {
+        if (m && m->getWhitePlayer() && m->getBlackPlayer()) {
+            distinctPairsInLast.insert(
+                unorderedPairKey(m->getWhitePlayer()->getId(), m->getBlackPlayer()->getId()));
+        }
+    }
+
+    if (static_cast<int>(distinctPairsInLast.size()) < baseMatchesInLast) {
+        return incompleteKnockoutStagePairs(lastStage, seeded, stages, lastIdx, decidedPairs);
+    }
+
+    const QVector<int> winners = stageWinners(lastStage, seeded);
+    if (static_cast<int>(winners.size()) < baseMatchesInLast) {
+        return {};
     }
 
     if (isFinalStage) {
         return {};
     }
 
-    const QVector<int> winners = stageWinners(lastStage, seeded);
     if (winners.size() < 2) {
         return {};
     }
 
-    QVector<QPair<int, int>> pairs = pairAdjacentPlayers(winners, existingUnordered);
+    QVector<QPair<int, int>> pairs = pairAdjacentPlayers(winners, decidedPairs);
     if (const bool nextStageIsFinal = (winners.size() == 2);
-        nextStageIsFinal && thirdPlaceEnabled && lastStage.size() == 2) {
+        nextStageIsFinal && thirdPlaceEnabled && static_cast<int>(winners.size()) == 2) {
         if (const QVector<int> losers = stageLosers(lastStage, seeded); losers.size() == 2) {
-            pairs.append(pairAdjacentPlayers(losers, existingUnordered));
+            pairs.append(pairAdjacentPlayers(losers, decidedPairs));
         }
     }
     return pairs;
@@ -829,7 +937,15 @@ bool isFullKnockoutCompleted(const std::shared_ptr<Tournament> &tournament,
             tournament, static_cast<int>(validMatches.size()), i);
         const bool isFinalStage = (baseMatches == 1) || (i + 1 >= requiredRounds);
         const int expectedMatches = (isFinalStage && thirdPlaceEnabled) ? 2 : baseMatches;
-        if (static_cast<int>(stages[i].size()) < expectedMatches) {
+        const auto &st = stages[i];
+        QSet<qint64> decidedPairs;
+        for (const auto &m : st) {
+            if (hasDecisiveKnockoutOutcome(m)) {
+                decidedPairs.insert(
+                    unorderedPairKey(m->getWhitePlayer()->getId(), m->getBlackPlayer()->getId()));
+            }
+        }
+        if (static_cast<int>(decidedPairs.size()) < expectedMatches) {
             return false;
         }
     }
@@ -943,8 +1059,16 @@ QVector<QPair<int, int>> generateDrawPairs(const std::shared_ptr<Tournament> &to
         colorBalance[bId] = colorBalance.value(bId, 0) - 1;
     }
 
+    QSet<qint64> decidedKnockoutPairs;
+    for (const auto &m : validMatches) {
+        if (hasDecisiveKnockoutOutcome(m)) {
+            decidedKnockoutPairs.insert(
+                unorderedPairKey(m->getWhitePlayer()->getId(), m->getBlackPlayer()->getId()));
+        }
+    }
+
     if (knockout) {
-        return generateKnockoutPairs(tournament, players, validMatches, existingUnordered);
+        return generateKnockoutPairs(tournament, players, validMatches, decidedKnockoutPairs, colorBalance);
     }
     return generateSwissPairs(tournament, players, validMatches, existingUnordered, colorBalance);
 }

@@ -227,7 +227,7 @@ bool clubMatchService::createKnockoutMatchWithForfeitIfArchived(
     } else if (blackArchived && !whiteArchived) {
         match->setResult(MatchResult::Result::WhiteWin, MatchResult::Reason::Manual);
     } else {
-        match->setResult(MatchResult::Result::BlackWin, MatchResult::Reason::Manual);
+        match->setResult(MatchResult::Result::DoubleForfeit, MatchResult::Reason::Manual);
     }
 
     _club.addMatch(match);
