@@ -114,7 +114,7 @@ bool askRuConfirm(QWidget *parent,
     box.setText(text);
     box.setIcon(QMessageBox::Question);
     auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
-    auto *noBtn = box.addButton(noText, QMessageBox::RejectRole);
+    box.addButton(noText, QMessageBox::RejectRole);
     box.setDefaultButton(yesBtn);
     box.exec();
     return box.clickedButton() == yesBtn;
@@ -524,7 +524,6 @@ void addMatch(MainWindow &win,
     controlCombo->addItem(QStringLiteral("Рапид (10:00)"), static_cast<int>(Tournament::TimeControl::Rapid));
     controlCombo->addItem(QStringLiteral("Классика (30:00)"), static_cast<int>(Tournament::TimeControl::Classic));
     controlCombo->setCurrentIndex(1);
-
     const QDateTime initialDt = defaultUpcomingMatchDateTime();
     const QDate today = QDate::currentDate();
 
