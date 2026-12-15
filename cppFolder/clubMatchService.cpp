@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdio>
 #include <format>
+#include <type_traits>
 
 #include "chessClub.h"
 #include "chessgame.h"
@@ -12,6 +13,12 @@
 #include "player.h"
 
 namespace {
+
+template <typename Enum>
+constexpr auto toUnderlying(Enum value) noexcept
+{
+    return static_cast<std::underlying_type_t<Enum>>(value);
+}
 
 std::time_t makeLocalTimeT(int year, int month, int day, int hour, int minute, int second)
 {
@@ -259,8 +266,7 @@ bool clubMatchService::forfeitMatch(int matchId, int absentPlayerId) const
     }
 
     const int wId = white->getId();
-    const int bId = black->getId();
-    if (absentPlayerId != wId && absentPlayerId != bId) {
+    if (const int bId = black->getId(); absentPlayerId != wId && absentPlayerId != bId) {
         return false;
     }
 
@@ -291,7 +297,7 @@ void clubMatchService::applyElo(const Match& match, int kOverride) const
             discipline = Elo::Discipline::Classical;
             break;
         }
-        k = Elo::kFactor(static_cast<int>(tournament->getTimeControl()));
+        k = Elo::kFactor(toUnderlying(tournament->getTimeControl()));
     }
 
     if (kOverride > 0) {

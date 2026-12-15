@@ -13,11 +13,18 @@
 
 #include <algorithm>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #include "matchResult.h"
 
 namespace {
+
+template <typename Enum>
+constexpr auto toUnderlying(Enum value) noexcept
+{
+    return static_cast<std::underlying_type_t<Enum>>(value);
+}
 
 constexpr int kTournamentFieldWidth = 270;
 constexpr int kTournamentLabelWidth = 145;
@@ -210,9 +217,9 @@ ResultDialog::ResultDialog(QWidget *parent)
 
     using enum MatchResult::Result;
     m_result = makeOwned<QComboBox>(this);
-    m_result->addItem("Ничья", static_cast<int>(Draw));
-    m_result->addItem("Победа белых", static_cast<int>(WhiteWin));
-    m_result->addItem("Победа чёрных", static_cast<int>(BlackWin));
+    m_result->addItem("Ничья", toUnderlying(Draw));
+    m_result->addItem("Победа белых", toUnderlying(WhiteWin));
+    m_result->addItem("Победа чёрных", toUnderlying(BlackWin));
     m_result->setMinimumHeight(34);
 
     m_reason = makeOwned<QComboBox>(this);
@@ -245,14 +252,14 @@ void ResultDialog::rebuildReasons()
     const int resVal = m_result->currentData().toInt();
     m_reason->clear();
 
-    if (resVal == static_cast<int>(MatchResult::Result::Draw)) {
-        m_reason->addItem("Вручную", static_cast<int>(Manual));
-        m_reason->addItem("По соглашению", static_cast<int>(DrawAgreement));
-        m_reason->addItem("Пат", static_cast<int>(Stalemate));
+    if (resVal == toUnderlying(MatchResult::Result::Draw)) {
+        m_reason->addItem("Вручную", toUnderlying(Manual));
+        m_reason->addItem("По соглашению", toUnderlying(DrawAgreement));
+        m_reason->addItem("Пат", toUnderlying(Stalemate));
     } else {
-        m_reason->addItem("Вручную", static_cast<int>(Manual));
-        m_reason->addItem("Мат", static_cast<int>(Checkmate));
-        m_reason->addItem("Сдача", static_cast<int>(Resignation));
-        m_reason->addItem("Время вышло", static_cast<int>(Timeout));
+        m_reason->addItem("Вручную", toUnderlying(Manual));
+        m_reason->addItem("Мат", toUnderlying(Checkmate));
+        m_reason->addItem("Сдача", toUnderlying(Resignation));
+        m_reason->addItem("Время вышло", toUnderlying(Timeout));
     }
 }
