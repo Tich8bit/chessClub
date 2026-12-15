@@ -1,6 +1,7 @@
 #include "files.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <format>
 #include <fstream>
@@ -137,10 +138,9 @@ int parseTrailingArchivedFlag(std::ifstream& ifs)
 
 void skipUtf8BomIfPresent(std::ifstream& ifs)
 {
-    unsigned char bom[3] = {0, 0, 0};
-    if (ifs.read(reinterpret_cast<char*>(bom), 3)) {
-        const bool isUtf8Bom = (bom[0] == 0xEF && bom[1] == 0xBB && bom[2] == 0xBF);
-        if (!isUtf8Bom) {
+    if (std::array<unsigned char, 3> bom{0, 0, 0};
+        ifs.read(reinterpret_cast<char*>(bom.data()), static_cast<std::streamsize>(bom.size()))) {
+        if (const bool isUtf8Bom = (bom[0] == 0xEF && bom[1] == 0xBB && bom[2] == 0xBF); !isUtf8Bom) {
             ifs.clear();
             ifs.seekg(0);
         }

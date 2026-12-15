@@ -117,7 +117,7 @@ bool askRuConfirm(QWidget *parent,
     box.setText(text);
     box.setIcon(QMessageBox::Question);
     auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
-    auto *noBtn = box.addButton(noText, QMessageBox::RejectRole);
+    box.addButton(noText, QMessageBox::RejectRole);
     box.setDefaultButton(yesBtn);
     box.exec();
     return box.clickedButton() == yesBtn;
@@ -427,7 +427,11 @@ QString resolveStageTitle(const std::shared_ptr<Tournament> &tournament,
 {
     if (isKnockoutTournamentObj(tournament)) {
         int slotCount = initialBracketStageMatches(tournament);
-        for (int i = 0; i < stageIdx && slotCount > 1; ++i) {
+        const int maxBracketSteps = std::max(0, stageIdx);
+        for (int i = 0; i < maxBracketSteps; ++i) {
+            if (slotCount <= 1) {
+                break;
+            }
             slotCount = std::max(1, slotCount / 2);
         }
         if (slotCount > 0) {
@@ -634,11 +638,12 @@ private:
 
         auto *nameLbl = makeOwned<QLabel>(rowWidget, name);
         nameLbl->setToolTip(name);
+        const auto nonWinnerStyle = archived
+            ? QStringLiteral("color: #9692a8; font-style: italic; font-size: 13px; background: transparent;")
+            : QStringLiteral("color: #e4e1f0; font-weight: 500; font-size: 13px; background: transparent;");
         nameLbl->setStyleSheet(isWinner
             ? QStringLiteral("color: #ffffff; font-weight: 700; font-size: 13px; background: transparent;")
-            : (archived
-                ? QStringLiteral("color: #9692a8; font-style: italic; font-size: 13px; background: transparent;")
-                : QStringLiteral("color: #e4e1f0; font-weight: 500; font-size: 13px; background: transparent;")));
+            : nonWinnerStyle);
 
         auto *scoreLbl = makeOwned<QLabel>(rowWidget, scoreText);
         scoreLbl->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -689,8 +694,8 @@ private:
         idLbl->setStyleSheet(QStringLiteral("color: #b6b2c9; font-size: 11px; font-weight: 700; "
                                             "background: transparent;"));
 
-        QString statusText = QStringLiteral("Не сыграна");
-        QString statusColor = QStringLiteral("#e3b874");
+        auto statusText = QStringLiteral("Не сыграна");
+        auto statusColor = QStringLiteral("#e3b874");
         if (played && m_match) {
             statusText = extractReasonText(m_match->getResult());
             statusColor = QStringLiteral("#b4d8be");
@@ -843,7 +848,11 @@ void populateBracketView(MainWindow &window,
         const auto &stageMatches = stages[rIdx];
 
         int slotsForRound = initialSlots;
-        for (int i = 0; i < rIdx && slotsForRound > 1; ++i) {
+        const int maxRoundSteps = std::max(0, rIdx);
+        for (int i = 0; i < maxRoundSteps; ++i) {
+            if (slotsForRound <= 1) {
+                break;
+            }
             slotsForRound = std::max(1, slotsForRound / 2);
         }
 
@@ -977,11 +986,10 @@ bool createPairMatchForTournament(chessClub &club,
 
     const int newMatchId = club.nextMatchId();
     const bool hasArchivedPlayer = pWhite->isArchived() || pBlack->isArchived();
-    const bool createdOk = (knockout || hasArchivedPlayer)
-        ? club.matchesService().createKnockoutMatchWithForfeitIfArchived(newMatchId, tournamentId, wId, bId, dt)
-        : club.matchesService().createMatchInTournament(newMatchId, tournamentId, wId, bId, dt);
-
-    if (!createdOk) {
+    if (const bool createdOk = (knockout || hasArchivedPlayer)
+            ? club.matchesService().createKnockoutMatchWithForfeitIfArchived(newMatchId, tournamentId, wId, bId, dt)
+            : club.matchesService().createMatchInTournament(newMatchId, tournamentId, wId, bId, dt);
+        !createdOk) {
         return false;
     }
 
