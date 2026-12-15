@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <ranges>
+#include <type_traits>
 #include <utility>
 #include "knockoutSystem.h"
 #include "roundRobinSystem.h"
@@ -17,6 +18,12 @@
 #include "tournamentSystem.h"
 
 namespace {
+
+template <typename Enum>
+constexpr auto toUnderlying(Enum value) noexcept
+{
+    return static_cast<std::underlying_type_t<Enum>>(value);
+}
 
 struct SwissEntry {
     int id = -1;
@@ -303,7 +310,10 @@ int initialKnockoutMatchesCount(const std::shared_ptr<Tournament> &tournament, i
 int knockoutRoundMatchesForIndex(const std::shared_ptr<Tournament> &tournament, int matchCount, int roundIdx)
 {
     int matchesInRound = initialKnockoutMatchesCount(tournament, matchCount);
-    for (int i = 0; i < roundIdx && matchesInRound > 1; ++i) {
+    for (int i = 0; i < roundIdx; ++i) {
+        if (matchesInRound <= 1) {
+            break;
+        }
         matchesInRound = std::max(1, matchesInRound / 2);
     }
     return matchesInRound;
@@ -749,7 +759,7 @@ QVector<QPair<int, int>> generateSwissPairs(const std::shared_ptr<Tournament> &t
     const auto stages = tournament_draw::splitTournamentStages(tournament, validMatches);
     if (!stages.isEmpty()) {
         const auto &lastStage = stages.last();
-        const int lastSize = static_cast<int>(lastStage.size());
+        const auto lastSize = static_cast<int>(lastStage.size());
         if (lastSize < expectedPerRound) {
             const QSet<int> busyInCurrentRound = collectStagePlayerIds(lastStage);
             const QVector<SwissEntry> remainingRanked = buildRankedSwissEntries(
@@ -761,7 +771,7 @@ QVector<QPair<int, int>> generateSwissPairs(const std::shared_ptr<Tournament> &t
         }
     }
 
-    const int completedRounds = static_cast<int>(stages.size());
+    const auto completedRounds = static_cast<int>(stages.size());
     if (completedRounds >= cfg.rounds) {
         return {};
     }
@@ -996,7 +1006,7 @@ void applyTournamentEloIfCompleted(const std::shared_ptr<Tournament> &tournament
     QMap<int, int> initialRating;
 
     const auto disc = disciplineForControl(tournament->getTimeControl());
-    const auto k = Elo::kFactor(static_cast<int>(tournament->getTimeControl()));
+    const auto k = Elo::kFactor(toUnderlying(tournament->getTimeControl()));
 
     for (const auto &player : tournament->getParticipants()) {
         if (!player) {

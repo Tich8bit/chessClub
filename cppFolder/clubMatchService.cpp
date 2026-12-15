@@ -17,7 +17,8 @@ namespace {
 template <typename Enum>
 constexpr auto toUnderlying(Enum value) noexcept
 {
-    return static_cast<std::underlying_type_t<Enum>>(value);
+    using Underlying = typename std::underlying_type<Enum>::type;
+    return static_cast<Underlying>(value);
 }
 
 std::time_t makeLocalTimeT(int year, int month, int day, int hour, int minute, int second)

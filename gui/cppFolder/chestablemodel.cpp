@@ -2,7 +2,81 @@
 
 #include <QColor>
 #include <QFont>
+#include <type_traits>
 
+namespace {
+
+template <typename Enum>
+constexpr auto toUnderlying(Enum value) noexcept
+{
+    using Underlying = typename std::underlying_type<Enum>::type;
+    return static_cast<Underlying>(value);
+}
+
+QVariant roleDisplayData(const ChessTableModel::Row &row, int col)
+{
+    return row.text.at(col);
+}
+
+QVariant roleDecorationData(const ChessTableModel::Row &row, int col)
+{
+    if (col < row.icons.size() && !row.icons.at(col).isNull()) {
+        return row.icons.at(col);
+    }
+    return {};
+}
+
+QVariant roleSortData(const ChessTableModel::Row &row, int col)
+{
+    if (col < row.values.size()) {
+        return row.values.at(col);
+    }
+    return row.text.at(col);
+}
+
+QVariant roleAlignmentData(int col)
+{
+    if (col == 1) {
+        return static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter);
+    }
+    return static_cast<int>(Qt::AlignCenter);
+}
+
+QVariant roleForegroundData(const ChessTableModel::Row &row, int col, bool cellMuted)
+{
+    if (col < row.foregrounds.size() && row.foregrounds.at(col).isValid()) {
+        return row.foregrounds.at(col);
+    }
+    if (cellMuted) {
+        return QColor(QStringLiteral("#8e8a9c"));
+    }
+    return {};
+}
+
+QVariant roleBackgroundData(const ChessTableModel::Row &row, int col)
+{
+    if (col < row.backgrounds.size() && row.backgrounds.at(col).isValid()) {
+        return row.backgrounds.at(col);
+    }
+    return {};
+}
+
+QVariant roleFontData(const ChessTableModel::Row &row, int col, bool cellMuted)
+{
+    QFont font;
+    if (cellMuted) {
+        font.setItalic(true);
+    }
+    if (col < row.foregrounds.size() && row.foregrounds.at(col).isValid()) {
+        font.setBold(true);
+    }
+    if (font.italic() || font.bold()) {
+        return font;
+    }
+    return {};
+}
+
+} // namespace
 
 ChessTableModel::ChessTableModel(QObject *parent)
     : QAbstractTableModel(parent)
@@ -31,65 +105,34 @@ QVariant ChessTableModel::data(const QModelIndex &index, int role) const
         return {};
     }
 
-    const Row &r = _rows.at(index.row());
+    const Row &row = _rows.at(index.row());
     const int col = index.column();
-    if (col < 0 || col >= r.text.size()) {
+    if (col < 0 || col >= row.text.size()) {
         return {};
     }
 
-    const bool cellMuted = r.muted || (col < r.mutedColumns.size() && r.mutedColumns.at(col));
+    const bool cellMuted = row.muted || (col < row.mutedColumns.size() && row.mutedColumns.at(col));
 
     if (role == Qt::DisplayRole) {
-        return r.text.at(col);
+        return roleDisplayData(row, col);
     }
-
     if (role == Qt::DecorationRole) {
-        if (col < r.icons.size() && !r.icons.at(col).isNull()) {
-            return r.icons.at(col);
-        }
-        return {};
+        return roleDecorationData(row, col);
     }
-
-    if (role == static_cast<int>(Roles::SortRole)) {
-        if (col < r.values.size()) {
-            return r.values.at(col);
-        }
-        return r.text.at(col);
+    if (role == toUnderlying(Roles::SortRole)) {
+        return roleSortData(row, col);
     }
-
     if (role == Qt::TextAlignmentRole) {
-        if (col == 1) {
-            return static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter);
-        }
-        return static_cast<int>(Qt::AlignCenter);
+        return roleAlignmentData(col);
     }
-
     if (role == Qt::ForegroundRole) {
-        if (col < r.foregrounds.size() && r.foregrounds.at(col).isValid()) {
-            return r.foregrounds.at(col);
-        }
-        if (cellMuted) {
-            return QColor(QStringLiteral("#8e8a9c"));
-        }
+        return roleForegroundData(row, col, cellMuted);
     }
-
     if (role == Qt::BackgroundRole) {
-        if (col < r.backgrounds.size() && r.backgrounds.at(col).isValid()) {
-            return r.backgrounds.at(col);
-        }
+        return roleBackgroundData(row, col);
     }
-
     if (role == Qt::FontRole) {
-        QFont f;
-        if (cellMuted) {
-            f.setItalic(true);
-        }
-        if (col < r.foregrounds.size() && r.foregrounds.at(col).isValid()) {
-            f.setBold(true);
-        }
-        if (f.italic() || f.bold()) {
-            return f;
-        }
+        return roleFontData(row, col, cellMuted);
     }
 
     return {};
