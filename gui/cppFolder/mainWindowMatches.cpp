@@ -30,7 +30,6 @@
 #include <ctime>
 #include <memory>
 #include <string>
-#include <type_traits>
 #include <utility>
 
 #include "chestablemodel.h"
@@ -60,16 +59,6 @@ using main_window_ui::toQString;
 using tournament_draw::applyTournamentEloIfCompleted;
 using tournament_draw::eloAppliedTournaments;
 using tournament_draw::isTournamentCompleted;
-
-template <typename Enum>
-constexpr auto toUnderlyingValue(Enum e) noexcept
-{
-#if __cplusplus >= 202302L
-    return std::to_underlying(e);
-#else
-    return static_cast<std::underlying_type_t<Enum>>(e);
-#endif
-}
 
 struct SlotWidgets {
     const QDateEdit *dateEdit = nullptr;
@@ -531,9 +520,9 @@ void addMatch(MainWindow &win,
     auto *form = makeManaged<QFormLayout>();
 
     auto *controlCombo = makeOwned<QComboBox>(&dialog);
-    controlCombo->addItem(QStringLiteral("Блиц (3:00)"), toUnderlyingValue(Tournament::TimeControl::Blitz));
-    controlCombo->addItem(QStringLiteral("Рапид (10:00)"), toUnderlyingValue(Tournament::TimeControl::Rapid));
-    controlCombo->addItem(QStringLiteral("Классика (30:00)"), toUnderlyingValue(Tournament::TimeControl::Classic));
+    controlCombo->addItem(QStringLiteral("Блиц (3:00)"), static_cast<int>(Tournament::TimeControl::Blitz));
+    controlCombo->addItem(QStringLiteral("Рапид (10:00)"), static_cast<int>(Tournament::TimeControl::Rapid));
+    controlCombo->addItem(QStringLiteral("Классика (30:00)"), static_cast<int>(Tournament::TimeControl::Classic));
     controlCombo->setCurrentIndex(1);
 
     const QDateTime initialDt = defaultUpcomingMatchDateTime();

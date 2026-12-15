@@ -3,8 +3,6 @@
 #include <chrono>
 #include <cstdio>
 #include <format>
-#include <type_traits>
-#include <utility>
 
 #include "chessClub.h"
 #include "chessgame.h"
@@ -88,16 +86,6 @@ MatchResult::Reason toMatchReason(ChessGame::EndReason reason)
     default:
         return MatchReason::None;
     }
-}
-
-template <typename EnumT>
-constexpr auto toUnderlyingValue(EnumT value) noexcept
-{
-#if defined(__cpp_lib_to_underlying) && __cpp_lib_to_underlying >= 202102L
-    return std::to_underlying(value);
-#else
-    return static_cast<std::underlying_type_t<EnumT>>(value);
-#endif
 }
 
 } // namespace
@@ -303,7 +291,7 @@ void clubMatchService::applyElo(const Match& match, int kOverride) const
             discipline = Elo::Discipline::Classical;
             break;
         }
-        k = Elo::kFactor(static_cast<int>(toUnderlyingValue(tournament->getTimeControl())));
+        k = Elo::kFactor(static_cast<int>(tournament->getTimeControl()));
     }
 
     if (kOverride > 0) {

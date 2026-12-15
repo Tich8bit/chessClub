@@ -9,7 +9,6 @@
 #include <sstream>
 #include <string>
 #include <string_view>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -22,16 +21,6 @@
 #include "tournamentSystem.h"
 
 namespace {
-
-template <typename Enum>
-constexpr auto toUnderlying(Enum e) noexcept
-{
-#if __cplusplus >= 202302L
-    return std::to_underlying(e);
-#else
-    return static_cast<std::underlying_type_t<Enum>>(e);
-#endif
-}
 
 std::string formatMatchContext(int prevMatchId)
 {
@@ -302,7 +291,7 @@ void StorageManager::saveEvents(std::ofstream& ofs, const chessClub& club)
         const int sysTypeId = t->getSystem() ? t->getSystem()->getTypeId() : 0;
 
         ofs << PREFIX_TOURNAMENT << " " << t->getId() << " " << std::quoted(title) << " "
-            << toUnderlying(t->getTimeControl()) << " " << sysTypeId << " "
+            << static_cast<int>(t->getTimeControl()) << " " << sysTypeId << " "
             << t->getMaxPlayers() << " " << t->getParticipants().size();
 
         for (const auto& participant : t->getParticipants()) {
@@ -330,8 +319,8 @@ void StorageManager::saveMatches(std::ofstream& ofs, const chessClub& club)
 
         ofs << PREFIX_MATCH << " " << m->getId() << " " << m->getWhitePlayer()->getId() << " "
             << m->getBlackPlayer()->getId() << " " << std::quoted(m->getDate().toString()) << " "
-            << toUnderlying(m->getResult().getResult()) << " "
-            << toUnderlying(m->getResult().getReason()) << " "
+            << static_cast<int>(m->getResult().getResult()) << " "
+            << static_cast<int>(m->getResult().getReason()) << " "
             << m->getTournamentId() << " " << (m->isArchived() ? 1 : 0) << " " << moves.size();
 
         for (const auto& uci : moves) {

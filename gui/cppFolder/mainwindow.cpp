@@ -29,7 +29,6 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
-#include <type_traits>
 #include <utility>
 
 #include "analytics.h"
@@ -61,16 +60,6 @@ using main_window_ui::makeOwned;
 constexpr auto STATE_FILE  = "club.txt";
 constexpr auto LOG_FILE    = "journal.log";
 constexpr auto REPORT_FILE = "report.txt";
-
-template <typename Enum>
-constexpr auto toUnderlyingValue(Enum e) noexcept
-{
-#if __cplusplus >= 202302L
-    return std::to_underlying(e);
-#else
-    return static_cast<std::underlying_type_t<Enum>>(e);
-#endif
-}
 
 QMap<int, Tournament::TimeControl> &standaloneMatchControls()
 {
@@ -517,7 +506,7 @@ QWidget *MainWindow::buildTableTab(Tab &tab, [[maybe_unused]] const QStringList 
     tab.model = makeOwned<ChessTableModel>(this);
     tab.proxy = makeOwned<QSortFilterProxyModel>(this);
     tab.proxy->setSourceModel(tab.model);
-    tab.proxy->setSortRole(static_cast<int>(toUnderlyingValue(ChessTableModel::Roles::SortRole)));
+    tab.proxy->setSortRole(static_cast<int>(ChessTableModel::Roles::SortRole));
     tab.proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
     tab.proxy->setFilterKeyColumn(-1);
 
