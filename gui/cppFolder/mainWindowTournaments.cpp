@@ -507,10 +507,59 @@ void populateStandingsTable(QTableWidget *table, const std::shared_ptr<Tournamen
     const bool completed = isTournamentCompleted(tournament);
     const bool knockout = isKnockoutTournamentObj(tournament);
     const auto &eloMap = tournamentEloChanges(tournament->getId());
+    const auto &matches = tournament->getMatches();
     table->setRowCount(static_cast<int>(standings.size()));
 
+    auto displayScoreForEntry = [knockout](const Standing &entry) -> double {
+        return knockout ? static_cast<double>(entry.wins) : entry.points;
+    };
+
+    auto areTiedOnTable = [&matches, &displayScoreForEntry](const Standing &prev, const Standing &curr) -> bool {
+        if (std::fabs(displayScoreForEntry(prev) - displayScoreForEntry(curr)) > 1e-9) {
+            return false;
+        }
+        if (!prev.player || !curr.player) {
+            return true;
+        }
+        double prevScore = 0.0;
+        double currScore = 0.0;
+        bool playedDirect = false;
+        for (const auto &m : matches) {
+            if (!m || !m->getResult().isPlayed() || !m->getWhitePlayer() || !m->getBlackPlayer()) {
+                continue;
+            }
+            const int wId = m->getWhitePlayer()->getId();
+            const int bId = m->getBlackPlayer()->getId();
+            const int pId = prev.player->getId();
+            const int cId = curr.player->getId();
+            if (wId == pId && bId == cId) {
+                prevScore += m->getResult().getWhiteScore();
+                currScore += m->getResult().getBlackScore();
+                playedDirect = true;
+            } else if (wId == cId && bId == pId) {
+                currScore += m->getResult().getWhiteScore();
+                prevScore += m->getResult().getBlackScore();
+                playedDirect = true;
+            }
+        }
+        if (!playedDirect) {
+            return true;
+        }
+        return std::fabs(prevScore - currScore) <= 1e-9;
+    };
+
+    int currentRank = 1;
+    int distinctRankCount = 1;
     for (auto i = 0; i < static_cast<int>(standings.size()); ++i) {
         const auto &entry = standings[static_cast<size_t>(i)];
+        if (i > 0) {
+            const auto &prevEntry = standings[static_cast<size_t>(i - 1)];
+            if (!areTiedOnTable(prevEntry, entry)) {
+                ++distinctRankCount;
+                currentRank = knockout ? distinctRankCount : (i + 1);
+            }
+        }
+
         const bool archived = isArchivedPlayer(entry.player);
         const int pid = entry.player ? entry.player->getId() : -1;
         const auto currentRating = ratingForTournamentControl(entry.player, control);
@@ -524,9 +573,9 @@ void populateStandingsTable(QTableWidget *table, const std::shared_ptr<Tournamen
             ? QStringLiteral("%1 → %2").arg(rec.beforeRating).arg(rec.afterRating)
             : QStringLiteral("—");
 
-        const double displayPoints = knockout ? static_cast<double>(entry.wins) : entry.points;
+        const double displayPoints = displayScoreForEntry(entry);
 
-        auto *posItem = makeCenteredTableItem(QStringLiteral("#%1").arg(i + 1));
+        auto *posItem = makeCenteredTableItem(QStringLiteral("#%1").arg(currentRank));
         posItem->setData(Qt::UserRole, pid);
 
         auto *nameItem = makeTableItem(decoratedPlayerName(entry.player));

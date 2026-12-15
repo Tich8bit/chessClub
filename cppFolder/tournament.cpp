@@ -1,6 +1,7 @@
 #include "tournament.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <ranges>
 #include <utility>
@@ -91,8 +92,50 @@ size_t Tournament::removeMatchesOf(int playerId) {
     });
 }
 
+namespace {
+
+double headToHeadScoreBetween(const Collection<Match>& matches,
+                              const std::shared_ptr<Player>& first,
+                              const std::shared_ptr<Player>& second) {
+    if (!first || !second) {
+        return 0.0;
+    }
+    double score = 0.0;
+    for (const auto& m : matches) {
+        if (!m || !m->getResult().isPlayed()) {
+            continue;
+        }
+        const auto& w = m->getWhitePlayer();
+        const auto& b = m->getBlackPlayer();
+        if (!w || !b) {
+            continue;
+        }
+        if (w->getId() == first->getId() && b->getId() == second->getId()) {
+            score += m->getResult().getWhiteScore();
+        } else if (w->getId() == second->getId() && b->getId() == first->getId()) {
+            score += m->getResult().getBlackScore();
+        }
+    }
+    return score;
+}
+
+int compareHeadToHead(const Collection<Match>& matches,
+                        const std::shared_ptr<Player>& a,
+                        const std::shared_ptr<Player>& b) {
+    const double aScore = headToHeadScoreBetween(matches, a, b);
+    const double bScore = headToHeadScoreBetween(matches, b, a);
+    if (aScore > bScore + 1e-9) {
+        return 1;
+    }
+    if (bScore > aScore + 1e-9) {
+        return -1;
+    }
+    return 0;
+}
+
+} // namespace
+
 std::vector<Standing> Tournament::getStandings(bool useHeadToHead) const {
-    (void)useHeadToHead;
     std::map<std::shared_ptr<Player>, Standing> table;
     for (const auto& p : _participants) {
         table[p] = {p, 0, 0, 0, 0.0};
@@ -125,7 +168,19 @@ std::vector<Standing> Tournament::getStandings(bool useHeadToHead) const {
     for (const auto& [p, s] : table) {
         standings.push_back(s);
     }
-    std::ranges::sort(standings,
-                      [](const Standing& a, const Standing& b) { return a.points > b.points; });
+    std::ranges::sort(standings, [this, useHeadToHead](const Standing& a, const Standing& b) {
+        if (std::fabs(a.points - b.points) > 1e-9) {
+            return a.points > b.points;
+        }
+        if (useHeadToHead) {
+            const int h2h = compareHeadToHead(_matches, a.player, b.player);
+            if (h2h != 0) {
+                return h2h > 0;
+            }
+        }
+        const int idA = a.player ? a.player->getId() : 0;
+        const int idB = b.player ? b.player->getId() : 0;
+        return idA < idB;
+    });
     return standings;
 }
