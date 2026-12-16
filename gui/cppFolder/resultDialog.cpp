@@ -240,6 +240,44 @@ ResultDialog::ResultDialog(QWidget *parent)
 
     auto *buttons = makeButtons(this, QStringLiteral("Сохранить"));
     layout->addWidget(buttons);
+
+    QObject::connect(m_reason, &QComboBox::currentIndexChanged, this, [this](int) {
+        syncFromWidgets();
+    });
+
+    syncFromWidgets();
+}
+
+void ResultDialog::syncFromWidgets()
+{
+    if (m_result && m_result->currentData().isValid()) {
+        m_resultVal = m_result->currentData().toInt();
+    }
+    if (m_reason && m_reason->currentData().isValid()) {
+        m_reasonVal = m_reason->currentData().toInt();
+    }
+}
+
+int ResultDialog::result() const noexcept
+{
+    if (m_result && m_result->currentData().isValid()) {
+        return m_result->currentData().toInt();
+    }
+    return m_resultVal;
+}
+
+int ResultDialog::reason() const noexcept
+{
+    if (m_reason && m_reason->currentData().isValid()) {
+        return m_reason->currentData().toInt();
+    }
+    return m_reasonVal;
+}
+
+void ResultDialog::accept()
+{
+    syncFromWidgets();
+    QDialog::accept();
 }
 
 void ResultDialog::rebuildReasons()
@@ -253,13 +291,16 @@ void ResultDialog::rebuildReasons()
     m_reason->clear();
 
     if (resVal == toUnderlying(MatchResult::Result::Draw)) {
-        m_reason->addItem("Вручную", toUnderlying(Manual));
         m_reason->addItem("По соглашению", toUnderlying(DrawAgreement));
         m_reason->addItem("Пат", toUnderlying(Stalemate));
     } else {
-        m_reason->addItem("Вручную", toUnderlying(Manual));
         m_reason->addItem("Мат", toUnderlying(Checkmate));
         m_reason->addItem("Сдача", toUnderlying(Resignation));
         m_reason->addItem("Время вышло", toUnderlying(Timeout));
     }
+
+    if (m_reason->count() > 0 && m_reason->currentIndex() < 0) {
+        m_reason->setCurrentIndex(0);
+    }
+    syncFromWidgets();
 }

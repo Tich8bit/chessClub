@@ -99,6 +99,10 @@ GameDialog::GameDialog(chessClub *club,
 {
     const auto match = _club ? _club->findMatchById(_matchId) : nullptr;
     _game = match ? match->game() : nullptr;
+    if (match && !_game) {
+        _game = std::make_shared<ChessGame>();
+        match->setGame(_game);
+    }
     _editable = !readOnly && match && _game && !match->getResult().isPlayed();
     _ply = _game ? static_cast<int>(_game->history().size()) : 0;
 

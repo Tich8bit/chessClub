@@ -90,6 +90,7 @@ struct TournamentInfoWidgets {
     QPushButton *managePlayersBtn = nullptr;
     QPushButton *formRosterBtn = nullptr;
     QPushButton *drawBtn = nullptr;
+    QPushButton *setManualResultBtn = nullptr;
 };
 
 struct EnrollDialogWidgets {
@@ -1098,6 +1099,20 @@ void refreshTournamentInfoDialog(MainWindow &window,
     ui.managePlayersBtn->setEnabled(!formed);
     ui.formRosterBtn->setEnabled(!formed && rosterComplete);
     ui.drawBtn->setEnabled(formed && !completed && enrolledCount >= 2 && unplayedCount == 0);
+    if (ui.setManualResultBtn) {
+        const int selRow = ui.matchesTable ? ui.matchesTable->currentRow() : -1;
+        bool canSetManual = false;
+        if (selRow >= 0 && ui.matchesTable->item(selRow, 0)) {
+            const int mid = ui.matchesTable->item(selRow, 0)->data(Qt::UserRole).toInt();
+            for (const auto &m : tournament->getMatches()) {
+                if (m && m->getId() == mid && !m->getResult().isPlayed()) {
+                    canSetManual = true;
+                    break;
+                }
+            }
+        }
+        ui.setManualResultBtn->setEnabled(canSetManual);
+    }
 
     const QString phaseText = buildTournamentPhaseText(
         formed, completed, playedCount, totalMatches, enrolledCount, requiredCount);
@@ -1568,6 +1583,52 @@ void enrollPlayer(MainWindow &window, chessClub &club, const QSet<int> &finished
     dialog.exec();
 }
 
+void setManualTournamentMatchResult(MainWindow &window,
+                                    chessClub &club,
+                                    QWidget *parent,
+                                    int tournamentId,
+                                    int matchId)
+{
+    auto tournament = club.findEventById(tournamentId);
+    auto match = club.findMatchById(matchId);
+    if (!tournament || !match) {
+        QMessageBox::information(parent, QStringLiteral("Партия"), QStringLiteral("Партия не найдена."));
+        return;
+    }
+    if (match->getResult().isPlayed()) {
+        QMessageBox::information(parent, QStringLiteral("Партия"),
+                                 QStringLiteral("Эта партия уже завершена (%1).")
+                                     .arg(QString::fromStdString(match->getResult().toDetailedString())));
+        return;
+    }
+
+    ResultDialog resDlg(parent);
+    if (resDlg.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    const auto res = static_cast<MatchResult::Result>(resDlg.result());
+    const auto reason = static_cast<MatchResult::Reason>(resDlg.reason());
+    if (res == MatchResult::Result::NotPlayed) {
+        return;
+    }
+
+    match->setGame(nullptr);
+    match->setResult(res, reason);
+
+    window.logAction(QStringLiteral("вручную указан результат партии ID=%1 (%2)")
+                         .arg(matchId)
+                         .arg(QString::fromStdString(match->getResult().toDetailedString())));
+
+    if (isTournamentCompleted(tournament) && !eloAppliedTournaments().contains(tournamentId)) {
+        applyTournamentEloIfCompleted(tournament);
+        window.logAction(QStringLiteral("начислен/списан ELO за завершение турнира ID=%1").arg(tournamentId));
+    }
+
+    window.autoPersist();
+    window.refreshAll();
+}
+
 void openTournamentMatch(MainWindow &window, chessClub &club, QWidget *parent, int tournamentId, int matchId)
 {
     auto tournament = club.findEventById(tournamentId);
@@ -1582,12 +1643,6 @@ void openTournamentMatch(MainWindow &window, chessClub &club, QWidget *parent, i
                              QStringLiteral("Некорректная партия: игрок не может играть сам с собой."));
         return;
     }
-    if (!match->hasGame()) {
-        QMessageBox::information(parent, QStringLiteral("Партия"),
-                                 QStringLiteral("У этой партии нет истории ходов (она импортирована из старого формата)."));
-        return;
-    }
-
     const bool readOnly = isMatchInPast(*match);
     GameDialog gameDlg(&club, matchId, tournament->getTimeControl(), parent, readOnly);
     gameDlg.exec();
@@ -1658,7 +1713,9 @@ void showTournamentInfo(MainWindow &window, chessClub &club, QSet<int> &finished
 
     auto *matchesBtnRow = makeManaged<QHBoxLayout>();
     auto *drawBtn = makeOwned<QPushButton>(matchesPage, QStringLiteral("Жеребьёвка"));
+    auto *setManualResultBtn = makeOwned<QPushButton>(matchesPage, QStringLiteral("Указать результат"));
     matchesBtnRow->addWidget(drawBtn);
+    matchesBtnRow->addWidget(setManualResultBtn);
     matchesBtnRow->addStretch();
     matchesLayout->addLayout(matchesBtnRow);
     subTabs->addTab(matchesPage, QStringLiteral("Партии"));
@@ -1720,7 +1777,7 @@ void showTournamentInfo(MainWindow &window, chessClub &club, QSet<int> &finished
     TournamentInfoWidgets ui{
         &dialog, summaryLabel, standingsTable, matchesTable,
         bracketCanvas, bracketColumnsLayout, playersTable, detailsTable,
-        managePlayersBtn, formRosterBtn, drawBtn
+        managePlayersBtn, formRosterBtn, drawBtn, setManualResultBtn
     };
 
     auto reloadView = [&window, &ui, &finishedTournaments, tournamentId, tournament]() {
@@ -1731,6 +1788,34 @@ void showTournamentInfo(MainWindow &window, chessClub &club, QSet<int> &finished
     QObject::connect(drawBtn, &QPushButton::clicked, &dialog,
                      [&window, &club, &dialog, &finishedTournaments, tournamentId, tournament, reloadView]() {
         runDrawAction(window, club, &dialog, finishedTournaments, tournamentId, tournament);
+        reloadView();
+    });
+
+    QObject::connect(matchesTable, &QTableWidget::itemSelectionChanged, &dialog,
+                     [setManualResultBtn, matchesTable, tournament]() {
+        const int row = matchesTable->currentRow();
+        bool canSet = false;
+        if (row >= 0 && matchesTable->item(row, 0)) {
+            const int matchId = matchesTable->item(row, 0)->data(Qt::UserRole).toInt();
+            for (const auto &m : tournament->getMatches()) {
+                if (m && m->getId() == matchId && !m->getResult().isPlayed()) {
+                    canSet = true;
+                    break;
+                }
+            }
+        }
+        setManualResultBtn->setEnabled(canSet);
+    });
+
+    QObject::connect(setManualResultBtn, &QPushButton::clicked, &dialog,
+                     [&window, &club, &dialog, tournamentId, matchesTable, reloadView]() {
+        const int row = matchesTable->currentRow();
+        if (row < 0 || !matchesTable->item(row, 0)) {
+            QMessageBox::information(&dialog, QStringLiteral("Партия"), QStringLiteral("Выберите партию в таблице."));
+            return;
+        }
+        const int matchId = matchesTable->item(row, 0)->data(Qt::UserRole).toInt();
+        setManualTournamentMatchResult(window, club, &dialog, tournamentId, matchId);
         reloadView();
     });
 
