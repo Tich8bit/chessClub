@@ -86,6 +86,7 @@ struct TournamentInfoWidgets {
     QWidget *bracketCanvas = nullptr;
     QHBoxLayout *bracketColumnsLayout = nullptr;
     QTableWidget *playersTable = nullptr;
+    QTableWidget *detailsTable = nullptr;
     QPushButton *managePlayersBtn = nullptr;
     QPushButton *formRosterBtn = nullptr;
     QPushButton *drawBtn = nullptr;
@@ -973,6 +974,100 @@ void populateTournamentPlayersTable(QTableWidget *table,
     configureFixedTable(table, {85, 420});
 }
 
+QVector<QPair<QString, QString>> buildTournamentDetailsRows(
+    const std::shared_ptr<Tournament> &tournament,
+    bool formed,
+    bool completed,
+    int playedCount,
+    int totalMatches,
+    int enrolledCount,
+    int requiredCount)
+{
+    QVector<QPair<QString, QString>> rows;
+    if (!tournament) {
+        return rows;
+    }
+
+    const QString statusStr = buildTournamentPhaseText(
+        formed, completed, playedCount, totalMatches, enrolledCount, requiredCount);
+
+    rows.push_back({QStringLiteral("ID турнира"), QString::number(tournament->getId())});
+    rows.push_back({QStringLiteral("Название турнира"), toQString(tournament->getTitle())});
+    rows.push_back({QStringLiteral("Статус"), statusStr});
+    rows.push_back({QStringLiteral("Контроль времени"), timeControlName(tournament->getTimeControl())});
+    rows.push_back({QStringLiteral("Система проведения"), systemNameDisplay(tournament)});
+    rows.push_back({QStringLiteral("Участники"),
+                    QStringLiteral("%1 из %2 обязательных").arg(enrolledCount).arg(requiredCount)});
+    rows.push_back({QStringLiteral("Партии"),
+                    QStringLiteral("Сыграно %1 из %2").arg(playedCount).arg(totalMatches)});
+
+    if (const auto sys = tournament->getSystem()) {
+        if (const auto *ko = dynamic_cast<const KnockoutSystem *>(sys.get())) {
+            rows.push_back({QStringLiteral("Матч за 3-е место"),
+                            ko->hasThirdPlaceMatch() ? QStringLiteral("Присутствует") : QStringLiteral("Отсутствует")});
+            int bracketSlots = initialBracketStageMatches(tournament);
+            int stagesCount = 0;
+            while (bracketSlots >= 1) {
+                ++stagesCount;
+                if (bracketSlots == 1) {
+                    break;
+                }
+                bracketSlots /= 2;
+            }
+            if (stagesCount > 0) {
+                rows.push_back({QStringLiteral("Стадий плей-офф"), QString::number(stagesCount)});
+            }
+            rows.push_back({QStringLiteral("Подсчёт очков в таблице"),
+                            QStringLiteral("По победам в основной сетке (ничьи переигрываются)")});
+        } else if (const auto *rr = dynamic_cast<const RoundRobinSystem *>(sys.get())) {
+            rows.push_back({QStringLiteral("Количество кругов"), QString::number(rr->circlesCount())});
+            rows.push_back({QStringLiteral("Чередование цветов по кругам"),
+                            rr->alternateColors() ? QStringLiteral("Включено") : QStringLiteral("Выключено")});
+            const int matchesPerCircle = (requiredCount * std::max(0, requiredCount - 1)) / 2;
+            rows.push_back({QStringLiteral("Партий в одном круге"), QString::number(matchesPerCircle)});
+        } else if (const auto *sw = dynamic_cast<const SwissSystem *>(sys.get())) {
+            rows.push_back({QStringLiteral("Количество туров"), QString::number(sw->roundsCount())});
+            rows.push_back({QStringLiteral("Повторные встречи"),
+                            sw->avoidRematches() ? QStringLiteral("Запрещены") : QStringLiteral("Разрешены")});
+        }
+
+    }
+
+    const bool eloApplied = eloAppliedTournaments().contains(tournament->getId());
+    rows.push_back({QStringLiteral("Пересчёт рейтинга ELO"),
+                    eloApplied ? QStringLiteral("Выполнен после завершения")
+                               : QStringLiteral("Ожидает завершения турнира")});
+    return rows;
+}
+
+void populateTournamentDetailsTable(QTableWidget *table,
+                                    const std::shared_ptr<Tournament> &tournament,
+                                    bool formed,
+                                    bool completed,
+                                    int playedCount,
+                                    int totalMatches,
+                                    int enrolledCount,
+                                    int requiredCount)
+{
+    if (!table) {
+        return;
+    }
+    const auto rows = buildTournamentDetailsRows(
+        tournament, formed, completed, playedCount, totalMatches, enrolledCount, requiredCount);
+    table->setRowCount(static_cast<int>(rows.size()));
+    for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
+        auto *paramItem = makeTableItem(rows[i].first);
+        QFont f = paramItem->font();
+        f.setBold(true);
+        paramItem->setFont(f);
+
+        auto *valItem = makeTableItem(rows[i].second);
+        table->setItem(i, 0, paramItem);
+        table->setItem(i, 1, valItem);
+    }
+    configureFixedTable(table, {300, 620});
+}
+
 void refreshTournamentInfoDialog(MainWindow &window,
                                  TournamentInfoWidgets &ui,
                                  const QSet<int> &finishedTournaments,
@@ -1008,19 +1103,16 @@ void refreshTournamentInfoDialog(MainWindow &window,
         formed, completed, playedCount, totalMatches, enrolledCount, requiredCount);
 
     ui.summaryLabel->setText(
-        QStringLiteral("<b>%1</b> (ID %2) · Контроль: %3 · Система: %4 · Участники: %5/%6 · Статус: <b>%7</b>")
+        QStringLiteral("<b>%1</b> · Статус: <b>%2</b>")
             .arg(toQString(tournament->getTitle()))
-            .arg(tournament->getId())
-            .arg(timeControlName(tournament->getTimeControl()))
-            .arg(systemNameDisplay(tournament))
-            .arg(enrolledCount)
-            .arg(requiredCount)
             .arg(phaseText));
 
     populateStandingsTable(ui.standingsTable, tournament);
     populateTournamentMatchesTable(ui.matchesTable, tournament, totalMatches);
     populateBracketView(window, *ui.dialog, ui.bracketCanvas, ui.bracketColumnsLayout, tournament, tournamentId);
     populateTournamentPlayersTable(ui.playersTable, tournament, enrolledCount);
+    populateTournamentDetailsTable(
+        ui.detailsTable, tournament, formed, completed, playedCount, totalMatches, enrolledCount, requiredCount);
 }
 
 bool createPairMatchForTournament(chessClub &club,
@@ -1611,9 +1703,23 @@ void showTournamentInfo(MainWindow &window, chessClub &club, QSet<int> &finished
     playersLayout->addLayout(playersBtnRow);
     subTabs->addTab(playersPage, QStringLiteral("Шахматисты"));
 
+    auto *infoPage = makeOwned<QWidget>(subTabs);
+    auto *infoLayout = makeOwned<QVBoxLayout>(infoPage);
+    auto *detailsTable = makeOwned<QTableWidget>(infoPage);
+    detailsTable->setColumnCount(2);
+    detailsTable->setHorizontalHeaderLabels({
+        QStringLiteral("Параметр"), QStringLiteral("Значение")
+    });
+    detailsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    detailsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    detailsTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    detailsTable->verticalHeader()->setVisible(false);
+    infoLayout->addWidget(detailsTable, 1);
+    subTabs->addTab(infoPage, QStringLiteral("О турнире"));
+
     TournamentInfoWidgets ui{
         &dialog, summaryLabel, standingsTable, matchesTable,
-        bracketCanvas, bracketColumnsLayout, playersTable,
+        bracketCanvas, bracketColumnsLayout, playersTable, detailsTable,
         managePlayersBtn, formRosterBtn, drawBtn
     };
 
