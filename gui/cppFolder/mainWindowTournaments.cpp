@@ -502,8 +502,54 @@ QTableWidgetItem *makeEloDeltaItem(bool completed, bool hasChangeRecord, int del
     return item;
 }
 
+double standingDisplayScore(const Standing &entry, bool knockout)
+{
+    return knockout ? static_cast<double>(entry.wins) : entry.points;
+}
+
+bool areStandingsTied(const Standing &prev,
+                       const Standing &curr,
+                       const Collection<Match> &matches,
+                       bool knockout)
+{
+    if (std::fabs(standingDisplayScore(prev, knockout) - standingDisplayScore(curr, knockout)) > 1e-9) {
+        return false;
+    }
+    if (!prev.player || !curr.player) {
+        return true;
+    }
+
+    double prevScore = 0.0;
+    double currScore = 0.0;
+    bool playedDirect = false;
+    const int pId = prev.player->getId();
+    const int cId = curr.player->getId();
+
+    for (const auto &m : matches) {
+        if (!m || !m->getResult().isPlayed() || !m->getWhitePlayer() || !m->getBlackPlayer()) {
+            continue;
+        }
+        const int wId = m->getWhitePlayer()->getId();
+        const int bId = m->getBlackPlayer()->getId();
+        if (wId == pId && bId == cId) {
+            prevScore += m->getResult().getWhiteScore();
+            currScore += m->getResult().getBlackScore();
+            playedDirect = true;
+        } else if (wId == cId && bId == pId) {
+            currScore += m->getResult().getWhiteScore();
+            prevScore += m->getResult().getBlackScore();
+            playedDirect = true;
+        }
+    }
+    return !playedDirect || (std::fabs(prevScore - currScore) <= 1e-9);
+}
+
 void populateStandingsTable(QTableWidget *table, const std::shared_ptr<Tournament> &tournament)
 {
+    if (!table || !tournament) {
+        return;
+    }
+
     const auto standings = tournament->getStandings(true);
     const auto control = tournament->getTimeControl();
     const bool completed = isTournamentCompleted(tournament);
@@ -512,83 +558,41 @@ void populateStandingsTable(QTableWidget *table, const std::shared_ptr<Tournamen
     const auto &matches = tournament->getMatches();
     table->setRowCount(static_cast<int>(standings.size()));
 
-    auto displayScoreForEntry = [knockout](const Standing &entry) -> double {
-        return knockout ? static_cast<double>(entry.wins) : entry.points;
-    };
-
-    auto areTiedOnTable = [&matches, &displayScoreForEntry](const Standing &prev, const Standing &curr) -> bool {
-        if (std::fabs(displayScoreForEntry(prev) - displayScoreForEntry(curr)) > 1e-9) {
-            return false;
-        }
-        if (!prev.player || !curr.player) {
-            return true;
-        }
-        double prevScore = 0.0;
-        double currScore = 0.0;
-        bool playedDirect = false;
-        for (const auto &m : matches) {
-            if (!m || !m->getResult().isPlayed() || !m->getWhitePlayer() || !m->getBlackPlayer()) {
-                continue;
-            }
-            const int wId = m->getWhitePlayer()->getId();
-            const int bId = m->getBlackPlayer()->getId();
-            const int pId = prev.player->getId();
-            const int cId = curr.player->getId();
-            if (wId == pId && bId == cId) {
-                prevScore += m->getResult().getWhiteScore();
-                currScore += m->getResult().getBlackScore();
-                playedDirect = true;
-            } else if (wId == cId && bId == pId) {
-                currScore += m->getResult().getWhiteScore();
-                prevScore += m->getResult().getBlackScore();
-                playedDirect = true;
-            }
-        }
-        if (!playedDirect) {
-            return true;
-        }
-        return std::fabs(prevScore - currScore) <= 1e-9;
-    };
-
     int currentRank = 1;
     int distinctRankCount = 1;
     for (auto i = 0; i < static_cast<int>(standings.size()); ++i) {
         const auto &entry = standings[static_cast<size_t>(i)];
         if (i > 0) {
             const auto &prevEntry = standings[static_cast<size_t>(i - 1)];
-            if (!areTiedOnTable(prevEntry, entry)) {
+            if (!areStandingsTied(prevEntry, entry, matches, knockout)) {
                 ++distinctRankCount;
                 currentRank = knockout ? distinctRankCount : (i + 1);
             }
         }
 
-        const bool archived = isArchivedPlayer(entry.player);
         const int pid = entry.player ? entry.player->getId() : -1;
         const auto currentRating = ratingForTournamentControl(entry.player, control);
-
         const bool hasRecord = completed && (pid > 0) && eloMap.contains(pid);
         const auto rec = hasRecord
             ? eloMap.value(pid)
             : tournament_draw::TournamentEloEntry{currentRating, currentRating, 0};
 
-        const QString beforeAfterText = (completed && hasRecord)
+        const QString beforeAfterText = hasRecord
             ? QStringLiteral("%1 → %2").arg(rec.beforeRating).arg(rec.afterRating)
             : QStringLiteral("—");
-
-        const double displayPoints = displayScoreForEntry(entry);
 
         auto *posItem = makeCenteredTableItem(QStringLiteral("#%1").arg(currentRank));
         posItem->setData(Qt::UserRole, pid);
 
         auto *nameItem = makeTableItem(decoratedPlayerName(entry.player));
-        styleArchivedItem(nameItem, archived);
+        styleArchivedItem(nameItem, isArchivedPlayer(entry.player));
 
         table->setItem(i, 0, posItem);
         table->setItem(i, 1, nameItem);
         table->setItem(i, 2, makeCenteredTableItem(QString::number(currentRating)));
         table->setItem(i, 3, makeCenteredTableItem(beforeAfterText));
         table->setItem(i, 4, makeEloDeltaItem(completed, hasRecord, rec.delta));
-        table->setItem(i, 5, makeCenteredTableItem(QString::number(displayPoints)));
+        table->setItem(i, 5, makeCenteredTableItem(QString::number(standingDisplayScore(entry, knockout))));
         table->setItem(i, 6, makeCenteredTableItem(
             QStringLiteral("%1 / %2 / %3").arg(entry.wins).arg(entry.draws).arg(entry.losses)));
     }
@@ -599,6 +603,9 @@ void populateTournamentMatchesTable(QTableWidget *table,
                                     const std::shared_ptr<Tournament> &tournament,
                                     int totalMatches)
 {
+    if (!table || !tournament) {
+        return;
+    }
     table->setRowCount(totalMatches);
     int row = 0;
     for (const auto &m : tournament->getMatches()) {
@@ -867,6 +874,57 @@ void syncBracketCanvasSize(QWidget *canvas, QHBoxLayout *columnsLayout)
     canvas->resize(minW, minH);
 }
 
+QWidget *buildBracketStageColumn(MainWindow &window,
+                                 QDialog &dialog,
+                                 QWidget *canvas,
+                                 const std::shared_ptr<Tournament> &tournament,
+                                 int tournamentId,
+                                 const QVector<std::shared_ptr<Match>> &stageMatches,
+                                 int rIdx,
+                                 bool isCurrentStage,
+                                 int initialSlots,
+                                 bool hasThirdPlace)
+{
+    int slotsForRound = initialSlots;
+    for (int i = 0; i < std::max(0, rIdx) && slotsForRound > 1; ++i) {
+        slotsForRound = std::max(1, slotsForRound / 2);
+    }
+
+    const bool isKnockout = isKnockoutTournamentObj(tournament);
+    const bool isFinalStageWithBronze = isKnockout
+        && hasThirdPlace
+        && (slotsForRound == 1)
+        && (stageMatches.size() == 2);
+
+    const QString stageName = isFinalStageWithBronze
+        ? QStringLiteral("Финал и матч за 3-е место")
+        : resolveStageTitle(tournament, rIdx, static_cast<int>(stageMatches.size()));
+
+    auto *colWidget = makeOwned<QWidget>(canvas);
+    colWidget->setFixedWidth(316);
+    colWidget->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    auto *colLayout = makeOwned<QVBoxLayout>(colWidget);
+    colLayout->setSpacing(12);
+    colLayout->setContentsMargins(4, 4, 4, 4);
+
+    colLayout->addWidget(makeOwned<QLabel>(colWidget,
+        QStringLiteral("<span style='font-size:15px; font-weight:700; color:#f2f1f7;'>%1%2</span>")
+            .arg(stageName)
+            .arg(isCurrentStage ? QStringLiteral(" · текущий") : QString())));
+
+    for (qsizetype mIdx = 0; mIdx < stageMatches.size(); ++mIdx) {
+        QString roleLabel;
+        if (isFinalStageWithBronze) {
+            roleLabel = (mIdx == 0) ? QStringLiteral("Финал") : QStringLiteral("За 3-е место");
+        }
+        colLayout->addWidget(makeOwned<MatchBracketCard>(
+            colWidget, window, dialog, tournamentId, stageMatches[mIdx], stageName, roleLabel));
+    }
+
+    colLayout->addStretch();
+    return colWidget;
+}
+
 void populateBracketView(MainWindow &window,
                          QDialog &dialog,
                          QWidget *canvas,
@@ -875,6 +933,10 @@ void populateBracketView(MainWindow &window,
                          int tournamentId)
 {
     clearLayoutWidgets(columnsLayout);
+    if (!tournament) {
+        syncBracketCanvasSize(canvas, columnsLayout);
+        return;
+    }
 
     QVector<std::shared_ptr<Match>> validMatches;
     for (const auto &m : tournament->getMatches()) {
@@ -893,58 +955,14 @@ void populateBracketView(MainWindow &window,
     const auto stages = splitTournamentStages(tournament, validMatches);
     const auto totalStages = static_cast<int>(stages.size());
     const bool completed = isTournamentCompleted(tournament);
-    const bool isKnockout = isKnockoutTournamentObj(tournament);
-    const bool hasThirdPlace = isKnockout && tournamentHasThirdPlace(tournament);
+    const bool hasThirdPlace = isKnockoutTournamentObj(tournament) && tournamentHasThirdPlace(tournament);
     const int initialSlots = initialBracketStageMatches(tournament);
 
     for (auto rIdx = 0; rIdx < totalStages; ++rIdx) {
         const bool isCurrentStage = !completed && (rIdx == totalStages - 1);
-        const auto &stageMatches = stages[rIdx];
-
-        int slotsForRound = initialSlots;
-        const int maxRoundSteps = std::max(0, rIdx);
-        for (int i = 0; i < maxRoundSteps; ++i) {
-            if (slotsForRound <= 1) {
-                break;
-            }
-            slotsForRound = std::max(1, slotsForRound / 2);
-        }
-
-        const bool isFinalRound = (slotsForRound == 1);
-        const bool isFinalStageWithBronze = isKnockout
-            && hasThirdPlace
-            && isFinalRound
-            && (stageMatches.size() == 2);
-
-        const QString stageName = isFinalStageWithBronze
-            ? QStringLiteral("Финал и матч за 3-е место")
-            : resolveStageTitle(tournament, rIdx, static_cast<int>(stageMatches.size()));
-
-        auto *colWidget = makeOwned<QWidget>(canvas);
-        colWidget->setFixedWidth(316);
-        colWidget->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
-        auto *colLayout = makeOwned<QVBoxLayout>(colWidget);
-        colLayout->setSpacing(12);
-        colLayout->setContentsMargins(4, 4, 4, 4);
-
-        colLayout->addWidget(makeOwned<QLabel>(colWidget,
-            QStringLiteral("<span style='font-size:15px; font-weight:700; color:#f2f1f7;'>%1%2</span>")
-                .arg(stageName)
-                .arg(isCurrentStage ? QStringLiteral(" · текущий") : QString())));
-
-        for (qsizetype mIdx = 0; mIdx < stageMatches.size(); ++mIdx) {
-            QString roleLabel;
-            if (isFinalStageWithBronze) {
-                roleLabel = (mIdx == 0)
-                    ? QStringLiteral("Финал")
-                    : QStringLiteral("За 3-е место");
-            }
-            colLayout->addWidget(makeOwned<MatchBracketCard>(
-                colWidget, window, dialog, tournamentId, stageMatches[mIdx], stageName, roleLabel));
-        }
-
-        colLayout->addStretch();
-        columnsLayout->addWidget(colWidget);
+        columnsLayout->addWidget(buildBracketStageColumn(
+            window, dialog, canvas, tournament, tournamentId,
+            stages[rIdx], rIdx, isCurrentStage, initialSlots, hasThirdPlace));
     }
     columnsLayout->addStretch();
     syncBracketCanvasSize(canvas, columnsLayout);
@@ -975,14 +993,60 @@ void populateTournamentPlayersTable(QTableWidget *table,
     configureFixedTable(table, {85, 420});
 }
 
+struct TournamentDetailsMeta {
+    bool formed = false;
+    bool completed = false;
+    int playedCount = 0;
+    int totalMatches = 0;
+    int enrolledCount = 0;
+    int requiredCount = 0;
+};
+
+void appendSystemDetailsRows(QVector<QPair<QString, QString>> &rows,
+                             const std::shared_ptr<Tournament> &tournament,
+                             int requiredCount)
+{
+    const auto sys = tournament ? tournament->getSystem() : nullptr;
+    if (!sys) {
+        return;
+    }
+
+    if (const auto *ko = dynamic_cast<const KnockoutSystem *>(sys.get())) {
+        rows.push_back({QStringLiteral("Матч за 3-е место"),
+                        ko->hasThirdPlaceMatch() ? QStringLiteral("Присутствует") : QStringLiteral("Отсутствует")});
+        int bracketSlots = initialBracketStageMatches(tournament);
+        int stagesCount = 0;
+        while (bracketSlots >= 1) {
+            ++stagesCount;
+            bracketSlots = (bracketSlots == 1) ? 0 : (bracketSlots / 2);
+        }
+        if (stagesCount > 0) {
+            rows.push_back({QStringLiteral("Стадий плей-офф"), QString::number(stagesCount)});
+        }
+        rows.push_back({QStringLiteral("Подсчёт очков в таблице"),
+                        QStringLiteral("По победам в основной сетке (ничьи переигрываются)")});
+        return;
+    }
+
+    if (const auto *rr = dynamic_cast<const RoundRobinSystem *>(sys.get())) {
+        rows.push_back({QStringLiteral("Количество кругов"), QString::number(rr->circlesCount())});
+        rows.push_back({QStringLiteral("Чередование цветов по кругам"),
+                        rr->alternateColors() ? QStringLiteral("Включено") : QStringLiteral("Выключено")});
+        const int matchesPerCircle = (requiredCount * std::max(0, requiredCount - 1)) / 2;
+        rows.push_back({QStringLiteral("Партий в одном круге"), QString::number(matchesPerCircle)});
+        return;
+    }
+
+    if (const auto *sw = dynamic_cast<const SwissSystem *>(sys.get())) {
+        rows.push_back({QStringLiteral("Количество туров"), QString::number(sw->roundsCount())});
+        rows.push_back({QStringLiteral("Повторные встречи"),
+                        sw->avoidRematches() ? QStringLiteral("Запрещены") : QStringLiteral("Разрешены")});
+    }
+}
+
 QVector<QPair<QString, QString>> buildTournamentDetailsRows(
     const std::shared_ptr<Tournament> &tournament,
-    bool formed,
-    bool completed,
-    int playedCount,
-    int totalMatches,
-    int enrolledCount,
-    int requiredCount)
+    const TournamentDetailsMeta &meta)
 {
     QVector<QPair<QString, QString>> rows;
     if (!tournament) {
@@ -990,7 +1054,8 @@ QVector<QPair<QString, QString>> buildTournamentDetailsRows(
     }
 
     const QString statusStr = buildTournamentPhaseText(
-        formed, completed, playedCount, totalMatches, enrolledCount, requiredCount);
+        meta.formed, meta.completed, meta.playedCount,
+        meta.totalMatches, meta.enrolledCount, meta.requiredCount);
 
     rows.push_back({QStringLiteral("ID турнира"), QString::number(tournament->getId())});
     rows.push_back({QStringLiteral("Название турнира"), toQString(tournament->getTitle())});
@@ -998,41 +1063,11 @@ QVector<QPair<QString, QString>> buildTournamentDetailsRows(
     rows.push_back({QStringLiteral("Контроль времени"), timeControlName(tournament->getTimeControl())});
     rows.push_back({QStringLiteral("Система проведения"), systemNameDisplay(tournament)});
     rows.push_back({QStringLiteral("Участники"),
-                    QStringLiteral("%1 из %2 обязательных").arg(enrolledCount).arg(requiredCount)});
+                    QStringLiteral("%1 из %2 обязательных").arg(meta.enrolledCount).arg(meta.requiredCount)});
     rows.push_back({QStringLiteral("Партии"),
-                    QStringLiteral("Сыграно %1 из %2").arg(playedCount).arg(totalMatches)});
+                    QStringLiteral("Сыграно %1 из %2").arg(meta.playedCount).arg(meta.totalMatches)});
 
-    if (const auto sys = tournament->getSystem()) {
-        if (const auto *ko = dynamic_cast<const KnockoutSystem *>(sys.get())) {
-            rows.push_back({QStringLiteral("Матч за 3-е место"),
-                            ko->hasThirdPlaceMatch() ? QStringLiteral("Присутствует") : QStringLiteral("Отсутствует")});
-            int bracketSlots = initialBracketStageMatches(tournament);
-            int stagesCount = 0;
-            while (bracketSlots >= 1) {
-                ++stagesCount;
-                if (bracketSlots == 1) {
-                    break;
-                }
-                bracketSlots /= 2;
-            }
-            if (stagesCount > 0) {
-                rows.push_back({QStringLiteral("Стадий плей-офф"), QString::number(stagesCount)});
-            }
-            rows.push_back({QStringLiteral("Подсчёт очков в таблице"),
-                            QStringLiteral("По победам в основной сетке (ничьи переигрываются)")});
-        } else if (const auto *rr = dynamic_cast<const RoundRobinSystem *>(sys.get())) {
-            rows.push_back({QStringLiteral("Количество кругов"), QString::number(rr->circlesCount())});
-            rows.push_back({QStringLiteral("Чередование цветов по кругам"),
-                            rr->alternateColors() ? QStringLiteral("Включено") : QStringLiteral("Выключено")});
-            const int matchesPerCircle = (requiredCount * std::max(0, requiredCount - 1)) / 2;
-            rows.push_back({QStringLiteral("Партий в одном круге"), QString::number(matchesPerCircle)});
-        } else if (const auto *sw = dynamic_cast<const SwissSystem *>(sys.get())) {
-            rows.push_back({QStringLiteral("Количество туров"), QString::number(sw->roundsCount())});
-            rows.push_back({QStringLiteral("Повторные встречи"),
-                            sw->avoidRematches() ? QStringLiteral("Запрещены") : QStringLiteral("Разрешены")});
-        }
-
-    }
+    appendSystemDetailsRows(rows, tournament, meta.requiredCount);
 
     const bool eloApplied = eloAppliedTournaments().contains(tournament->getId());
     rows.push_back({QStringLiteral("Пересчёт рейтинга ELO"),
@@ -1043,18 +1078,12 @@ QVector<QPair<QString, QString>> buildTournamentDetailsRows(
 
 void populateTournamentDetailsTable(QTableWidget *table,
                                     const std::shared_ptr<Tournament> &tournament,
-                                    bool formed,
-                                    bool completed,
-                                    int playedCount,
-                                    int totalMatches,
-                                    int enrolledCount,
-                                    int requiredCount)
+                                    const TournamentDetailsMeta &meta)
 {
     if (!table) {
         return;
     }
-    const auto rows = buildTournamentDetailsRows(
-        tournament, formed, completed, playedCount, totalMatches, enrolledCount, requiredCount);
+    const auto rows = buildTournamentDetailsRows(tournament, meta);
     table->setRowCount(static_cast<int>(rows.size()));
     for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
         auto *paramItem = makeTableItem(rows[i].first);
@@ -1101,16 +1130,13 @@ void refreshTournamentInfoDialog(MainWindow &window,
     ui.drawBtn->setEnabled(formed && !completed && enrolledCount >= 2 && unplayedCount == 0);
     if (ui.setManualResultBtn) {
         const int selRow = ui.matchesTable ? ui.matchesTable->currentRow() : -1;
-        bool canSetManual = false;
-        if (selRow >= 0 && ui.matchesTable->item(selRow, 0)) {
-            const int mid = ui.matchesTable->item(selRow, 0)->data(Qt::UserRole).toInt();
-            for (const auto &m : tournament->getMatches()) {
-                if (m && m->getId() == mid && !m->getResult().isPlayed()) {
-                    canSetManual = true;
-                    break;
-                }
-            }
-        }
+        const int mid = (selRow >= 0 && ui.matchesTable->item(selRow, 0))
+            ? ui.matchesTable->item(selRow, 0)->data(Qt::UserRole).toInt()
+            : -1;
+        const bool canSetManual = (mid > 0) && std::ranges::any_of(
+            tournament->getMatches(), [mid](const auto &m) {
+                return m && m->getId() == mid && !m->getResult().isPlayed();
+            });
         ui.setManualResultBtn->setEnabled(canSetManual);
     }
 
@@ -1126,8 +1152,10 @@ void refreshTournamentInfoDialog(MainWindow &window,
     populateTournamentMatchesTable(ui.matchesTable, tournament, totalMatches);
     populateBracketView(window, *ui.dialog, ui.bracketCanvas, ui.bracketColumnsLayout, tournament, tournamentId);
     populateTournamentPlayersTable(ui.playersTable, tournament, enrolledCount);
-    populateTournamentDetailsTable(
-        ui.detailsTable, tournament, formed, completed, playedCount, totalMatches, enrolledCount, requiredCount);
+    const TournamentDetailsMeta detailsMeta{
+        formed, completed, playedCount, totalMatches, enrolledCount, requiredCount
+    };
+    populateTournamentDetailsTable(ui.detailsTable, tournament, detailsMeta);
 }
 
 bool createPairMatchForTournament(chessClub &club,
