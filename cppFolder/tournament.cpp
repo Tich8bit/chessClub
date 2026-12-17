@@ -29,6 +29,14 @@ Tournament::Tournament(int id, std::string_view title, TimeControl timeControl,
 
 int Tournament::getId() const { return _id; }
 std::string_view Tournament::getTitle() const { return _title; }
+
+void Tournament::setTitle(std::string_view title) {
+    if (title.empty()) {
+        throw InvalidDataException("название не пустое");
+    }
+    _title = std::string(title);
+}
+
 Tournament::TimeControl Tournament::getTimeControl() const { return _timeControl; }
 int Tournament::getMaxPlayers() const { return _maxPlayers; }
 const Collection<Player>& Tournament::getParticipants() const { return _participants; }

@@ -33,6 +33,8 @@ public:
     std::string getFullName() const;
     std::string getRole() const;
 
+    void setName(const PlayerName& name);
+
     const Ratings& getRatings() const;
     int getWins() const;
     int getDraws() const;

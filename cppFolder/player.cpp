@@ -35,6 +35,13 @@ std::string Player::getFullName() const {
 
 std::string Player::getRole() const { return "Игрок"; }
 
+void Player::setName(const PlayerName& name) {
+    if (name.first.empty() || name.last.empty()) {
+        throw InvalidDataException("имя/фамилия пустые");
+    }
+    _name = name;
+}
+
 const Ratings& Player::getRatings() const { return _ratings; }
 int Player::getWins() const { return _record.wins; }
 int Player::getDraws() const { return _record.draws; }

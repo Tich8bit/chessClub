@@ -4,10 +4,12 @@
 #include <QColor>
 #include <QDialog>
 #include <QFont>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QIcon>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStatusBar>
@@ -411,6 +413,97 @@ void addPlayer(MainWindow &window, chessClub &club)
         window.autoPersist();
         window.refreshAll();
         window.statusBar()->showMessage(QStringLiteral("Игрок добавлен, ID %1").arg(id), 4000);
+    } catch (const ChessException &e) {
+        QMessageBox::warning(&window, QStringLiteral("Ошибка"), e.what());
+    }
+}
+
+void editPlayer(MainWindow &window, chessClub &club, int id)
+{
+    if (id < 0) {
+        QMessageBox::information(&window, QStringLiteral("chessClub"), QStringLiteral("Выберите игрока в таблице."));
+        return;
+    }
+
+    auto player = club.findPlayerById(id);
+    if (!player) {
+        QMessageBox::information(&window, QStringLiteral("chessClub"), QStringLiteral("Игрок не найден."));
+        return;
+    }
+
+    if (player->isArchived()) {
+        QMessageBox::warning(&window,
+                             QStringLiteral("Редактирование невозможно"),
+                             QStringLiteral("Нельзя редактировать игрока, который находится в архиве."));
+        return;
+    }
+
+    QDialog dialog(&window);
+    dialog.setWindowTitle(QStringLiteral("Редактировать игрока · ID %1").arg(id));
+    dialog.resize(420, 210);
+
+    auto *layout = makeOwned<QVBoxLayout>(&dialog);
+    auto *form = makeManaged<QFormLayout>();
+
+    auto *lastNameEdit = makeOwned<QLineEdit>(
+        &dialog, QString::fromUtf8(player->getLastName().data(), static_cast<qsizetype>(player->getLastName().size())));
+    auto *firstNameEdit = makeOwned<QLineEdit>(
+        &dialog, QString::fromUtf8(player->getFirstName().data(), static_cast<qsizetype>(player->getFirstName().size())));
+    auto *middleNameEdit = makeOwned<QLineEdit>(
+        &dialog, QString::fromUtf8(player->getMiddleName().data(), static_cast<qsizetype>(player->getMiddleName().size())));
+
+    lastNameEdit->setPlaceholderText(QStringLiteral("Фамилия"));
+    firstNameEdit->setPlaceholderText(QStringLiteral("Имя"));
+    middleNameEdit->setPlaceholderText(QStringLiteral("Отчество (необязательно)"));
+
+    form->addRow(QStringLiteral("Фамилия:"), lastNameEdit);
+    form->addRow(QStringLiteral("Имя:"), firstNameEdit);
+    form->addRow(QStringLiteral("Отчество:"), middleNameEdit);
+    layout->addLayout(form);
+
+    auto *btnRow = makeManaged<QHBoxLayout>();
+    btnRow->addStretch();
+    auto *saveBtn = makeOwned<QPushButton>(&dialog, QStringLiteral("Сохранить"));
+    auto *cancelBtn = makeOwned<QPushButton>(&dialog, QStringLiteral("Отмена"));
+    saveBtn->setDefault(true);
+    btnRow->addWidget(saveBtn);
+    btnRow->addWidget(cancelBtn);
+    layout->addLayout(btnRow);
+
+    QObject::connect(cancelBtn, &QPushButton::clicked, &dialog, &QDialog::reject);
+    QObject::connect(saveBtn, &QPushButton::clicked, &dialog, [&dialog, lastNameEdit, firstNameEdit]() {
+        const QString last = lastNameEdit->text().trimmed();
+        const QString first = firstNameEdit->text().trimmed();
+        if (last.isEmpty() || first.isEmpty()) {
+            QMessageBox::warning(&dialog,
+                                 QStringLiteral("Проверка данных"),
+                                 QStringLiteral("Фамилия и имя не должны быть пустыми."));
+            return;
+        }
+        dialog.accept();
+    });
+
+    prepareSpinAndEditWidgets(&dialog);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    try {
+        player->setName(Player::PlayerName{
+            firstNameEdit->text().trimmed().toStdString(),
+            lastNameEdit->text().trimmed().toStdString(),
+            middleNameEdit->text().trimmed().toStdString()
+        });
+        window.logAction(QStringLiteral("изменено ФИО игрока ID=%1 (%2)")
+                             .arg(id)
+                             .arg(QString::fromStdString(player->getFullName())));
+        window.autoPersist();
+        window.refreshAll();
+        window.statusBar()->showMessage(
+            QStringLiteral("ФИО игрока ID %1 обновлено: %2")
+                .arg(id)
+                .arg(QString::fromStdString(player->getFullName())),
+            4000);
     } catch (const ChessException &e) {
         QMessageBox::warning(&window, QStringLiteral("Ошибка"), e.what());
     }

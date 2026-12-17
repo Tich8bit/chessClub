@@ -32,6 +32,7 @@ public:
 
     int getId() const;
     std::string_view getTitle() const;
+    void setTitle(std::string_view title);
     TimeControl getTimeControl() const;
     int getMaxPlayers() const;
     const Collection<Player>& getParticipants() const;

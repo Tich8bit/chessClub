@@ -352,13 +352,19 @@ QWidget *MainWindow::buildPlayersTabWidget()
     configureFixedTable(_playersTab.view, {65, 280, 105, 105, 105, 65, 65, 65, 110});
 
     auto *add = makeOwned<QPushButton>(page, QStringLiteral("Добавить"));
+    auto *edit = makeOwned<QPushButton>(page, QStringLiteral("Редактировать"));
     auto *remove = makeOwned<QPushButton>(page, QStringLiteral("Удалить"));
     auto *restore = makeOwned<QPushButton>(page, QStringLiteral("Восстановить"));
-    attachSideActions(page, _playersTab.view, {add, remove, restore});
+    attachSideActions(page, _playersTab.view, {add, edit, remove, restore});
 
     connect(add, &QPushButton::clicked, this, [this]() {
         if (_club) {
             main_window_players::addPlayer(*this, *_club);
+        }
+    });
+    connect(edit, &QPushButton::clicked, this, [this]() {
+        if (_club) {
+            main_window_players::editPlayer(*this, *_club, selectedId(_playersTab));
         }
     });
     connect(remove, &QPushButton::clicked, this, [this]() {
@@ -404,12 +410,18 @@ QWidget *MainWindow::buildTournamentsTabWidget()
     configureFixedTable(_tournamentsTab.view, {65, 260, 115, 200, 105, 115, 85, 135});
 
     auto *add = makeOwned<QPushButton>(page, QStringLiteral("Добавить"));
+    auto *edit = makeOwned<QPushButton>(page, QStringLiteral("Редактировать"));
     auto *remove = makeOwned<QPushButton>(page, QStringLiteral("Удалить"));
-    attachSideActions(page, _tournamentsTab.view, {add, remove});
+    attachSideActions(page, _tournamentsTab.view, {add, edit, remove});
 
     connect(add, &QPushButton::clicked, this, [this]() {
         if (_club) {
             main_window_tournaments::addTournament(*this, *_club);
+        }
+    });
+    connect(edit, &QPushButton::clicked, this, [this]() {
+        if (_club) {
+            main_window_tournaments::editTournamentTitle(*this, *_club, selectedId(_tournamentsTab));
         }
     });
     connect(remove, &QPushButton::clicked, this, [this]() {

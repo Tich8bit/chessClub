@@ -9,7 +9,9 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QFormLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QLayoutItem>
 #include <QListWidget>
 #include <QListWidgetItem>
@@ -1452,6 +1454,78 @@ void addTournament(MainWindow &window, chessClub &club)
         window.refreshAll();
         window.statusBar()->showMessage(
             QStringLiteral("Турнир добавлен, ID %1 (обязательно игроков: %2)").arg(id).arg(dialog.maxPlayers()), 4000);
+    } catch (const ChessException &e) {
+        QMessageBox::warning(&window, QStringLiteral("Ошибка"), e.what());
+    }
+}
+
+void editTournamentTitle(MainWindow &window, chessClub &club, int tournamentId)
+{
+    if (tournamentId < 0) {
+        QMessageBox::information(&window, QStringLiteral("chessClub"), QStringLiteral("Выберите турнир в таблице."));
+        return;
+    }
+
+    auto tournament = club.findEventById(tournamentId);
+    if (!tournament) {
+        QMessageBox::information(&window, QStringLiteral("chessClub"), QStringLiteral("Турнир не найден."));
+        return;
+    }
+
+    if (tournament->isArchived()) {
+        QMessageBox::warning(&window,
+                             QStringLiteral("Редактирование невозможно"),
+                             QStringLiteral("Нельзя редактировать турнир, который находится в архиве."));
+        return;
+    }
+
+    QDialog dialog(&window);
+    dialog.setWindowTitle(QStringLiteral("Редактировать турнир · ID %1").arg(tournamentId));
+    dialog.resize(440, 155);
+
+    auto *layout = makeOwned<QVBoxLayout>(&dialog);
+    auto *form = makeManaged<QFormLayout>();
+    auto *titleEdit = makeOwned<QLineEdit>(&dialog, toQString(tournament->getTitle()));
+    titleEdit->setPlaceholderText(QStringLiteral("Название турнира"));
+    form->addRow(QStringLiteral("Название:"), titleEdit);
+    layout->addLayout(form);
+
+    auto *btnRow = makeManaged<QHBoxLayout>();
+    btnRow->addStretch();
+    auto *saveBtn = makeOwned<QPushButton>(&dialog, QStringLiteral("Сохранить"));
+    auto *cancelBtn = makeOwned<QPushButton>(&dialog, QStringLiteral("Отмена"));
+    saveBtn->setDefault(true);
+    btnRow->addWidget(saveBtn);
+    btnRow->addWidget(cancelBtn);
+    layout->addLayout(btnRow);
+
+    QObject::connect(cancelBtn, &QPushButton::clicked, &dialog, &QDialog::reject);
+    QObject::connect(saveBtn, &QPushButton::clicked, &dialog, [&dialog, titleEdit]() {
+        if (titleEdit->text().trimmed().isEmpty()) {
+            QMessageBox::warning(&dialog,
+                                 QStringLiteral("Проверка данных"),
+                                 QStringLiteral("Название турнира не должно быть пустым."));
+            return;
+        }
+        dialog.accept();
+    });
+
+    prepareSpinAndEditWidgets(&dialog);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    try {
+        const QString newTitle = titleEdit->text().trimmed();
+        tournament->setTitle(newTitle.toStdString());
+        window.logAction(QStringLiteral("изменено название турнира ID=%1 («%2»)")
+                             .arg(tournamentId)
+                             .arg(newTitle));
+        window.autoPersist();
+        window.refreshAll();
+        window.statusBar()->showMessage(
+            QStringLiteral("Название турнира ID %1 обновлено: %2").arg(tournamentId).arg(newTitle),
+            4000);
     } catch (const ChessException &e) {
         QMessageBox::warning(&window, QStringLiteral("Ошибка"), e.what());
     }
