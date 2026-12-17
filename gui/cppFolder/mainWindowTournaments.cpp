@@ -875,6 +875,52 @@ void syncBracketCanvasSize(QWidget *canvas, QHBoxLayout *columnsLayout)
     canvas->resize(minW, minH);
 }
 
+QString classifyKnockoutRole(const std::shared_ptr<Tournament> &tournament,
+                             const QVector<std::shared_ptr<Match>> &stageMatches,
+                             qsizetype mIdx,
+                             bool hasThirdPlace,
+                             bool isFinalSlotStage)
+{
+    if (!isKnockoutTournamentObj(tournament) || stageMatches.isEmpty()) {
+        return {};
+    }
+    if (!hasThirdPlace || !isFinalSlotStage) {
+        return {};
+    }
+
+    const auto &currentMatch = stageMatches[mIdx];
+    const int wId = (currentMatch && currentMatch->getWhitePlayer()) ? currentMatch->getWhitePlayer()->getId() : -1;
+    const int bId = (currentMatch && currentMatch->getBlackPlayer()) ? currentMatch->getBlackPlayer()->getId() : -1;
+
+    // Collect distinct unordered player pairs in order of appearance on the final stage.
+    QVector<QPair<int, int>> distinctPairs;
+    for (const auto &m : stageMatches) {
+        const int a = (m && m->getWhitePlayer()) ? m->getWhitePlayer()->getId() : -1;
+        const int c = (m && m->getBlackPlayer()) ? m->getBlackPlayer()->getId() : -1;
+        const QPair<int, int> key{std::min(a, c), std::max(a, c)};
+        if (key.first > 0 && key.second > 0 && !distinctPairs.contains(key)) {
+            distinctPairs.push_back(key);
+        }
+    }
+
+    const QPair<int, int> thisKey{std::min(wId, bId), std::max(wId, bId)};
+    const int pairIndex = distinctPairs.indexOf(thisKey);
+
+    if (pairIndex == 0) {
+        return QStringLiteral("Финал");
+    }
+    if (pairIndex == 1) {
+        return QStringLiteral("За 3-е место");
+    }
+
+    // Fallback when there are only two matches and one has missing player data
+    if (stageMatches.size() == 2) {
+        return (mIdx == 0) ? QStringLiteral("Финал") : QStringLiteral("За 3-е место");
+    }
+
+    return {};
+}
+
 QWidget *buildBracketStageColumn(MainWindow &window,
                                  QDialog &dialog,
                                  QWidget *canvas,
@@ -892,10 +938,8 @@ QWidget *buildBracketStageColumn(MainWindow &window,
     }
 
     const bool isKnockout = isKnockoutTournamentObj(tournament);
-    const bool isFinalStageWithBronze = isKnockout
-        && hasThirdPlace
-        && (slotsForRound == 1)
-        && (stageMatches.size() == 2);
+    const bool isFinalSlotStage = isKnockout && hasThirdPlace && (slotsForRound == 1);
+    const bool isFinalStageWithBronze = isFinalSlotStage && (stageMatches.size() >= 2);
 
     const QString stageName = isFinalStageWithBronze
         ? QStringLiteral("Финал и матч за 3-е место")
@@ -914,10 +958,8 @@ QWidget *buildBracketStageColumn(MainWindow &window,
             .arg(isCurrentStage ? QStringLiteral(" · текущий") : QString())));
 
     for (qsizetype mIdx = 0; mIdx < stageMatches.size(); ++mIdx) {
-        QString roleLabel;
-        if (isFinalStageWithBronze) {
-            roleLabel = (mIdx == 0) ? QStringLiteral("Финал") : QStringLiteral("За 3-е место");
-        }
+        const QString roleLabel = classifyKnockoutRole(
+            tournament, stageMatches, mIdx, hasThirdPlace, isFinalSlotStage);
         colLayout->addWidget(makeOwned<MatchBracketCard>(
             colWidget, window, dialog, tournamentId, stageMatches[mIdx], stageName, roleLabel));
     }
