@@ -3,6 +3,7 @@
 #include <QAbstractItemView>
 #include <QColor>
 #include <QComboBox>
+#include <QDateEdit>
 #include <QDateTime>
 #include <QDialog>
 #include <QFont>
@@ -92,6 +93,7 @@ struct TournamentInfoWidgets {
     QPushButton *managePlayersBtn = nullptr;
     QPushButton *formRosterBtn = nullptr;
     QPushButton *drawBtn = nullptr;
+    QPushButton *changeTimeBtn = nullptr;
     QPushButton *setManualResultBtn = nullptr;
 };
 
@@ -341,9 +343,6 @@ bool isSlotCandidateAvailable(const chessClub &club,
     const QTime t = cursor.time();
     const auto startMin = t.hour() * 60 + t.minute();
 
-    if (const auto endMin = startMin + durationMin; t.hour() < 10 || endMin > 22 * 60) {
-        return false;
-    }
 
     const auto startEpoch = ScheduleValidator::toLocalEpoch(
         d.year(), d.month(), d.day(), t.hour(), t.minute(), 0);
@@ -1130,16 +1129,19 @@ void refreshTournamentInfoDialog(MainWindow &window,
     ui.managePlayersBtn->setEnabled(!formed);
     ui.formRosterBtn->setEnabled(!formed && rosterComplete);
     ui.drawBtn->setEnabled(formed && !completed && enrolledCount >= 2 && unplayedCount == 0);
+    const int selRow = ui.matchesTable ? ui.matchesTable->currentRow() : -1;
+    const int mid = (selRow >= 0 && ui.matchesTable->item(selRow, 0))
+        ? ui.matchesTable->item(selRow, 0)->data(Qt::UserRole).toInt()
+        : -1;
+    const bool canEditUnplayed = (mid > 0) && std::ranges::any_of(
+        tournament->getMatches(), [mid](const auto &m) {
+            return m && m->getId() == mid && !m->getResult().isPlayed();
+        });
+    if (ui.changeTimeBtn) {
+        ui.changeTimeBtn->setEnabled(canEditUnplayed);
+    }
     if (ui.setManualResultBtn) {
-        const int selRow = ui.matchesTable ? ui.matchesTable->currentRow() : -1;
-        const int mid = (selRow >= 0 && ui.matchesTable->item(selRow, 0))
-            ? ui.matchesTable->item(selRow, 0)->data(Qt::UserRole).toInt()
-            : -1;
-        const bool canSetManual = (mid > 0) && std::ranges::any_of(
-            tournament->getMatches(), [mid](const auto &m) {
-                return m && m->getId() == mid && !m->getResult().isPlayed();
-            });
-        ui.setManualResultBtn->setEnabled(canSetManual);
+        ui.setManualResultBtn->setEnabled(canEditUnplayed);
     }
 
     const QString phaseText = buildTournamentPhaseText(
@@ -1186,6 +1188,202 @@ bool createPairMatchForTournament(chessClub &club,
         created->setTournamentId(tournamentId);
     }
     return true;
+}
+
+bool isTimeSlotAvailableForMatchReschedule(const chessClub &club,
+                                          const std::shared_ptr<Match> &match,
+                                          Tournament::TimeControl control,
+                                          const QDate &date,
+                                          const QTime &time,
+                                          QString &outError)
+{
+    if (!match) {
+        outError = QStringLiteral("Партия не найдена.");
+        return false;
+    }
+
+    if (!date.isValid() || !time.isValid()) {
+        outError = QStringLiteral("Некорректные дата или время.");
+        return false;
+    }
+
+    const int durationMin = ScheduleValidator::estimatedMatchDurationMin(control);
+    const QDateTime chosenDt(date, time);
+    if (chosenDt < QDateTime::currentDateTime().addSecs(-60)) {
+        outError = QStringLiteral("Нельзя перенести партию на прошедшее время.");
+        return false;
+    }
+
+    const auto startEpoch = ScheduleValidator::toLocalEpoch(
+        date.year(), date.month(), date.day(), time.hour(), time.minute(), 0);
+    const auto endEpoch = startEpoch + static_cast<std::time_t>(durationMin) * 60;
+
+    const int whiteId = match->getWhitePlayer() ? match->getWhitePlayer()->getId() : -1;
+    const int blackId = match->getBlackPlayer() ? match->getBlackPlayer()->getId() : -1;
+
+    std::time_t oldStart = 0;
+    QDate oldD;
+    QTime oldT;
+    const bool hasOld = ScheduleValidator::parseDateTimeString(
+        match->getDate().toString(), oldStart, oldD, oldT);
+    const std::time_t oldEnd = hasOld ? (oldStart + static_cast<std::time_t>(durationMin) * 60) : 0;
+
+    const auto allSlots = ScheduleValidator::collectActiveSlots(club);
+    for (const auto &slot : allSlots) {
+        const bool isSelfMatchSlot = hasOld
+            && slot.kind == ScheduleEventKind::Match
+            && slot.start == oldStart
+            && slot.end == oldEnd;
+        if (isSelfMatchSlot) {
+            continue;
+        }
+
+        const bool overlapsTime = (startEpoch < slot.end) && (endEpoch > slot.start);
+        if (!overlapsTime) {
+            continue;
+        }
+
+        const bool whiteBusy = (whiteId > 0) && slot.memberIds.contains(whiteId);
+        const bool blackBusy = (blackId > 0) && slot.memberIds.contains(blackId);
+        if (whiteBusy || blackBusy) {
+            if (whiteBusy && blackBusy) {
+                outError = QStringLiteral("Оба игрока уже заняты в выбранный интервал времени.");
+            } else if (whiteBusy) {
+                outError = QStringLiteral("Игрок белых уже занят в выбранный интервал времени.");
+            } else {
+                outError = QStringLiteral("Игрок чёрных уже занят в выбранный интервал времени.");
+            }
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void changeMatchTimeAction(MainWindow &window,
+                           chessClub &club,
+                           QDialog *dialog,
+                           int tournamentId,
+                           const std::shared_ptr<Tournament> &tournament,
+                           int matchId)
+{
+    if (!tournament || matchId <= 0) {
+        QMessageBox::information(dialog, QStringLiteral("Партия"),
+                                 QStringLiteral("Выберите партию в таблице."));
+        return;
+    }
+
+    auto match = club.findMatchById(matchId);
+    if (!match) {
+        QMessageBox::information(dialog, QStringLiteral("Партия"),
+                                 QStringLiteral("Партия не найдена."));
+        return;
+    }
+
+    if (match->getResult().isPlayed()) {
+        QMessageBox::information(dialog, QStringLiteral("Время партии"),
+                                 QStringLiteral("Нельзя изменить время уже сыгранной партии."));
+        return;
+    }
+
+    QDate initialDate = QDate::currentDate();
+    QTime initialTime = alignToNextHalfHour(QDateTime::currentDateTime()).time();
+    std::time_t parsedEpoch = 0;
+    QDate parsedD;
+    QTime parsedT;
+    if (ScheduleValidator::parseDateTimeString(match->getDate().toString(), parsedEpoch, parsedD, parsedT)
+        && parsedD.isValid() && parsedT.isValid()) {
+        initialDate = parsedD;
+        initialTime = parsedT;
+    }
+
+    QDialog timeDlg(dialog);
+    timeDlg.setWindowTitle(QStringLiteral("Изменить время · Партия #%1").arg(matchId));
+    timeDlg.resize(440, 210);
+
+    auto *layout = makeOwned<QVBoxLayout>(&timeDlg);
+    auto *form = makeManaged<QFormLayout>();
+
+    auto *dateEdit = makeOwned<QDateEdit>(&timeDlg, initialDate);
+    dateEdit->setMinimumDate(QDate::currentDate());
+    dateEdit->setDisplayFormat(QStringLiteral("dd.MM.yyyy"));
+
+    auto *timeEdit = makeOwned<QTimeEdit>(&timeDlg, initialTime);
+    timeEdit->setDisplayFormat(QStringLiteral("HH:mm"));
+
+    form->addRow(QStringLiteral("Дата:"), dateEdit);
+    form->addRow(QStringLiteral("Время:"), timeEdit);
+    layout->addLayout(form);
+
+    auto *availabilityLabel = makeOwned<QLabel>(&timeDlg);
+    availabilityLabel->setWordWrap(true);
+    layout->addWidget(availabilityLabel);
+
+    auto *hintLabel = makeOwned<QLabel>(
+        &timeDlg,
+        QStringLiteral("Доступное время: 00:00–23:59. Параллельные партии других игроков разрешены; проверяется занятость белых и чёрных."));
+    hintLabel->setStyleSheet(QStringLiteral("color: #b7b2c9; font-size: 12px;"));
+    layout->addWidget(hintLabel);
+
+    auto *btnRow = makeManaged<QHBoxLayout>();
+    btnRow->addStretch();
+    auto *okBtn = makeOwned<QPushButton>(&timeDlg, QStringLiteral("Сохранить"));
+    auto *cancelBtn = makeOwned<QPushButton>(&timeDlg, QStringLiteral("Отмена"));
+    okBtn->setDefault(true);
+    btnRow->addWidget(okBtn);
+    btnRow->addWidget(cancelBtn);
+    layout->addLayout(btnRow);
+
+    auto refreshAvailability = [&club, match, tournament, dateEdit, timeEdit, availabilityLabel]() {
+        QString err;
+        const bool ok = isTimeSlotAvailableForMatchReschedule(
+            club, match, tournament->getTimeControl(), dateEdit->date(), timeEdit->time(), err);
+        if (ok) {
+            availabilityLabel->setText(
+                QStringLiteral("Оба игрока и слот в клубе свободны на выбранное время."));
+            availabilityLabel->setStyleSheet(QStringLiteral("color: #8fe3b0; font-size: 12px; font-weight: 600;"));
+        } else {
+            availabilityLabel->setText(err);
+            availabilityLabel->setStyleSheet(QStringLiteral("color: #f38ba8; font-size: 12px; font-weight: 600;"));
+        }
+    };
+    refreshAvailability();
+
+    QObject::connect(dateEdit, &QDateEdit::dateChanged, &timeDlg, [refreshAvailability](const QDate &) {
+        refreshAvailability();
+    });
+    QObject::connect(timeEdit, &QTimeEdit::timeChanged, &timeDlg, [refreshAvailability](const QTime &) {
+        refreshAvailability();
+    });
+    QObject::connect(cancelBtn, &QPushButton::clicked, &timeDlg, &QDialog::reject);
+    QObject::connect(okBtn, &QPushButton::clicked, &timeDlg, [&timeDlg, &club, match, tournament, dateEdit, timeEdit]() {
+        QString err;
+        if (!isTimeSlotAvailableForMatchReschedule(
+                club, match, tournament->getTimeControl(), dateEdit->date(), timeEdit->time(), err)) {
+            QMessageBox::warning(&timeDlg, QStringLiteral("Проверка времени"), err);
+            return;
+        }
+        timeDlg.accept();
+    });
+
+    prepareSpinAndEditWidgets(&timeDlg);
+    if (timeDlg.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    const QDate d = dateEdit->date();
+    const QTime t = timeEdit->time();
+    const_cast<DateTime &>(match->getDate()) = DateTime(d.day(), d.month(), d.year(), t.hour(), t.minute(), 0);
+
+    window.logAction(QStringLiteral("изменено время партии ID=%1 в турнире ID=%2 на %3 %4")
+                         .arg(matchId)
+                         .arg(tournamentId)
+                         .arg(d.toString(QStringLiteral("dd.MM.yyyy")))
+                         .arg(t.toString(QStringLiteral("HH:mm"))));
+    window.autoPersist();
+    window.refreshAll();
+    window.statusBar()->showMessage(
+        QStringLiteral("Время партии #%1 обновлено.").arg(matchId), 4000);
 }
 
 void runDrawAction(MainWindow &window,
@@ -1815,8 +2013,10 @@ void showTournamentInfo(MainWindow &window, chessClub &club, QSet<int> &finished
 
     auto *matchesBtnRow = makeManaged<QHBoxLayout>();
     auto *drawBtn = makeOwned<QPushButton>(matchesPage, QStringLiteral("Жеребьёвка"));
+    auto *changeTimeBtn = makeOwned<QPushButton>(matchesPage, QStringLiteral("Изменить время"));
     auto *setManualResultBtn = makeOwned<QPushButton>(matchesPage, QStringLiteral("Указать результат"));
     matchesBtnRow->addWidget(drawBtn);
+    matchesBtnRow->addWidget(changeTimeBtn);
     matchesBtnRow->addWidget(setManualResultBtn);
     matchesBtnRow->addStretch();
     matchesLayout->addLayout(matchesBtnRow);
@@ -1879,7 +2079,7 @@ void showTournamentInfo(MainWindow &window, chessClub &club, QSet<int> &finished
     TournamentInfoWidgets ui{
         &dialog, summaryLabel, standingsTable, matchesTable,
         bracketCanvas, bracketColumnsLayout, playersTable, detailsTable,
-        managePlayersBtn, formRosterBtn, drawBtn, setManualResultBtn
+        managePlayersBtn, formRosterBtn, drawBtn, changeTimeBtn, setManualResultBtn
     };
 
     auto reloadView = [&window, &ui, &finishedTournaments, tournamentId, tournament]() {
@@ -1893,8 +2093,20 @@ void showTournamentInfo(MainWindow &window, chessClub &club, QSet<int> &finished
         reloadView();
     });
 
+    QObject::connect(changeTimeBtn, &QPushButton::clicked, &dialog,
+                     [&window, &club, &dialog, tournamentId, tournament, matchesTable, reloadView]() {
+        const int row = matchesTable->currentRow();
+        if (row < 0 || !matchesTable->item(row, 0)) {
+            QMessageBox::information(&dialog, QStringLiteral("Партия"), QStringLiteral("Выберите партию в таблице."));
+            return;
+        }
+        const int matchId = matchesTable->item(row, 0)->data(Qt::UserRole).toInt();
+        changeMatchTimeAction(window, club, &dialog, tournamentId, tournament, matchId);
+        reloadView();
+    });
+
     QObject::connect(matchesTable, &QTableWidget::itemSelectionChanged, &dialog,
-                     [setManualResultBtn, matchesTable, tournament]() {
+                     [setManualResultBtn, changeTimeBtn, matchesTable, tournament]() {
         const int row = matchesTable->currentRow();
         bool canSet = false;
         if (row >= 0 && matchesTable->item(row, 0)) {
@@ -1907,6 +2119,9 @@ void showTournamentInfo(MainWindow &window, chessClub &club, QSet<int> &finished
             }
         }
         setManualResultBtn->setEnabled(canSet);
+        if (changeTimeBtn) {
+            changeTimeBtn->setEnabled(canSet);
+        }
     });
 
     QObject::connect(setManualResultBtn, &QPushButton::clicked, &dialog,
