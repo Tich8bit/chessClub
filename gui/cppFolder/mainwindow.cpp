@@ -278,6 +278,9 @@ void MainWindow::populateTournamentParticipantsFromMatches() const
 void MainWindow::autoPersist()
 {
     _dirty = true;
+    if (_club && _tabs) {
+        main_window_extra_tabs::refreshExtraTabs(*this, _club.get(), *_tabs);
+    }
 }
 
 void MainWindow::saveAndExit()
