@@ -1,15 +1,21 @@
 #include "mainWindowCalendar.h"
 
+#include <QAbstractItemView>
 #include <QCalendarWidget>
+#include <QColor>
 #include <QComboBox>
 #include <QDate>
 #include <QDateEdit>
+#include <QDialog>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
+#include <QTableWidget>
+#include <QTableWidgetItem>
 #include <QTime>
 #include <QVBoxLayout>
 #include <QVector>
@@ -28,11 +34,14 @@
 
 namespace {
 
+using main_window_ui::configureFixedTable;
+using main_window_ui::makeCenteredTableItem;
 using main_window_ui::makeManaged;
 using main_window_ui::makeOwned;
+using main_window_ui::makeTableItem;
 
-constexpr int CALENDAR_START_HOUR = 8;
-constexpr int CALENDAR_END_HOUR = 21;
+constexpr int CALENDAR_START_HOUR = 0;
+constexpr int CALENDAR_END_HOUR = 23;
 constexpr int CALENDAR_CELL_HEIGHT = 32;
 constexpr int CALENDAR_SQUARE_SPACING = 3;
 
@@ -75,15 +84,15 @@ QString categoryLabelText(int categoryCode)
 {
     switch (categoryCode) {
     case CAT_TOURNAMENT_PLAYED:
-        return QString("Партия в турнире - сыграна");
+        return QStringLiteral("Партия в турнире - сыграна");
     case CAT_TOURNAMENT_UNPLAYED:
-        return QString("Партия в турнире - не сыграна");
+        return QStringLiteral("Партия в турнире - не сыграна");
     case CAT_STANDALONE_UNPLAYED:
-        return QString("Партия вне турнира - не сыграна");
+        return QStringLiteral("Партия вне турнира - не сыграна");
     case CAT_STANDALONE_PLAYED:
-        return QString("Партия вне турнира - сыграна");
+        return QStringLiteral("Партия вне турнира - сыграна");
     default:
-        return QString("Все события");
+        return QStringLiteral("Все события");
     }
 }
 
@@ -91,23 +100,92 @@ void categoryPalette(int categoryCode, QString &bg, QString &border)
 {
     switch (categoryCode) {
     case CAT_TOURNAMENT_PLAYED:
-        bg = "#478f63";
-        border = "#77c494";
+        bg = QStringLiteral("#478f63");
+        border = QStringLiteral("#77c494");
         break;
     case CAT_TOURNAMENT_UNPLAYED:
-        bg = "#8f6791";
-        border = "#c99ecc";
+        bg = QStringLiteral("#8f6791");
+        border = QStringLiteral("#c99ecc");
         break;
     case CAT_STANDALONE_UNPLAYED:
-        bg = "#b88435";
-        border = "#ebb860";
+        bg = QStringLiteral("#b88435");
+        border = QStringLiteral("#ebb860");
         break;
     case CAT_STANDALONE_PLAYED:
     default:
-        bg = "#68708a";
-        border = "#9ba3bd";
+        bg = QStringLiteral("#c94a5a");
+        border = QStringLiteral("#f27988");
         break;
     }
+}
+
+void categoryBadgeColors(int categoryCode, QColor &cellBg, QColor &textColor)
+{
+    switch (categoryCode) {
+    case CAT_TOURNAMENT_PLAYED:
+        cellBg = QColor(QStringLiteral("#2c4a39"));
+        textColor = QColor(QStringLiteral("#a8f0c3"));
+        break;
+    case CAT_TOURNAMENT_UNPLAYED:
+        cellBg = QColor(QStringLiteral("#4d374e"));
+        textColor = QColor(QStringLiteral("#f2c9f5"));
+        break;
+    case CAT_STANDALONE_UNPLAYED:
+        cellBg = QColor(QStringLiteral("#544024"));
+        textColor = QColor(QStringLiteral("#ffe0a3"));
+        break;
+    case CAT_STANDALONE_PLAYED:
+    default:
+        cellBg = QColor(QStringLiteral("#5c2730"));
+        textColor = QColor(QStringLiteral("#ffc4cc"));
+        break;
+    }
+}
+
+bool matchToCalEvent(
+    const std::shared_ptr<Match> &match,
+    const chessClub &club,
+    const QDate &weekStart,
+    const QDate &weekEnd,
+    const QMap<int, Tournament::TimeControl> &standaloneMatchControls,
+    CalEvent &outEvent)
+{
+    if (!match || match->isArchived() || !match->getWhitePlayer() || !match->getBlackPlayer()) {
+        return false;
+    }
+
+    std::time_t startEpoch = 0;
+    QDate d;
+    QTime st;
+    if (!ScheduleValidator::parseDateTimeString(match->getDate().toString(), startEpoch, d, st)
+        || d < weekStart || d > weekEnd) {
+        return false;
+    }
+
+    Tournament::TimeControl ctrl = Tournament::TimeControl::Rapid;
+    const bool isTourneyMatch = (match->getTournamentId() > 0);
+    if (isTourneyMatch) {
+        if (auto t = club.findEventById(match->getTournamentId())) {
+            ctrl = t->getTimeControl();
+        }
+    } else if (standaloneMatchControls.contains(match->getId())) {
+        ctrl = standaloneMatchControls.value(match->getId());
+    }
+
+    const int durMin = ScheduleValidator::estimatedMatchDurationMin(ctrl);
+    outEvent.kind = resolveEventCategory(*match);
+    outEvent.id = match->getId();
+    outEvent.date = d;
+    outEvent.startTime = st;
+    outEvent.endTime = st.addSecs(durMin * 60);
+    outEvent.title = isTourneyMatch
+        ? QStringLiteral("Турнир #%1 · Партия #%2").arg(match->getTournamentId()).arg(match->getId())
+        : QStringLiteral("Партия #%1").arg(match->getId());
+    outEvent.subtitle = QStringLiteral("%1 — %2")
+        .arg(QString::fromStdString(match->getWhitePlayer()->getFullName()),
+             QString::fromStdString(match->getBlackPlayer()->getFullName()));
+    outEvent.memberIds = {match->getWhitePlayer()->getId(), match->getBlackPlayer()->getId()};
+    return true;
 }
 
 QVector<CalEvent> collectWeekEvents(
@@ -119,75 +197,123 @@ QVector<CalEvent> collectWeekEvents(
     QVector<CalEvent> events;
 
     for (const auto &match : club.getMatches()) {
-        if (!match || match->isArchived() || !match->getWhitePlayer() || !match->getBlackPlayer()) {
-            continue;
-        }
-        std::time_t startEpoch = 0;
-        QDate d;
-        QTime st;
-        if (!ScheduleValidator::parseDateTimeString(match->getDate().toString(), startEpoch, d, st)
-            || d < weekStart || d > weekEnd) {
-            continue;
-        }
-
-        Tournament::TimeControl ctrl = Tournament::TimeControl::Rapid;
-        const bool isTourneyMatch = (match->getTournamentId() > 0);
-        if (isTourneyMatch) {
-            if (auto t = club.findEventById(match->getTournamentId())) {
-                ctrl = t->getTimeControl();
-            }
-        } else if (standaloneMatchControls.contains(match->getId())) {
-            ctrl = standaloneMatchControls.value(match->getId());
-        }
-
-        const int durMin = ScheduleValidator::estimatedMatchDurationMin(ctrl);
         CalEvent ev;
-        ev.kind = resolveEventCategory(*match);
-        ev.id = match->getId();
-        ev.date = d;
-        ev.startTime = st;
-        ev.endTime = st.addSecs(durMin * 60);
-        ev.title = isTourneyMatch
-            ? QString("Турнир #%1 · Партия #%2").arg(match->getTournamentId()).arg(match->getId())
-            : QString("Партия #%1").arg(match->getId());
-        ev.subtitle = QString("%1 — %2")
-            .arg(QString::fromStdString(match->getWhitePlayer()->getFullName()),
-                 QString::fromStdString(match->getBlackPlayer()->getFullName()));
-        ev.memberIds = {match->getWhitePlayer()->getId(), match->getBlackPlayer()->getId()};
-        events.push_back(std::move(ev));
+        if (matchToCalEvent(match, club, weekStart, weekEnd, standaloneMatchControls, ev)) {
+            events.push_back(std::move(ev));
+        }
     }
 
     return events;
 }
 
-QLabel *makeEventChip(QWidget *slotCell, const CalEvent &ev)
+QVector<CalEvent> collectSlotEvents(
+    const QVector<CalEvent> &events,
+    const QDate &dayDate,
+    int hour,
+    const CalendarFilter &filter)
 {
-    constexpr int squareSize = 14;
+    QVector<CalEvent> slotEvents;
+    for (const auto &ev : events) {
+        const bool matchesSlot = (ev.date == dayDate)
+            && (ev.startTime.hour() == hour)
+            && (filter.kind == CAT_ALL || ev.kind == filter.kind)
+            && (filter.memberId <= 0 || ev.memberIds.contains(filter.memberId));
+        if (matchesSlot) {
+            slotEvents.push_back(ev);
+        }
+    }
+    return slotEvents;
+}
 
-    auto *chip = makeOwned<QLabel>(slotCell);
-    chip->setFixedSize(squareSize, squareSize);
-    chip->setText(QString());
-    chip->setAttribute(Qt::WA_TransparentForMouseEvents, false);
+void showSlotEventsDialog(
+    QWidget *parent,
+    const QDate &dayDate,
+    int hour,
+    const QVector<CalEvent> &slotEvents)
+{
+    QDialog dialog(parent);
+    dialog.setWindowTitle(
+        QStringLiteral("События · %1 · %2:00")
+            .arg(dayDate.toString(QStringLiteral("dd.MM.yyyy")))
+            .arg(hour, 2, 10, QChar('0')));
+    dialog.resize(860, 440);
 
-    const QString kindLabel = categoryLabelText(ev.kind);
+    auto *layout = makeOwned<QVBoxLayout>(&dialog);
+    auto *headerLbl = makeOwned<QLabel>(
+        &dialog,
+        QStringLiteral("<b>%1</b>, %2:00 — всего событий в слоте: <b>%3</b>")
+            .arg(dayDate.toString(QStringLiteral("dd.MM.yyyy")))
+            .arg(hour, 2, 10, QChar('0'))
+            .arg(slotEvents.size()));
+    layout->addWidget(headerLbl);
 
-    chip->setToolTip(QString(
-        "<b>%1</b> (%2–%3)<br>"
-        "<b>Категория:</b> %4<br>"
-        "%5")
-        .arg(ev.title, ev.startTime.toString("HH:mm"), ev.endTime.toString("HH:mm"), kindLabel, ev.subtitle));
+    auto *table = makeOwned<QTableWidget>(&dialog);
+    table->setColumnCount(4);
+    table->setHorizontalHeaderLabels({
+        QStringLiteral("Время"),
+        QStringLiteral("Событие"),
+        QStringLiteral("Участники"),
+        QStringLiteral("Категория")
+    });
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setSelectionMode(QAbstractItemView::SingleSelection);
+    table->verticalHeader()->setVisible(false);
+    table->setRowCount(static_cast<int>(slotEvents.size()));
 
-    QString bg;
-    QString border;
-    categoryPalette(ev.kind, bg, border);
+    for (int i = 0; i < static_cast<int>(slotEvents.size()); ++i) {
+        const auto &ev = slotEvents[i];
+        const QString timeRange = QStringLiteral("%1–%2")
+            .arg(ev.startTime.toString(QStringLiteral("HH:mm")),
+                 ev.endTime.toString(QStringLiteral("HH:mm")));
+        auto *catItem = makeTableItem(categoryLabelText(ev.kind));
+        QColor catBg;
+        QColor catFg;
+        categoryBadgeColors(ev.kind, catBg, catFg);
+        catItem->setBackground(catBg);
+        catItem->setForeground(catFg);
 
-    chip->setStyleSheet(QString(
-        "QLabel { background-color: %1; border: 1px solid %2; "
-        "border-radius: 3px; padding: 0px; margin: 0px; }"
-        "QLabel:hover { border: 2px solid #eef1ea; }")
-        .arg(bg, border));
+        table->setItem(i, 0, makeCenteredTableItem(timeRange));
+        table->setItem(i, 1, makeTableItem(ev.title));
+        table->setItem(i, 2, makeTableItem(ev.subtitle));
+        table->setItem(i, 3, catItem);
+    }
 
-    return chip;
+    configureFixedTable(table, {110, 185, 295, 230});
+    layout->addWidget(table, 1);
+
+    auto *bottomRow = makeManaged<QHBoxLayout>();
+    auto *closeBtn = makeOwned<QPushButton>(&dialog, QStringLiteral("Закрыть"));
+    bottomRow->addStretch();
+    bottomRow->addWidget(closeBtn);
+    layout->addLayout(bottomRow);
+    QObject::connect(closeBtn, &QPushButton::clicked, &dialog, &QDialog::accept);
+
+    dialog.exec();
+}
+
+QPushButton *makeViewEventsButton(
+    QWidget *slotCell,
+    const QDate &dayDate,
+    int hour,
+    const QVector<CalEvent> &slotEvents)
+{
+    auto *btn = makeOwned<QPushButton>(
+        slotCell,
+        QStringLiteral("Посмотреть события (%1)").arg(slotEvents.size()));
+    btn->setToolTip(QStringLiteral("Открыть список всех событий (%1) за %2 %3:00")
+                        .arg(slotEvents.size())
+                        .arg(dayDate.toString(QStringLiteral("dd.MM.yyyy")))
+                        .arg(hour, 2, 10, QChar('0')));
+    btn->setStyleSheet(QStringLiteral(
+        "QPushButton { background-color: #464a5e; color: #f2f1f7; border: 1px solid #6b718f; "
+        "border-radius: 4px; padding: 1px 8px; min-height: 18px; font-size: 10px; font-weight: 600; }"
+        "QPushButton:hover { background-color: #565b73; border-color: #9ba3bd; }"));
+
+    QObject::connect(btn, &QPushButton::clicked, slotCell, [slotCell, dayDate, hour, slotEvents]() {
+        showSlotEventsDialog(slotCell->window(), dayDate, hour, slotEvents);
+    });
+    return btn;
 }
 
 void syncMemberCombo(QComboBox *memberCombo, const chessClub &club)
@@ -199,11 +325,11 @@ void syncMemberCombo(QComboBox *memberCombo, const chessClub &club)
     const int prevMember = memberCombo->currentData().toInt();
     const QSignalBlocker blocker(memberCombo);
     memberCombo->clear();
-    memberCombo->addItem("Все участники", -1);
+    memberCombo->addItem(QStringLiteral("Все участники"), -1);
     for (const auto &m : club.getPlayers()) {
         if (m && !m->isArchived()) {
             memberCombo->addItem(
-                QString("ID %1 · %2").arg(m->getId()).arg(QString::fromStdString(m->getFullName())),
+                QStringLiteral("ID %1 · %2").arg(m->getId()).arg(QString::fromStdString(m->getFullName())),
                 m->getId());
         }
     }
@@ -213,25 +339,28 @@ void syncMemberCombo(QComboBox *memberCombo, const chessClub &club)
 
 void populateGridHeaders(QGridLayout *grid, QWidget *gridContainer, const QDate &weekStart)
 {
-    auto *corner = makeOwned<QLabel>(gridContainer, "Время");
+    auto *corner = makeOwned<QLabel>(gridContainer, QStringLiteral("Время"));
     corner->setFixedWidth(52);
     corner->setAlignment(Qt::AlignCenter);
-    corner->setStyleSheet("font-size: 11px; font-weight: 700; color: #b8b5c8; padding: 2px;");
+    corner->setStyleSheet(QStringLiteral("font-size: 11px; font-weight: 700; color: #b8b5c8; padding: 2px;"));
     grid->addWidget(corner, 0, 0);
 
-    const QStringList dayNames = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
+    const QStringList dayNames = {
+        QStringLiteral("Пн"), QStringLiteral("Вт"), QStringLiteral("Ср"),
+        QStringLiteral("Чт"), QStringLiteral("Пт"), QStringLiteral("Сб"), QStringLiteral("Вс")
+    };
     const QDate today = QDate::currentDate();
 
     for (int col = 0; col < 7; ++col) {
         const QDate dayDate = weekStart.addDays(col);
         const bool isToday = (dayDate == today);
         auto *dayHdr = makeOwned<QLabel>(gridContainer,
-            QString("%1 %2").arg(dayNames[col], dayDate.toString("dd.MM")));
+            QStringLiteral("%1 %2").arg(dayNames[col], dayDate.toString(QStringLiteral("dd.MM"))));
         dayHdr->setAlignment(Qt::AlignCenter);
         dayHdr->setMinimumWidth(110);
         dayHdr->setStyleSheet(isToday
-            ? "background-color: #744f76; color: #ffffff; font-size: 11px; font-weight: 700; border-radius: 5px; padding: 3px;"
-            : "background-color: #454858; color: #f2f1f7; font-size: 11px; font-weight: 600; border-radius: 5px; padding: 3px;");
+            ? QStringLiteral("background-color: #744f76; color: #ffffff; font-size: 11px; font-weight: 700; border-radius: 5px; padding: 3px;")
+            : QStringLiteral("background-color: #454858; color: #f2f1f7; font-size: 11px; font-weight: 600; border-radius: 5px; padding: 3px;"));
         grid->addWidget(dayHdr, 0, col + 1);
     }
 }
@@ -246,23 +375,18 @@ QWidget *buildSlotCell(
     auto *slotCell = makeOwned<QWidget>(gridContainer);
     slotCell->setMinimumSize(110, CALENDAR_CELL_HEIGHT);
     slotCell->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    slotCell->setStyleSheet(
-        "QWidget#calSlotCell { background-color: #353846; border: 1px solid #484c5e; border-radius: 5px; }");
-    slotCell->setObjectName("calSlotCell");
+    slotCell->setStyleSheet(QStringLiteral(
+        "QWidget#calSlotCell { background-color: #353846; border: 1px solid #484c5e; border-radius: 5px; }"));
+    slotCell->setObjectName(QStringLiteral("calSlotCell"));
 
     auto *cellLayout = makeOwned<QHBoxLayout>(slotCell);
     cellLayout->setContentsMargins(5, 3, 5, 3);
     cellLayout->setSpacing(CALENDAR_SQUARE_SPACING);
     cellLayout->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 
-    for (const auto &ev : events) {
-        const bool matchesSlot = (ev.date == dayDate)
-            && (ev.startTime.hour() == hour)
-            && (filter.kind == CAT_ALL || ev.kind == filter.kind)
-            && (filter.memberId <= 0 || ev.memberIds.contains(filter.memberId));
-        if (matchesSlot) {
-            cellLayout->addWidget(makeEventChip(slotCell, ev));
-        }
+    const QVector<CalEvent> slotEvents = collectSlotEvents(events, dayDate, hour, filter);
+    if (!slotEvents.isEmpty()) {
+        cellLayout->addWidget(makeViewEventsButton(slotCell, dayDate, hour, slotEvents));
     }
 
     cellLayout->addStretch();
@@ -293,10 +417,10 @@ QWidget *buildCalendarGrid(
 
     for (int h = CALENDAR_START_HOUR; h <= CALENDAR_END_HOUR; ++h) {
         const int rowIdx = h - CALENDAR_START_HOUR + 1;
-        auto *timeLbl = makeOwned<QLabel>(gridContainer, QString("%1:00").arg(h, 2, 10, QChar('0')));
+        auto *timeLbl = makeOwned<QLabel>(gridContainer, QStringLiteral("%1:00").arg(h, 2, 10, QChar('0')));
         timeLbl->setFixedWidth(52);
         timeLbl->setAlignment(Qt::AlignVCenter | Qt::AlignHCenter);
-        timeLbl->setStyleSheet("font-size: 11px; color: #b8b5c8; font-weight: 600;");
+        timeLbl->setStyleSheet(QStringLiteral("font-size: 11px; color: #b8b5c8; font-weight: 600;"));
         grid->addWidget(timeLbl, rowIdx, 0);
 
         for (int col = 0; col < 7; ++col) {
@@ -333,46 +457,46 @@ QWidget *buildCalendarTab(
     auto *topBar = makeManaged<QHBoxLayout>();
     topBar->setSpacing(6);
 
-    auto *prevWeekBtn = makeOwned<QPushButton>(page, "◀ Неделя");
-    auto *todayBtn = makeOwned<QPushButton>(page, "Сегодня");
-    auto *nextWeekBtn = makeOwned<QPushButton>(page, "Неделя ▶");
+    auto *prevWeekBtn = makeOwned<QPushButton>(page, QStringLiteral("◀ Неделя"));
+    auto *todayBtn = makeOwned<QPushButton>(page, QStringLiteral("Сегодня"));
+    auto *nextWeekBtn = makeOwned<QPushButton>(page, QStringLiteral("Неделя ▶"));
 
     for (auto *btn : {prevWeekBtn, todayBtn, nextWeekBtn}) {
-        btn->setStyleSheet(
-            "QPushButton { padding: 5px 10px; min-height: 16px; border-radius: 8px; font-size: 12px; }");
+        btn->setStyleSheet(QStringLiteral(
+            "QPushButton { padding: 5px 10px; min-height: 16px; border-radius: 8px; font-size: 12px; }"));
     }
 
     auto *weekTitleLabel = makeOwned<QLabel>(page);
-    weekTitleLabel->setObjectName("calendarWeekTitleLabel");
-    weekTitleLabel->setStyleSheet("font-size: 13px; font-weight: 700; padding: 0 6px;");
+    weekTitleLabel->setObjectName(QStringLiteral("calendarWeekTitleLabel"));
+    weekTitleLabel->setStyleSheet(QStringLiteral("font-size: 13px; font-weight: 700; padding: 0 6px;"));
 
     auto *kindCombo = makeOwned<QComboBox>(page);
-    kindCombo->setObjectName("calendarKindCombo");
-    kindCombo->addItem("Все события", CAT_ALL);
+    kindCombo->setObjectName(QStringLiteral("calendarKindCombo"));
+    kindCombo->addItem(QStringLiteral("Все события"), CAT_ALL);
     kindCombo->addItem(categoryLabelText(CAT_TOURNAMENT_PLAYED), CAT_TOURNAMENT_PLAYED);
     kindCombo->addItem(categoryLabelText(CAT_TOURNAMENT_UNPLAYED), CAT_TOURNAMENT_UNPLAYED);
     kindCombo->addItem(categoryLabelText(CAT_STANDALONE_UNPLAYED), CAT_STANDALONE_UNPLAYED);
     kindCombo->addItem(categoryLabelText(CAT_STANDALONE_PLAYED), CAT_STANDALONE_PLAYED);
-    kindCombo->setStyleSheet("padding: 3px 8px; min-height: 22px; font-size: 12px;");
+    kindCombo->setStyleSheet(QStringLiteral("padding: 3px 8px; min-height: 22px; font-size: 12px;"));
 
     auto *memberCombo = makeOwned<QComboBox>(page);
-    memberCombo->setObjectName("calendarMemberCombo");
-    memberCombo->addItem("Все участники", -1);
+    memberCombo->setObjectName(QStringLiteral("calendarMemberCombo"));
+    memberCombo->addItem(QStringLiteral("Все участники"), -1);
     memberCombo->setMinimumWidth(190);
-    memberCombo->setStyleSheet("padding: 3px 8px; min-height: 22px; font-size: 12px;");
+    memberCombo->setStyleSheet(QStringLiteral("padding: 3px 8px; min-height: 22px; font-size: 12px;"));
 
     auto *jumpDateEdit = makeOwned<QDateEdit>(page, QDate::currentDate());
-    jumpDateEdit->setObjectName("calendarJumpDateEdit");
+    jumpDateEdit->setObjectName(QStringLiteral("calendarJumpDateEdit"));
     jumpDateEdit->setCalendarPopup(true);
-    jumpDateEdit->setDisplayFormat("dd.MM.yyyy");
-    jumpDateEdit->setStyleSheet("padding: 3px 8px; min-height: 22px; font-size: 12px;");
+    jumpDateEdit->setDisplayFormat(QStringLiteral("dd.MM.yyyy"));
+    jumpDateEdit->setStyleSheet(QStringLiteral("padding: 3px 8px; min-height: 22px; font-size: 12px;"));
     if (auto *cal = jumpDateEdit->calendarWidget()) {
         cal->setMaximumSize(300, 220);
         cal->setGridVisible(true);
     }
 
-    auto *jumpLbl = makeOwned<QLabel>(page, "Перейти:");
-    jumpLbl->setStyleSheet("font-size: 12px;");
+    auto *jumpLbl = makeOwned<QLabel>(page, QStringLiteral("Перейти:"));
+    jumpLbl->setStyleSheet(QStringLiteral("font-size: 12px;"));
 
     topBar->addWidget(prevWeekBtn);
     topBar->addWidget(todayBtn);
@@ -396,11 +520,11 @@ QWidget *buildCalendarTab(
 
         auto *swatch = makeOwned<QWidget>(page);
         swatch->setFixedSize(12, 12);
-        swatch->setStyleSheet(QString(
+        swatch->setStyleSheet(QStringLiteral(
             "background-color: %1; border: 1px solid %2; border-radius: 3px;")
             .arg(bg, border));
         auto *lbl = makeOwned<QLabel>(page, categoryLabelText(categoryCode));
-        lbl->setStyleSheet("font-size: 11px; color: #d5d2e3;");
+        lbl->setStyleSheet(QStringLiteral("font-size: 11px; color: #d5d2e3;"));
         legendBar->addWidget(swatch);
         legendBar->addWidget(lbl);
     };
@@ -464,9 +588,9 @@ void refreshCalendar(
         return;
     }
 
-    auto *memberCombo = calendarPage ? calendarPage->findChild<QComboBox *>("calendarMemberCombo") : nullptr;
-    const auto *kindCombo = calendarPage ? calendarPage->findChild<QComboBox *>("calendarKindCombo") : nullptr;
-    auto *weekTitleLabel = calendarPage ? calendarPage->findChild<QLabel *>("calendarWeekTitleLabel") : nullptr;
+    auto *memberCombo = calendarPage ? calendarPage->findChild<QComboBox *>(QStringLiteral("calendarMemberCombo")) : nullptr;
+    const auto *kindCombo = calendarPage ? calendarPage->findChild<QComboBox *>(QStringLiteral("calendarKindCombo")) : nullptr;
+    auto *weekTitleLabel = calendarPage ? calendarPage->findChild<QLabel *>(QStringLiteral("calendarWeekTitleLabel")) : nullptr;
 
     syncMemberCombo(memberCombo, *club);
 
@@ -475,8 +599,9 @@ void refreshCalendar(
     const QDate weekEnd = resolvedWeekStart.addDays(6);
 
     if (weekTitleLabel) {
-        weekTitleLabel->setText(QString("%1 — %2")
-                                  .arg(resolvedWeekStart.toString("dd.MM.yyyy"), weekEnd.toString("dd.MM.yyyy")));
+        weekTitleLabel->setText(QStringLiteral("%1 — %2")
+                                  .arg(resolvedWeekStart.toString(QStringLiteral("dd.MM.yyyy")),
+                                       weekEnd.toString(QStringLiteral("dd.MM.yyyy"))));
     }
 
     const CalendarFilter filter{
@@ -489,4 +614,4 @@ void refreshCalendar(
     calendarScroll->setWidget(buildCalendarGrid(resolvedWeekStart, events, filter));
 }
 
-} // namespace main_window_calendar[cite: 23]
+} // namespace main_window_calendar

@@ -487,6 +487,13 @@ void deletePlayer(MainWindow &window, chessClub &club, int id)
         return;
     }
 
+    if (player->isArchived()) {
+        QMessageBox::warning(&window,
+                             QStringLiteral("Удаление невозможно"),
+                             QStringLiteral("Нельзя удалить игрока, который уже находится в архиве."));
+        return;
+    }
+
     const PlayerImpactSummary impact = collectPlayerImpact(club, id, window.formedTournaments());
     if (!askPlayerDeleteConfirm(&window, id, impact)) {
         return;
