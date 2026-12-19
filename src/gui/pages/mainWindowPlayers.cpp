@@ -473,8 +473,7 @@ void editPlayer(MainWindow &window, const chessClub &club, int id)
 
     QObject::connect(cancelBtn, &QPushButton::clicked, &dialog, &QDialog::reject);
     QObject::connect(saveBtn, &QPushButton::clicked, &dialog, [&dialog, lastNameEdit, firstNameEdit]() {
-        const QString last = lastNameEdit->text().trimmed();
-        if (last.isEmpty()) {
+        if (const QString last = lastNameEdit->text().trimmed(); last.isEmpty()) {
             QMessageBox::warning(&dialog,
                                  QStringLiteral("Проверка данных"),
                                  QStringLiteral("Фамилия и имя не должны быть пустыми."));

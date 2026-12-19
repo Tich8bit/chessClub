@@ -133,7 +133,7 @@ void addParticipantIfMissing(const chessClub &club, const std::shared_ptr<Tourna
     }
 }
 
-void restoreArchivedPlayerAction(MainWindow &window, chessClub &club, int playerId)
+void restoreArchivedPlayerAction(MainWindow &window, const chessClub &club, int playerId)
 {
     if (playerId < 0) {
         QMessageBox::information(&window, QStringLiteral("chessClub"),
