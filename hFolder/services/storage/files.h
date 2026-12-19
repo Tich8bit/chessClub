@@ -17,7 +17,9 @@ public:
 
 private:
     static std::string eloSidecarPath(const std::string& filename);
+    static void saveEloHistory(std::ostream& ofs);
     static void saveEloHistory(const std::string& filename);
+    static void loadEloHistoryFromStream(std::istream& is);
     static void loadEloHistory(const std::string& filename);
 
     static void savePlayers(std::ofstream& ofs, const chessClub& club);

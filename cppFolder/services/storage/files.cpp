@@ -6,7 +6,9 @@
 #include <format>
 #include <fstream>
 #include <iomanip>
+#include <istream>
 #include <memory>
+#include <ostream>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -144,18 +146,18 @@ int parseTrailingArchivedFlag(std::ifstream& ifs)
     return archived;
 }
 
-void skipUtf8BomIfPresent(std::ifstream& ifs)
+void skipUtf8BomIfPresent(std::istream& is)
 {
     if (std::array<unsigned char, 3> bom{0, 0, 0};
-        ifs.read(reinterpret_cast<char*>(bom.data()), static_cast<std::streamsize>(bom.size()))) {
+        is.read(reinterpret_cast<char*>(bom.data()), static_cast<std::streamsize>(bom.size()))) {
         if (const bool isUtf8Bom = (bom[0] == 0xEF && bom[1] == 0xBB && bom[2] == 0xBF); !isUtf8Bom) {
-            ifs.clear();
-            ifs.seekg(0);
+            is.clear();
+            is.seekg(0);
         }
         return;
     }
-    ifs.clear();
-    ifs.seekg(0);
+    is.clear();
+    is.seekg(0);
 }
 
 } // namespace
@@ -165,14 +167,8 @@ std::string StorageManager::eloSidecarPath(const std::string& filename)
     return filename + ".elo";
 }
 
-void StorageManager::saveEloHistory(const std::string& filename)
+void StorageManager::saveEloHistory(std::ostream& ofs)
 {
-    const std::string eloPath = eloSidecarPath(filename);
-    std::ofstream ofs(eloPath);
-    if (!ofs.is_open()) {
-        throw InvalidOperationException("не удалось открыть файл истории ELO для сохранения");
-    }
-
     const auto& history = tournament_draw::allTournamentEloHistory();
     std::size_t entryCount = 0;
     for (auto tIt = history.constBegin(); tIt != history.constEnd(); ++tIt) {
@@ -194,26 +190,26 @@ void StorageManager::saveEloHistory(const std::string& filename)
     }
 }
 
-void StorageManager::loadEloHistory(const std::string& filename)
+void StorageManager::saveEloHistory(const std::string& filename)
 {
-    tournament_draw::clearEloHistory();
-
     const std::string eloPath = eloSidecarPath(filename);
-    std::ifstream ifs(eloPath, std::ios::binary);
-    if (!ifs.is_open()) {
-        return;
+    std::ofstream ofs(eloPath);
+    if (!ofs.is_open()) {
+        throw InvalidOperationException("не удалось открыть файл истории ELO для сохранения");
     }
+    saveEloHistory(ofs);
+}
 
-    skipUtf8BomIfPresent(ifs);
-
+void StorageManager::loadEloHistoryFromStream(std::istream& is)
+{
     std::string firstToken;
-    if (!(ifs >> firstToken)) {
+    if (!(is >> firstToken)) {
         return;
     }
 
     std::size_t entryCount = 0;
     if (firstToken == ELO_HEADER) {
-        if (!(ifs >> entryCount)) {
+        if (!(is >> entryCount)) {
             throw InvalidDataException("ошибка чтения количества записей истории ELO");
         }
     } else {
@@ -232,7 +228,7 @@ void StorageManager::loadEloHistory(const std::string& filename)
         int afterRating = 0;
         int delta = 0;
 
-        if (!(ifs >> prefix >> tournamentId >> playerId >> beforeRating >> afterRating >> delta)) {
+        if (!(is >> prefix >> tournamentId >> playerId >> beforeRating >> afterRating >> delta)) {
             throw InvalidDataException("ошибка чтения записи истории ELO");
         }
         if (prefix != PREFIX_ELO) {
@@ -245,9 +241,21 @@ void StorageManager::loadEloHistory(const std::string& filename)
             tournament_draw::TournamentEloEntry{beforeRating, afterRating, delta});
     }
 
-    if (ifs.bad()) {
+    if (is.bad()) {
         throw InvalidDataException("файл истории ELO повреждён");
     }
+}
+
+void StorageManager::loadEloHistory(const std::string& filename)
+{
+    const std::string eloPath = eloSidecarPath(filename);
+    std::ifstream ifs(eloPath, std::ios::binary);
+    if (!ifs.is_open()) {
+        return;
+    }
+
+    skipUtf8BomIfPresent(ifs);
+    loadEloHistoryFromStream(ifs);
 }
 
 void StorageManager::saveState(const std::string& filename, const chessClub& club)
@@ -261,8 +269,7 @@ void StorageManager::saveState(const std::string& filename, const chessClub& clu
     savePlayers(ofs, club);
     saveEvents(ofs, club);
     saveMatches(ofs, club);
-
-    saveEloHistory(filename);
+    saveEloHistory(ofs);
 }
 
 void StorageManager::savePlayers(std::ofstream& ofs, const chessClub& club)
@@ -393,7 +400,40 @@ void StorageManager::loadState(const std::string& filename, chessClub& club)
 
     club.renumberIds();
     club.recalculateStatistics();
-    loadEloHistory(filename);
+
+    tournament_draw::clearEloHistory();
+
+    std::string eloMarker;
+    if (ifs >> eloMarker) {
+        if (eloMarker == ELO_HEADER) {
+            std::size_t entryCount = 0;
+            if (!(ifs >> entryCount)) {
+                throw InvalidDataException("ошибка чтения количества записей истории ELO");
+            }
+            for (std::size_t i = 0; i < entryCount; ++i) {
+                std::string prefix;
+                int tournamentId = 0;
+                int playerId = 0;
+                int beforeRating = 0;
+                int afterRating = 0;
+                int delta = 0;
+                if (!(ifs >> prefix >> tournamentId >> playerId >> beforeRating >> afterRating >> delta)) {
+                    throw InvalidDataException("ошибка чтения записи истории ELO");
+                }
+                if (prefix != PREFIX_ELO) {
+                    throw InvalidDataException("неверный префикс записи истории ELO: " + prefix);
+                }
+                tournament_draw::setTournamentEloEntry(
+                    tournamentId,
+                    playerId,
+                    tournament_draw::TournamentEloEntry{beforeRating, afterRating, delta});
+            }
+        } else {
+            loadEloHistory(filename);
+        }
+    } else {
+        loadEloHistory(filename);
+    }
 }
 
 void StorageManager::loadPlayer(std::ifstream& ifs, chessClub& club, bool withArchive)
