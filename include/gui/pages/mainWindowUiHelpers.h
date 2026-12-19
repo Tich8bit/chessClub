@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <QHeaderView>
 #include <QIcon>
@@ -53,7 +53,11 @@ void configureFixedTable(TableLike *table, const QVector<int> &widths)
     header->setSectionsMovable(false);
     table->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     table->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    for (int col = 0; col < widths.size(); ++col) {
+    const int cols = (widths.size() < header->count()) ? widths.size() : header->count();
+    for (int col = 0; col < cols; ++col) {
+        if (header->visualIndex(col) < 0) {
+            continue;
+        }
         header->setSectionResizeMode(col, QHeaderView::Fixed);
         table->setColumnWidth(col, widths[col]);
     }

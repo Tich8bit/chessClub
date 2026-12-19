@@ -1,4 +1,4 @@
-#include "mainWindowUiHelpers.h"
+﻿#include "mainWindowUiHelpers.h"
 
 #include <QAbstractSpinBox>
 #include <QApplication>
@@ -15,6 +15,7 @@
 #include <QRect>
 #include <QSize>
 #include <QStyleOptionHeader>
+#include <QTableView>
 #include <QTime>
 #include <chrono>
 #include <ctime>
@@ -74,17 +75,20 @@ public:
 protected:
     void paintSection(QPainter *painter, const QRect &rect, int logicalIndex) const override
     {
-        if (!painter || !rect.isValid() || !model()) {
-            QHeaderView::paintSection(painter, rect, logicalIndex);
+        auto *m = model();
+        if (!painter || !rect.isValid() || !m) {
+            return;
+        }
+        if (logicalIndex < 0 || logicalIndex >= m->columnCount() || visualIndex(logicalIndex) < 0) {
             return;
         }
 
-        const QVariant deco = model()->headerData(logicalIndex, orientation(), Qt::DecorationRole);
-        const QVariant textVal = model()->headerData(logicalIndex, orientation(), Qt::DisplayRole);
+        const QVariant deco = m->headerData(logicalIndex, orientation(), Qt::DecorationRole);
+        const QVariant textVal = m->headerData(logicalIndex, orientation(), Qt::DisplayRole);
         const QString text = textVal.toString();
         const QIcon icon = deco.canConvert<QIcon>() ? deco.value<QIcon>() : QIcon();
 
-        if (icon.isNull() || !text.isEmpty()) {
+        const QIcon headerIcon = deco.value<QIcon>(); if (headerIcon.isNull() || !text.isEmpty()) {
             QHeaderView::paintSection(painter, rect, logicalIndex);
             return;
         }
@@ -96,7 +100,8 @@ protected:
         opt.text.clear();
         opt.icon = QIcon();
 
-        if (isSortIndicatorShown() && sortIndicatorSection() == logicalIndex) {
+        const int sortSection = sortIndicatorSection();
+        if (isSortIndicatorShown() && sortSection == logicalIndex && visualIndex(sortSection) >= 0) {
             opt.sortIndicator = (sortIndicatorOrder() == Qt::AscendingOrder)
                 ? QStyleOptionHeader::SortUp
                 : QStyleOptionHeader::SortDown;
@@ -211,7 +216,7 @@ void useCenteredHeaderIcons(QHeaderView *header, const QSize &iconSize)
     customHeader->setSectionsClickable(header->sectionsClickable());
     customHeader->setSortIndicatorShown(header->isSortIndicatorShown());
     customHeader->setHighlightSections(header->highlightSections());
-    tableView->setHorizontalHeader(customHeader);
+    // tableView->setHorizontalHeader(customHeader);
 }
 
 void applyBlueTheme()
@@ -230,7 +235,7 @@ QTableView, QTableWidget {
     selection-background-color: #744f76;
     selection-color: #ffffff;
     border: 1px solid #525669;
-    border-radius: 10px;
+    border-radius: 0px;
 }
 QTableView::item:selected, QTableWidget::item:selected {
     background-color: #744f76;
@@ -243,8 +248,10 @@ QTableView::item:selected:!active, QTableWidget::item:selected:!active {
 QHeaderView::section {
     background-color: #454858;
     color: #f2f1f7;
-    border: 1px solid #585c70;
-    padding: 7px 10px;
+    border: none;
+    border-right: 1px solid #585c70;
+    border-bottom: 1px solid #585c70;
+    padding: 4px 6px;
     font-weight: 600;
 }
 QScrollBar:vertical {
@@ -370,4 +377,4 @@ QStatusBar {
     }
 }
 
-} // namespace main_window_ui
+} 

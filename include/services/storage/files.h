@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <fstream>
 #include <string>
@@ -28,6 +28,7 @@ private:
 
     static void loadPlayer(std::ifstream& ifs, chessClub& club, bool withArchive);
     static void loadTournament(std::ifstream& ifs, chessClub& club, bool withParticipants, bool withArchive);
+    static void loadEloSection(std::ifstream& ifs, const std::string& filename);
     static int loadMatch(std::ifstream& ifs, chessClub& club, bool withTournamentId, bool withMoves, bool withArchive, int prevMatchId);
 
     static void reportPlayers(std::ofstream& ofs, const chessClub& club);

@@ -51,8 +51,8 @@ bool clubTournamentService::withdrawPlayer(int tournamentId, int playerId) const
             continue;
         }
         const bool wMatch = match->getWhitePlayer() && match->getWhitePlayer()->getId() == playerId;
-        const bool bMatch = match->getBlackPlayer() && match->getBlackPlayer()->getId() == playerId;
-        if (!wMatch && !bMatch) {
+        if (const bool bMatch = match->getBlackPlayer() && match->getBlackPlayer()->getId() == playerId;
+            !wMatch && !bMatch) {
             continue;
         }
 

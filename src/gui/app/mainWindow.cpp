@@ -133,6 +133,30 @@ void addParticipantIfMissing(const chessClub &club, const std::shared_ptr<Tourna
     }
 }
 
+void restoreArchivedPlayerAction(MainWindow &window, chessClub &club, int playerId)
+{
+    if (playerId < 0) {
+        QMessageBox::information(&window, QStringLiteral("chessClub"),
+                               QStringLiteral("Выберите игрока в таблице."));
+        return;
+    }
+    const auto player = club.findPlayerById(playerId);
+    if (!player) {
+        QMessageBox::information(&window, QStringLiteral("chessClub"),
+                               QStringLiteral("Игрок не найден."));
+        return;
+    }
+    if (!player->isArchived()) {
+        QMessageBox::warning(&window, QStringLiteral("Восстановление невозможно"),
+                             QStringLiteral("Нельзя восстановить активного игрока."));
+        return;
+    }
+    if (!window.restoreArchivedPlayer(playerId)) {
+        QMessageBox::warning(&window, QStringLiteral("Восстановление невозможно"),
+                             QStringLiteral("Не удалось восстановить игрока из архива."));
+    }
+}
+
 } // namespace
 
 MainWindow::MainWindow(const QString &clubName, QWidget *parent)
@@ -205,11 +229,12 @@ void MainWindow::validateNoTimeConflictsInClubOrCrash() const
         std::fwrite("\n", 1, 1, stderr);
         std::fflush(stderr);
 
-        QMessageBox::warning(
-            const_cast<MainWindow *>(this),
-            QStringLiteral("Конфликт расписания"),
-            QStringLiteral("%1\n\nПриложение загружено — проверьте расписание и сохраните изменения.")
-                .arg(first.reason));
+        QMessageBox box;
+        box.setIcon(QMessageBox::Warning);
+        box.setWindowTitle(QStringLiteral("Конфликт расписания"));
+        box.setText(QStringLiteral("%1\n\nПриложение загружено — проверьте расписание и сохраните изменения.")
+                        .arg(first.reason));
+        box.exec();
     }
 }
 
@@ -376,26 +401,8 @@ QWidget *MainWindow::buildPlayersTabWidget()
         }
     });
     connect(restore, &QPushButton::clicked, this, [this]() {
-        const int id = selectedId(_playersTab);
-        if (id < 0) {
-            QMessageBox::information(this, QStringLiteral("chessClub"),
-                                   QStringLiteral("Выберите игрока в таблице."));
-            return;
-        }
-        const auto player = _club ? _club->findPlayerById(id) : nullptr;
-        if (!player) {
-            QMessageBox::information(this, QStringLiteral("chessClub"),
-                                   QStringLiteral("Игрок не найден."));
-            return;
-        }
-        if (!player->isArchived()) {
-            QMessageBox::warning(this, QStringLiteral("Восстановление невозможно"),
-                                 QStringLiteral("Нельзя восстановить активного игрока."));
-            return;
-        }
-        if (!restoreArchivedPlayer(id)) {
-            QMessageBox::warning(this, QStringLiteral("Восстановление невозможно"),
-                                 QStringLiteral("Не удалось восстановить игрока из архива."));
+        if (_club) {
+            restoreArchivedPlayerAction(*this, *_club, selectedId(_playersTab));
         }
     });
     connect(_playersTab.view, &QTableView::doubleClicked, this, [this](const QModelIndex &) {
@@ -521,7 +528,13 @@ QWidget *MainWindow::buildTableTab(Tab &tab, [[maybe_unused]] const QStringList 
     tab.model = makeOwned<ChessTableModel>(this);
     tab.proxy = makeOwned<QSortFilterProxyModel>(this);
     tab.proxy->setSourceModel(tab.model);
-    tab.proxy->setSortRole(static_cast<int>(ChessTableModel::Roles::SortRole));
+    tab.proxy->setSortRole(
+#if defined(__cpp_lib_to_underlying) && __cpp_lib_to_underlying >= 202102L
+        std::to_underlying(ChessTableModel::Roles::SortRole)
+#else
+        static_cast<int>(ChessTableModel::Roles::SortRole)
+#endif
+    );
     tab.proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
     tab.proxy->setFilterKeyColumn(-1);
 
@@ -534,8 +547,11 @@ QWidget *MainWindow::buildTableTab(Tab &tab, [[maybe_unused]] const QStringList 
     tab.view->setSelectionMode(QAbstractItemView::SingleSelection);
     tab.view->setEditTriggers(QAbstractItemView::NoEditTriggers);
     tab.view->verticalHeader()->setVisible(false);
+    tab.view->setCornerButtonEnabled(false);
     tab.view->horizontalHeader()->setStretchLastSection(false);
     tab.view->horizontalHeader()->setSectionsMovable(false);
+    tab.view->horizontalHeader()->setMinimumHeight(32);
+    tab.view->horizontalHeader()->setStyleSheet(QStringLiteral("QHeaderView::section { background: #454858; color: #f2f1f7; padding: 4px; border: 1px solid #585c70; }"));
     tab.view->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     tab.view->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 

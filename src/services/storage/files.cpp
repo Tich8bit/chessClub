@@ -19,6 +19,7 @@
 #include "chessGame.h"
 #include "exceptions/exception.h"
 #include "matchResult.h"
+#include "models/tournament/swissSystem.h"
 #include "player.h"
 #include "tournament.h"
 #include "tournamentDraw.h"
@@ -29,8 +30,7 @@ namespace {
 template <typename Enum>
 constexpr auto toUnderlying(Enum value) noexcept
 {
-    using Underlying = typename std::underlying_type<Enum>::type;
-    return static_cast<Underlying>(value);
+    return static_cast<std::underlying_type_t<Enum>>(value);
 }
 
 std::string formatMatchContext(int prevMatchId)
@@ -133,17 +133,39 @@ void loadTournamentParticipants(std::ifstream& ifs,
     }
 }
 
-int parseTrailingArchivedFlag(std::ifstream& ifs)
+struct TournamentTailOptions {
+    int archived = 0;
+    bool hasSwissConfig = false;
+    int swissRounds = 5;
+    bool swissAvoidRematches = true;
+};
+
+TournamentTailOptions parseTournamentTailOptions(std::ifstream& ifs, int sysId, bool withArchive)
 {
+    TournamentTailOptions opts;
+    if (!withArchive) {
+        return opts;
+    }
+
     std::string lineTail;
     std::getline(ifs, lineTail);
-    std::istringstream tailStream(lineTail);
-    int archived = 0;
-    int val = 0;
-    while (tailStream >> val) {
-        archived = val;
+    std::istringstream iss(lineTail);
+    std::vector<int> tokens;
+    int tok = 0;
+    while (iss >> tok) {
+        tokens.push_back(tok);
     }
-    return archived;
+
+    if (tokens.size() >= 3 && sysId == 1) {
+        opts.hasSwissConfig = true;
+        opts.swissRounds = std::max(1, tokens[0]);
+        opts.swissAvoidRematches = (tokens[1] != 0);
+        opts.archived = tokens.back();
+    } else if (!tokens.empty()) {
+        opts.archived = tokens.back();
+    }
+
+    return opts;
 }
 
 void skipUtf8BomIfPresent(std::istream& is)
@@ -314,6 +336,11 @@ void StorageManager::saveEvents(std::ofstream& ofs, const chessClub& club)
                 ofs << " " << participant->getId();
             }
         }
+        if (sysTypeId == 1 && t->getSystem()) {
+            if (const auto* sw = dynamic_cast<const SwissSystem*>(t->getSystem().get())) {
+                ofs << " " << sw->roundsCount() << " " << (sw->avoidRematches() ? 1 : 0);
+            }
+        }
         ofs << " " << (t->isArchived() ? 1 : 0) << "\n";
     }
 }
@@ -342,6 +369,41 @@ void StorageManager::saveMatches(std::ofstream& ofs, const chessClub& club)
             ofs << " " << uci;
         }
         ofs << "\n";
+    }
+}
+
+void StorageManager::loadEloSection(std::ifstream& ifs, const std::string& filename)
+{
+    tournament_draw::clearEloHistory();
+
+    std::string eloMarker;
+    if (!(ifs >> eloMarker) || eloMarker != ELO_HEADER) {
+        loadEloHistory(filename);
+        return;
+    }
+
+    std::size_t entryCount = 0;
+    if (!(ifs >> entryCount)) {
+        throw InvalidDataException("ошибка чтения количества записей истории ELO");
+    }
+
+    for (std::size_t i = 0; i < entryCount; ++i) {
+        std::string prefix;
+        int tournamentId = 0;
+        int playerId = 0;
+        int beforeRating = 0;
+        int afterRating = 0;
+        int delta = 0;
+        if (!(ifs >> prefix >> tournamentId >> playerId >> beforeRating >> afterRating >> delta)) {
+            throw InvalidDataException("ошибка чтения записи истории ELO");
+        }
+        if (prefix != PREFIX_ELO) {
+            throw InvalidDataException("неверный префикс записи истории ELO: " + prefix);
+        }
+        tournament_draw::setTournamentEloEntry(
+            tournamentId,
+            playerId,
+            tournament_draw::TournamentEloEntry{beforeRating, afterRating, delta});
     }
 }
 
@@ -400,40 +462,7 @@ void StorageManager::loadState(const std::string& filename, chessClub& club)
 
     club.renumberIds();
     club.recalculateStatistics();
-
-    tournament_draw::clearEloHistory();
-
-    std::string eloMarker;
-    if (ifs >> eloMarker) {
-        if (eloMarker == ELO_HEADER) {
-            std::size_t entryCount = 0;
-            if (!(ifs >> entryCount)) {
-                throw InvalidDataException("ошибка чтения количества записей истории ELO");
-            }
-            for (std::size_t i = 0; i < entryCount; ++i) {
-                std::string prefix;
-                int tournamentId = 0;
-                int playerId = 0;
-                int beforeRating = 0;
-                int afterRating = 0;
-                int delta = 0;
-                if (!(ifs >> prefix >> tournamentId >> playerId >> beforeRating >> afterRating >> delta)) {
-                    throw InvalidDataException("ошибка чтения записи истории ELO");
-                }
-                if (prefix != PREFIX_ELO) {
-                    throw InvalidDataException("неверный префикс записи истории ELO: " + prefix);
-                }
-                tournament_draw::setTournamentEloEntry(
-                    tournamentId,
-                    playerId,
-                    tournament_draw::TournamentEloEntry{beforeRating, afterRating, delta});
-            }
-        } else {
-            loadEloHistory(filename);
-        }
-    } else {
-        loadEloHistory(filename);
-    }
+    loadEloSection(ifs, filename);
 }
 
 void StorageManager::loadPlayer(std::ifstream& ifs, chessClub& club, bool withArchive)
@@ -483,17 +512,39 @@ void StorageManager::loadTournament(std::ifstream& ifs,
         throw InvalidDataException("ошибка чтения турнира");
     }
 
-    auto system = TournamentSystem::createFromId(sysId);
+    std::vector<int> participantIds;
+    if (withParticipants) {
+        std::size_t participantsCount = 0;
+        if (!(ifs >> participantsCount)) {
+            throw InvalidDataException("ошибка чтения участников турнира");
+        }
+        participantIds.reserve(participantsCount);
+        for (std::size_t i = 0; i < participantsCount; ++i) {
+            int participantId = 0;
+            if (!(ifs >> participantId)) {
+                throw InvalidDataException("ошибка чтения участника турнира");
+            }
+            participantIds.push_back(participantId);
+        }
+    }
+
+    const TournamentTailOptions tail = parseTournamentTailOptions(ifs, sysId, withArchive);
+
+    auto system = (tail.hasSwissConfig && sysId == 1)
+        ? std::make_shared<SwissSystem>(tail.swissRounds, tail.swissAvoidRematches)
+        : TournamentSystem::createFromId(sysId);
+
     auto tournament = std::make_shared<Tournament>(
         id, title, static_cast<Tournament::TimeControl>(tc), system, maxPlayers);
 
-    if (withParticipants) {
-        loadTournamentParticipants(ifs, club, tournament);
+    for (int participantId : participantIds) {
+        auto player = club.findPlayerById(participantId);
+        if (player && !hasParticipant(tournament, participantId)) {
+            *tournament += player;
+        }
     }
 
-    const int archived = withArchive ? parseTrailingArchivedFlag(ifs) : 0;
-    tournament->setArchived(archived != 0);
-
+    tournament->setArchived(tail.archived != 0);
     club.addEvent(tournament);
 }
 

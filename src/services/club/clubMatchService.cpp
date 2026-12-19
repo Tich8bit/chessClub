@@ -176,6 +176,10 @@ bool clubMatchService::createMatchInTournament(int matchId, int tournamentId, in
         return false;
     }
 
+    if (static_cast<int>(tournament->getParticipants().size()) < tournament->getMaxPlayers()) {
+        return false;
+    }
+
     auto white = _club.findPlayerById(whiteId);
     auto black = _club.findPlayerById(blackId);
     if (!white || !black || whiteId == blackId || white->isArchived() || black->isArchived()) {

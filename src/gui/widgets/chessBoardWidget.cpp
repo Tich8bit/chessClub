@@ -29,15 +29,16 @@ QString glyphFor(char piece)
     const auto white = std::isupper(uc) != 0;
     const auto lower = static_cast<char>(std::tolower(uc));
     switch (lower) {
-    case 'k': return white ? QString::fromUtf8("\u{2654}") : QString::fromUtf8("\u{265A}");
-    case 'q': return white ? QString::fromUtf8("\u{2655}") : QString::fromUtf8("\u{265B}");
-    case 'r': return white ? QString::fromUtf8("\u{2656}") : QString::fromUtf8("\u{265C}");
-    case 'b': return white ? QString::fromUtf8("\u{2657}") : QString::fromUtf8("\u{265D}");
-    case 'n': return white ? QString::fromUtf8("\u{2658}") : QString::fromUtf8("\u{265E}");
-    case 'p': return white ? QString::fromUtf8("\u{2659}") : QString::fromUtf8("\u{265F}");
+    case 'k': return QString(QChar(white ? 0x2654 : 0x265A));
+    case 'q': return QString(QChar(white ? 0x2655 : 0x265B));
+    case 'r': return QString(QChar(white ? 0x2656 : 0x265C));
+    case 'b': return QString(QChar(white ? 0x2657 : 0x265D));
+    case 'n': return QString(QChar(white ? 0x2658 : 0x265E));
+    case 'p': return QString(QChar(white ? 0x2659 : 0x265F));
     default:  return QString();
     }
 }
+
 
 void drawBoardSquares(QPainter &painter, const ChessBoardWidget &widget)
 {
