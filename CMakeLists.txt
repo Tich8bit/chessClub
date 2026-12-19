@@ -9,68 +9,87 @@ set(CMAKE_AUTOUIC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
-set(CLUB_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/analytics.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/chessboard.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/chessClub.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/clubMatchService.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/clubTournamentService.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/chessgame.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/chessmove.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/chesspiece.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/dateTime.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/elo.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/files.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/match.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/matchResult.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/player.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/ratings.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/roundRobinSystem.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/swissSystem.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/knockoutSystem.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/tournament.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder/tournamentSystem.cpp
-)
-
+set(CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 set(GUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/gui)
 
+set(CLUB_SOURCES
+    ${CORE_DIR}/cppFolder/models/chess/chessboard.cpp
+    ${CORE_DIR}/cppFolder/models/chess/chessgame.cpp
+    ${CORE_DIR}/cppFolder/models/chess/chessmove.cpp
+    ${CORE_DIR}/cppFolder/models/chess/chesspiece.cpp
+
+    ${CORE_DIR}/cppFolder/models/club/dateTime.cpp
+    ${CORE_DIR}/cppFolder/models/club/match.cpp
+    ${CORE_DIR}/cppFolder/models/club/matchResult.cpp
+    ${CORE_DIR}/cppFolder/models/club/player.cpp
+    ${CORE_DIR}/cppFolder/models/club/ratings.cpp
+
+    ${CORE_DIR}/cppFolder/models/tournament/knockoutSystem.cpp
+    ${CORE_DIR}/cppFolder/models/tournament/roundRobinSystem.cpp
+    ${CORE_DIR}/cppFolder/models/tournament/swissSystem.cpp
+    ${CORE_DIR}/cppFolder/models/tournament/tournament.cpp
+    ${CORE_DIR}/cppFolder/models/tournament/tournamentSystem.cpp
+
+    ${CORE_DIR}/cppFolder/services/analytics/analytics.cpp
+    ${CORE_DIR}/cppFolder/services/club/chessClub.cpp
+    ${CORE_DIR}/cppFolder/services/club/clubMatchService.cpp
+    ${CORE_DIR}/cppFolder/services/club/clubTournamentService.cpp
+    ${CORE_DIR}/cppFolder/services/storage/files.cpp
+
+    ${CORE_DIR}/cppFolder/common/elo.cpp
+)
+
 set(GUI_SOURCES
-    ${GUI_DIR}/cppFolder/main.cpp
-    ${GUI_DIR}/cppFolder/mainwindow.cpp
-    ${GUI_DIR}/cppFolder/mainWindowMatches.cpp
-    ${GUI_DIR}/cppFolder/mainWindowExtraTabs.cpp
-    ${GUI_DIR}/cppFolder/mainWindowPlayers.cpp
-    ${GUI_DIR}/cppFolder/mainWindowTournaments.cpp
-    ${GUI_DIR}/cppFolder/chestablemodel.cpp
-    ${GUI_DIR}/cppFolder/addPlayerDialog.cpp
-    ${GUI_DIR}/cppFolder/addTournamentDialog.cpp
-    ${GUI_DIR}/cppFolder/createMatchDialog.cpp
-    ${GUI_DIR}/cppFolder/resultDialog.cpp
-    ${GUI_DIR}/cppFolder/gamedialog.cpp
-    ${GUI_DIR}/cppFolder/gameDialogHelpers.cpp
-    ${GUI_DIR}/cppFolder/gameDialogReplay.cpp
-    ${GUI_DIR}/cppFolder/chessboardwidget.cpp
-    ${GUI_DIR}/cppFolder/schedulevalidator.cpp
-    ${GUI_DIR}/cppFolder/mainWindowUiHelpers.cpp
-    ${GUI_DIR}/cppFolder/tournamentDraw.cpp
-    ${GUI_DIR}/cppFolder/mainWindowCalendar.cpp
-    ${GUI_DIR}/cppFolder/matchprotocol.cpp
+    ${GUI_DIR}/cppFolder/app/main.cpp
+    ${GUI_DIR}/cppFolder/app/mainwindow.cpp
+
+    ${GUI_DIR}/cppFolder/pages/mainWindowCalendar.cpp
+    ${GUI_DIR}/cppFolder/pages/mainWindowExtraTabs.cpp
+    ${GUI_DIR}/cppFolder/pages/mainWindowMatches.cpp
+    ${GUI_DIR}/cppFolder/pages/mainWindowPlayers.cpp
+    ${GUI_DIR}/cppFolder/pages/mainWindowTournaments.cpp
+    ${GUI_DIR}/cppFolder/pages/mainWindowUiHelpers.cpp
+
+    ${GUI_DIR}/cppFolder/dialogs/addPlayerDialog.cpp
+    ${GUI_DIR}/cppFolder/dialogs/addTournamentDialog.cpp
+    ${GUI_DIR}/cppFolder/dialogs/createMatchDialog.cpp
+    ${GUI_DIR}/cppFolder/dialogs/gamedialog.cpp
+    ${GUI_DIR}/cppFolder/dialogs/gameDialogHelpers.cpp
+    ${GUI_DIR}/cppFolder/dialogs/gameDialogReplay.cpp
+    ${GUI_DIR}/cppFolder/dialogs/resultDialog.cpp
+
+    ${GUI_DIR}/cppFolder/widgets/chessboardwidget.cpp
+    ${GUI_DIR}/cppFolder/widgets/chestablemodel.cpp
+
+    ${GUI_DIR}/cppFolder/helpers/matchprotocol.cpp
+    ${GUI_DIR}/cppFolder/helpers/schedulevalidator.cpp
+    ${GUI_DIR}/cppFolder/helpers/tournamentDraw.cpp
 )
 
 set(GUI_HEADERS
-    ${GUI_DIR}/hFolder/mainwindow.h
-    ${GUI_DIR}/hFolder/mainWindowMatches.h
-    ${GUI_DIR}/hFolder/mainWindowExtraTabs.h
-    ${GUI_DIR}/hFolder/mainWindowPlayers.h
-    ${GUI_DIR}/hFolder/mainWindowTournaments.h
-    ${GUI_DIR}/hFolder/addPlayerDialog.h
-    ${GUI_DIR}/hFolder/addTournamentDialog.h
-    ${GUI_DIR}/hFolder/createMatchDialog.h
-    ${GUI_DIR}/hFolder/resultDialog.h
-    ${GUI_DIR}/hFolder/gamedialog.h
-    ${GUI_DIR}/hFolder/gameDialogHelpers.h
-    ${GUI_DIR}/hFolder/gameDialogReplay.h
-    ${GUI_DIR}/hFolder/chessboardwidget.h
+    ${GUI_DIR}/hFolder/app/mainwindow.h
+
+    ${GUI_DIR}/hFolder/pages/mainWindowCalendar.h
+    ${GUI_DIR}/hFolder/pages/mainWindowExtraTabs.h
+    ${GUI_DIR}/hFolder/pages/mainWindowMatches.h
+    ${GUI_DIR}/hFolder/pages/mainWindowPlayers.h
+    ${GUI_DIR}/hFolder/pages/mainWindowTournaments.h
+    ${GUI_DIR}/hFolder/pages/mainWindowUiHelpers.h
+
+    ${GUI_DIR}/hFolder/dialogs/addPlayerDialog.h
+    ${GUI_DIR}/hFolder/dialogs/addTournamentDialog.h
+    ${GUI_DIR}/hFolder/dialogs/createMatchDialog.h
+    ${GUI_DIR}/hFolder/dialogs/gamedialog.h
+    ${GUI_DIR}/hFolder/dialogs/gameDialogHelpers.h
+    ${GUI_DIR}/hFolder/dialogs/gameDialogReplay.h
+    ${GUI_DIR}/hFolder/dialogs/resultDialog.h
+
+    ${GUI_DIR}/hFolder/widgets/chessboardwidget.h
+    ${GUI_DIR}/hFolder/widgets/chestablemodel.h
+
+    ${GUI_DIR}/hFolder/helpers/matchprotocol.h
+    ${GUI_DIR}/hFolder/helpers/schedulevalidator.h
+    ${GUI_DIR}/hFolder/helpers/tournamentDraw.h
 )
 
 add_executable(chessClubGui
@@ -80,12 +99,24 @@ add_executable(chessClubGui
 )
 
 target_include_directories(chessClubGui PRIVATE
+    ${CORE_DIR}/hFolder
+    ${CORE_DIR}/hFolder/common
+    ${CORE_DIR}/hFolder/exceptions
+    ${CORE_DIR}/hFolder/models/chess
+    ${CORE_DIR}/hFolder/models/club
+    ${CORE_DIR}/hFolder/models/tournament
+    ${CORE_DIR}/hFolder/services/analytics
+    ${CORE_DIR}/hFolder/services/club
+    ${CORE_DIR}/hFolder/services/storage
+
     ${GUI_DIR}/hFolder
-    ${GUI_DIR}/cppFolder
-    ${CMAKE_CURRENT_SOURCE_DIR}/cppFolder
-    ${CMAKE_CURRENT_SOURCE_DIR}/hFolder
+    ${GUI_DIR}/hFolder/app
+    ${GUI_DIR}/hFolder/pages
+    ${GUI_DIR}/hFolder/dialogs
+    ${GUI_DIR}/hFolder/widgets
+    ${GUI_DIR}/hFolder/helpers
     ${GUI_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CORE_DIR}
 )
 
 target_link_libraries(chessClubGui PRIVATE Qt6::Widgets)
