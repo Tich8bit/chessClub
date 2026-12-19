@@ -23,6 +23,7 @@
 #include <ctime>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 #include "chessClub.h"
@@ -53,6 +54,15 @@ enum class EventCategoryCode {
     CAT_STANDALONE_PLAYED = 4
 };
 
+constexpr std::underlying_type_t<EventCategoryCode> toUnderlying(EventCategoryCode code) noexcept
+{
+#if defined(__cpp_lib_to_underlying) && __cpp_lib_to_underlying >= 202102L
+    return std::to_underlying(code);
+#else
+    return static_cast<std::underlying_type_t<EventCategoryCode>>(code);
+#endif
+}
+
 struct CalEvent {
     EventCategoryCode kind = EventCategoryCode::CAT_TOURNAMENT_UNPLAYED;
     int id = -1;
@@ -71,25 +81,27 @@ struct CalendarFilter {
 
 EventCategoryCode resolveEventCategory(const Match &match)
 {
+    using enum EventCategoryCode;
     const bool isTourneyMatch = (match.getTournamentId() > 0);
     const bool isPlayed = match.getResult().isPlayed();
 
     if (isTourneyMatch) {
-        return isPlayed ? EventCategoryCode::CAT_TOURNAMENT_PLAYED : EventCategoryCode::CAT_TOURNAMENT_UNPLAYED;
+        return isPlayed ? CAT_TOURNAMENT_PLAYED : CAT_TOURNAMENT_UNPLAYED;
     }
-    return isPlayed ? EventCategoryCode::CAT_STANDALONE_PLAYED : EventCategoryCode::CAT_STANDALONE_UNPLAYED;
+    return isPlayed ? CAT_STANDALONE_PLAYED : CAT_STANDALONE_UNPLAYED;
 }
 
 QString categoryLabelText(EventCategoryCode categoryCode)
 {
+    using enum EventCategoryCode;
     switch (categoryCode) {
-    case EventCategoryCode::CAT_TOURNAMENT_PLAYED:
+    case CAT_TOURNAMENT_PLAYED:
         return QStringLiteral("Партия в турнире - сыграна");
-    case EventCategoryCode::CAT_TOURNAMENT_UNPLAYED:
+    case CAT_TOURNAMENT_UNPLAYED:
         return QStringLiteral("Партия в турнире - не сыграна");
-    case EventCategoryCode::CAT_STANDALONE_UNPLAYED:
+    case CAT_STANDALONE_UNPLAYED:
         return QStringLiteral("Партия вне турнира - не сыграна");
-    case EventCategoryCode::CAT_STANDALONE_PLAYED:
+    case CAT_STANDALONE_PLAYED:
         return QStringLiteral("Партия вне турнира - сыграна");
     default:
         return QStringLiteral("Все события");
@@ -98,20 +110,21 @@ QString categoryLabelText(EventCategoryCode categoryCode)
 
 void categoryPalette(EventCategoryCode categoryCode, QString &bg, QString &border)
 {
+    using enum EventCategoryCode;
     switch (categoryCode) {
-    case EventCategoryCode::CAT_TOURNAMENT_PLAYED:
+    case CAT_TOURNAMENT_PLAYED:
         bg = QStringLiteral("#478f63");
         border = QStringLiteral("#77c494");
         break;
-    case EventCategoryCode::CAT_TOURNAMENT_UNPLAYED:
+    case CAT_TOURNAMENT_UNPLAYED:
         bg = QStringLiteral("#8f6791");
         border = QStringLiteral("#c99ecc");
         break;
-    case EventCategoryCode::CAT_STANDALONE_UNPLAYED:
+    case CAT_STANDALONE_UNPLAYED:
         bg = QStringLiteral("#b88435");
         border = QStringLiteral("#ebb860");
         break;
-    case EventCategoryCode::CAT_STANDALONE_PLAYED:
+    case CAT_STANDALONE_PLAYED:
     default:
         bg = QStringLiteral("#c94a5a");
         border = QStringLiteral("#f27988");
@@ -121,20 +134,21 @@ void categoryPalette(EventCategoryCode categoryCode, QString &bg, QString &borde
 
 void categoryBadgeColors(EventCategoryCode categoryCode, QColor &cellBg, QColor &textColor)
 {
+    using enum EventCategoryCode;
     switch (categoryCode) {
-    case EventCategoryCode::CAT_TOURNAMENT_PLAYED:
+    case CAT_TOURNAMENT_PLAYED:
         cellBg = QColor(QStringLiteral("#2c4a39"));
         textColor = QColor(QStringLiteral("#a8f0c3"));
         break;
-    case EventCategoryCode::CAT_TOURNAMENT_UNPLAYED:
+    case CAT_TOURNAMENT_UNPLAYED:
         cellBg = QColor(QStringLiteral("#4d374e"));
         textColor = QColor(QStringLiteral("#f2c9f5"));
         break;
-    case EventCategoryCode::CAT_STANDALONE_UNPLAYED:
+    case CAT_STANDALONE_UNPLAYED:
         cellBg = QColor(QStringLiteral("#544024"));
         textColor = QColor(QStringLiteral("#ffe0a3"));
         break;
-    case EventCategoryCode::CAT_STANDALONE_PLAYED:
+    case CAT_STANDALONE_PLAYED:
     default:
         cellBg = QColor(QStringLiteral("#5c2730"));
         textColor = QColor(QStringLiteral("#ffc4cc"));
@@ -471,11 +485,12 @@ QWidget *buildCalendarTab(
 
     auto *kindCombo = makeOwned<QComboBox>(page);
     kindCombo->setObjectName(QStringLiteral("calendarKindCombo"));
-    kindCombo->addItem(QStringLiteral("Все события"), static_cast<int>(EventCategoryCode::CAT_ALL));
-    kindCombo->addItem(categoryLabelText(EventCategoryCode::CAT_TOURNAMENT_PLAYED), static_cast<int>(EventCategoryCode::CAT_TOURNAMENT_PLAYED));
-    kindCombo->addItem(categoryLabelText(EventCategoryCode::CAT_TOURNAMENT_UNPLAYED), static_cast<int>(EventCategoryCode::CAT_TOURNAMENT_UNPLAYED));
-    kindCombo->addItem(categoryLabelText(EventCategoryCode::CAT_STANDALONE_UNPLAYED), static_cast<int>(EventCategoryCode::CAT_STANDALONE_UNPLAYED));
-    kindCombo->addItem(categoryLabelText(EventCategoryCode::CAT_STANDALONE_PLAYED), static_cast<int>(EventCategoryCode::CAT_STANDALONE_PLAYED));
+    using enum EventCategoryCode;
+    kindCombo->addItem(QStringLiteral("Все события"), toUnderlying(CAT_ALL));
+    kindCombo->addItem(categoryLabelText(CAT_TOURNAMENT_PLAYED), toUnderlying(CAT_TOURNAMENT_PLAYED));
+    kindCombo->addItem(categoryLabelText(CAT_TOURNAMENT_UNPLAYED), toUnderlying(CAT_TOURNAMENT_UNPLAYED));
+    kindCombo->addItem(categoryLabelText(CAT_STANDALONE_UNPLAYED), toUnderlying(CAT_STANDALONE_UNPLAYED));
+    kindCombo->addItem(categoryLabelText(CAT_STANDALONE_PLAYED), toUnderlying(CAT_STANDALONE_PLAYED));
     kindCombo->setStyleSheet(QStringLiteral("padding: 3px 8px; min-height: 22px; font-size: 12px;"));
 
     auto *memberCombo = makeOwned<QComboBox>(page);
@@ -528,10 +543,10 @@ QWidget *buildCalendarTab(
         legendBar->addWidget(lbl);
     };
 
-    addLegendItem(EventCategoryCode::CAT_TOURNAMENT_PLAYED);
-    addLegendItem(EventCategoryCode::CAT_TOURNAMENT_UNPLAYED);
-    addLegendItem(EventCategoryCode::CAT_STANDALONE_UNPLAYED);
-    addLegendItem(EventCategoryCode::CAT_STANDALONE_PLAYED);
+    addLegendItem(CAT_TOURNAMENT_PLAYED);
+    addLegendItem(CAT_TOURNAMENT_UNPLAYED);
+    addLegendItem(CAT_STANDALONE_UNPLAYED);
+    addLegendItem(CAT_STANDALONE_PLAYED);
     legendBar->addStretch();
     rootLayout->addLayout(legendBar);
 
