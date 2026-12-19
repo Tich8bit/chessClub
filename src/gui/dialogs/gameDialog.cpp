@@ -63,7 +63,7 @@ bool askRuConfirm(QWidget *parent,
     box.setWindowTitle(title);
     box.setText(text);
     box.setIcon(QMessageBox::Question);
-    auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
+    const auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
     auto *noBtn = box.addButton(noText, QMessageBox::RejectRole);
     box.setDefaultButton(noBtn);
     box.exec();
@@ -691,8 +691,8 @@ void GameDialog::resign()
     }
 
     const bool whiteResigns = _game->whiteToMove();
-    const QString who = whiteResigns ? QStringLiteral("белые") : QStringLiteral("чёрные");
-    if (!askRuConfirm(
+    if (const QString who = whiteResigns ? QStringLiteral("белые") : QStringLiteral("чёрные");
+        !askRuConfirm(
             this,
             QStringLiteral("Сдача"),
             QStringLiteral("Сдать партию (%1)?\nЭто зачтётся как поражение.").arg(who))) {

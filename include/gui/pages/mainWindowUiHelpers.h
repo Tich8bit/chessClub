@@ -1,7 +1,10 @@
-﻿#pragma once
+#pragma once
 
 #include <QHeaderView>
 #include <QIcon>
+#include <QPainter>
+#include <QRect>
+#include <QSize>
 #include <QString>
 #include <QTableWidgetItem>
 #include <QVector>
@@ -41,6 +44,7 @@ QIcon winBadgeIcon();
 QIcon drawBadgeIcon();
 QIcon lossBadgeIcon();
 void useCenteredHeaderIcons(QHeaderView *header, const QSize &iconSize = QSize(16, 16));
+void paintCenteredHeaderSection(const QHeaderView *header, QPainter *painter, const QRect &rect, int logicalIndex);
 
 template <typename TableLike>
 void configureFixedTable(TableLike *table, const QVector<int> &widths)

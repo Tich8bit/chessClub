@@ -64,50 +64,50 @@ QIcon makeBadgeIcon(const QColor &bgColor, int mode)
     return QIcon(pixmap);
 }
 
-class CenteredIconHeaderView final : public QHeaderView {
+// Composition instead of subclassing QHeaderView keeps inheritance depth within Sonar's limit (<= 5).
+class CenteredIconHeaderPainter final {
 public:
-    CenteredIconHeaderView(Qt::Orientation orientation, QSize iconSize, QWidget *parent = nullptr)
-        : QHeaderView(orientation, parent)
+    CenteredIconHeaderPainter(const QHeaderView *header, QSize iconSize)
+        : _header(header)
         , _iconSize(iconSize)
     {
     }
 
-protected:
-    void paintSection(QPainter *painter, const QRect &rect, int logicalIndex) const override
+    void paintSection(QPainter *painter, const QRect &rect, int logicalIndex) const
     {
-        const auto *m = model();
+        const auto *m = _header ? _header->model() : nullptr;
         if (!painter || !rect.isValid() || !m) {
             return;
         }
-        if (logicalIndex < 0 || logicalIndex >= m->columnCount() || visualIndex(logicalIndex) < 0) {
+        if (logicalIndex < 0 || logicalIndex >= m->columnCount() || _header->visualIndex(logicalIndex) < 0) {
             return;
         }
 
-        const QVariant deco = m->headerData(logicalIndex, orientation(), Qt::DecorationRole);
-        const QVariant textVal = m->headerData(logicalIndex, orientation(), Qt::DisplayRole);
+        const QVariant deco = m->headerData(logicalIndex, _header->orientation(), Qt::DecorationRole);
+        const QVariant textVal = m->headerData(logicalIndex, _header->orientation(), Qt::DisplayRole);
         const QString text = textVal.toString();
-        const QIcon icon = deco.canConvert<QIcon>() ? deco.value<QIcon>() : QIcon();
+        const QIcon headerIcon = deco.canConvert<QIcon>() ? deco.value<QIcon>() : QIcon();
 
-        if (const QIcon headerIcon = deco.value<QIcon>(); headerIcon.isNull() || !text.isEmpty()) {
-            QHeaderView::paintSection(painter, rect, logicalIndex);
+        if (headerIcon.isNull() || !text.isEmpty()) {
             return;
         }
 
         QStyleOptionHeader opt;
-        initStyleOption(&opt);
+        opt.initFrom(_header);
         opt.rect = rect;
         opt.section = logicalIndex;
+        opt.orientation = _header->orientation();
         opt.text.clear();
         opt.icon = QIcon();
 
-        if (const int sortSection = sortIndicatorSection();
-            isSortIndicatorShown() && sortSection == logicalIndex && visualIndex(sortSection) >= 0) {
-            opt.sortIndicator = (sortIndicatorOrder() == Qt::AscendingOrder)
+        if (const int sortSection = _header->sortIndicatorSection();
+            _header->isSortIndicatorShown() && sortSection == logicalIndex && _header->visualIndex(sortSection) >= 0) {
+            opt.sortIndicator = (_header->sortIndicatorOrder() == Qt::AscendingOrder)
                 ? QStyleOptionHeader::SortUp
                 : QStyleOptionHeader::SortDown;
         }
 
-        style()->drawControl(QStyle::CE_Header, &opt, painter, this);
+        _header->style()->drawControl(QStyle::CE_Header, &opt, painter, _header);
 
         const int w = _iconSize.width();
         const int h = _iconSize.height();
@@ -116,10 +116,11 @@ protected:
             rect.y() + (rect.height() - h) / 2,
             w,
             h);
-        icon.paint(painter, iconRect, Qt::AlignCenter);
+        headerIcon.paint(painter, iconRect, Qt::AlignCenter);
     }
 
 private:
+    const QHeaderView *_header = nullptr;
     QSize _iconSize;
 };
 
@@ -205,17 +206,25 @@ void useCenteredHeaderIcons(QHeaderView *header, const QSize &iconSize)
     if (!header || header->orientation() != Qt::Horizontal) {
         return;
     }
-    if (dynamic_cast<CenteredIconHeaderView *>(header) != nullptr) {
-        return;
-    }
     auto *tableView = qobject_cast<QTableView *>(header->parentWidget());
     if (!tableView) {
         return;
     }
-    auto *customHeader = makeManaged<CenteredIconHeaderView>(Qt::Horizontal, iconSize, tableView);
-    customHeader->setSectionsClickable(header->sectionsClickable());
-    customHeader->setSortIndicatorShown(header->isSortIndicatorShown());
-    customHeader->setHighlightSections(header->highlightSections());
+    header->setProperty("centeredIconSize", iconSize);
+    header->viewport()->update();
+}
+
+void paintCenteredHeaderSection(const QHeaderView *header, QPainter *painter, const QRect &rect, int logicalIndex)
+{
+    if (!header) {
+        return;
+    }
+    const QSize iconSize = header->property("centeredIconSize").toSize();
+    if (!iconSize.isValid()) {
+        return;
+    }
+    const CenteredIconHeaderPainter helper(header, iconSize);
+    helper.paintSection(painter, rect, logicalIndex);
 }
 
 void applyBlueTheme()
