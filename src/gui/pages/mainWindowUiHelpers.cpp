@@ -206,8 +206,7 @@ void useCenteredHeaderIcons(QHeaderView *header, const QSize &iconSize)
     if (!header || header->orientation() != Qt::Horizontal) {
         return;
     }
-    auto *tableView = qobject_cast<QTableView *>(header->parentWidget());
-    if (!tableView) {
+    if (const auto *tableView = qobject_cast<const QTableView *>(header->parentWidget()); !tableView) {
         return;
     }
     header->setProperty("centeredIconSize", iconSize);

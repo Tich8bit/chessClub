@@ -235,9 +235,9 @@ AddTournamentDialog::AddTournamentDialog(QWidget *parent)
     layout->setContentsMargins(24, 22, 24, 22);
     layout->setSpacing(12);
     layout->addLayout(form);
-    layout->addWidget(m_roundRobinOptions);
-    layout->addWidget(m_swissOptions);
-    layout->addWidget(m_knockoutOptions);
+    layout->addWidget(m_options.roundRobinPanel);
+    layout->addWidget(m_options.swissPanel);
+    layout->addWidget(m_options.knockoutPanel);
     layout->addStretch();
     layout->addWidget(makeButtons(this, QStringLiteral("Создать")));
 
@@ -248,10 +248,10 @@ AddTournamentDialog::AddTournamentDialog(QWidget *parent)
         syncSwissRoundsConstraints();
         syncRoundRobinConstraints();
     });
-    QObject::connect(m_avoidRematches, &QCheckBox::toggled, this, [this](bool) {
+    QObject::connect(m_options.avoidRematches, &QCheckBox::toggled, this, [this](bool) {
         syncSwissRoundsConstraints();
     });
-    QObject::connect(m_alternateColors, &QCheckBox::toggled, this, [this](bool) {
+    QObject::connect(m_options.alternateColors, &QCheckBox::toggled, this, [this](bool) {
         syncRoundRobinConstraints();
     });
 
@@ -262,63 +262,63 @@ AddTournamentDialog::AddTournamentDialog(QWidget *parent)
 
 void AddTournamentDialog::buildSystemOptionWidgets()
 {
-    m_roundRobinOptions = makeOwned<QWidget>(this);
+    m_options.roundRobinPanel = makeOwned<QWidget>(this);
     auto *rrForm = makeLayout<QFormLayout>();
     configureAlignedForm(rrForm);
-    m_circlesCount = makeEditableIntSpin(m_roundRobinOptions, 1, 10, 1);
-    m_alternateColors = makeStyledCheckBox(m_roundRobinOptions, "Чередовать цвета по кругам", true);
-    m_circlesHint = makeOwned<QLabel>(m_roundRobinOptions);
-    m_circlesHint->setStyleSheet("color: #b7b2c9; font-size: 12px;");
-    addTournamentRow(rrForm, m_roundRobinOptions, "Число кругов:", m_circlesCount);
-    addTournamentRow(rrForm, m_roundRobinOptions, "", m_circlesHint);
-    addTournamentRow(rrForm, m_roundRobinOptions, "Цвета:", m_alternateColors);
-    m_roundRobinOptions->setLayout(rrForm);
+    m_options.circlesCount = makeEditableIntSpin(m_options.roundRobinPanel, 1, 10, 1);
+    m_options.alternateColors = makeStyledCheckBox(m_options.roundRobinPanel, "Чередовать цвета по кругам", true);
+    m_options.circlesHint = makeOwned<QLabel>(m_options.roundRobinPanel);
+    m_options.circlesHint->setStyleSheet("color: #b7b2c9; font-size: 12px;");
+    addTournamentRow(rrForm, m_options.roundRobinPanel, "Число кругов:", m_options.circlesCount);
+    addTournamentRow(rrForm, m_options.roundRobinPanel, "", m_options.circlesHint);
+    addTournamentRow(rrForm, m_options.roundRobinPanel, "Цвета:", m_options.alternateColors);
+    m_options.roundRobinPanel->setLayout(rrForm);
 
-    m_swissOptions = makeOwned<QWidget>(this);
+    m_options.swissPanel = makeOwned<QWidget>(this);
     auto *swForm = makeLayout<QFormLayout>();
     configureAlignedForm(swForm);
-    m_swissRounds = makeEditableIntSpin(m_swissOptions, 1, 20, 3);
-    m_avoidRematches = makeStyledCheckBox(m_swissOptions, "Избегать повторных встреч", true);
-    m_swissRoundsHint = makeOwned<QLabel>(m_swissOptions);
-    m_swissRoundsHint->setStyleSheet("color: #b7b2c9; font-size: 12px;");
-    addTournamentRow(swForm, m_swissOptions, "Число туров:", m_swissRounds);
-    addTournamentRow(swForm, m_swissOptions, "", m_swissRoundsHint);
-    addTournamentRow(swForm, m_swissOptions, "Повторы:", m_avoidRematches);
-    m_swissOptions->setLayout(swForm);
+    m_options.swissRounds = makeEditableIntSpin(m_options.swissPanel, 1, 20, 3);
+    m_options.avoidRematches = makeStyledCheckBox(m_options.swissPanel, "Избегать повторных встреч", true);
+    m_options.swissRoundsHint = makeOwned<QLabel>(m_options.swissPanel);
+    m_options.swissRoundsHint->setStyleSheet("color: #b7b2c9; font-size: 12px;");
+    addTournamentRow(swForm, m_options.swissPanel, "Число туров:", m_options.swissRounds);
+    addTournamentRow(swForm, m_options.swissPanel, "", m_options.swissRoundsHint);
+    addTournamentRow(swForm, m_options.swissPanel, "Повторы:", m_options.avoidRematches);
+    m_options.swissPanel->setLayout(swForm);
 
-    m_knockoutOptions = makeOwned<QWidget>(this);
+    m_options.knockoutPanel = makeOwned<QWidget>(this);
     auto *koForm = makeLayout<QFormLayout>();
     configureAlignedForm(koForm);
-    m_thirdPlaceMatch = makeStyledCheckBox(m_knockoutOptions, "Матч за третье место", false);
-    addTournamentRow(koForm, m_knockoutOptions, "Финал:", m_thirdPlaceMatch);
-    m_knockoutOptions->setLayout(koForm);
+    m_options.thirdPlaceMatch = makeStyledCheckBox(m_options.knockoutPanel, "Матч за третье место", false);
+    addTournamentRow(koForm, m_options.knockoutPanel, "Финал:", m_options.thirdPlaceMatch);
+    m_options.knockoutPanel->setLayout(koForm);
 }
 
 void AddTournamentDialog::syncSwissRoundsConstraints()
 {
-    if (!m_swissRounds || !m_maxPlayers || !m_avoidRematches) {
+    if (!m_options.swissRounds || !m_maxPlayers || !m_options.avoidRematches) {
         return;
     }
 
     const int players = m_maxPlayers->value();
-    const bool noRematches = m_avoidRematches->isChecked();
+    const bool noRematches = m_options.avoidRematches->isChecked();
     const int maxUnique = maxNonRepeatingSwissRounds(players);
 
     if (noRematches) {
-        m_swissRounds->setRange(1, maxUnique);
-        if (m_swissRounds->value() > maxUnique) {
-            m_swissRounds->setValue(maxUnique);
+        m_options.swissRounds->setRange(1, maxUnique);
+        if (m_options.swissRounds->value() > maxUnique) {
+            m_options.swissRounds->setValue(maxUnique);
         }
-        if (m_swissRoundsHint) {
-            m_swissRoundsHint->setText(
+        if (m_options.swissRoundsHint) {
+            m_options.swissRoundsHint->setText(
                 QStringLiteral("Без повторов для %1 игроков доступно до %2 туров")
                     .arg(players)
                     .arg(maxUnique));
         }
     } else {
-        m_swissRounds->setRange(1, 30);
-        if (m_swissRoundsHint) {
-            m_swissRoundsHint->setText(
+        m_options.swissRounds->setRange(1, 30);
+        if (m_options.swissRoundsHint) {
+            m_options.swissRoundsHint->setText(
                 QStringLiteral("Повторные встречи разрешены (без повторов: до %1 туров)")
                     .arg(maxUnique));
         }
@@ -327,29 +327,29 @@ void AddTournamentDialog::syncSwissRoundsConstraints()
 
 void AddTournamentDialog::syncRoundRobinConstraints()
 {
-    if (!m_circlesCount || !m_maxPlayers || !m_alternateColors) {
+    if (!m_options.circlesCount || !m_maxPlayers || !m_options.alternateColors) {
         return;
     }
 
     const int players = m_maxPlayers->value();
-    const bool altColors = m_alternateColors->isChecked();
+    const bool altColors = m_options.alternateColors->isChecked();
 
     if (!altColors) {
         constexpr int maxWithoutColorSwap = 2;
-        m_circlesCount->setRange(1, maxWithoutColorSwap);
-        if (m_circlesCount->value() > maxWithoutColorSwap) {
-            m_circlesCount->setValue(maxWithoutColorSwap);
+        m_options.circlesCount->setRange(1, maxWithoutColorSwap);
+        if (m_options.circlesCount->value() > maxWithoutColorSwap) {
+            m_options.circlesCount->setValue(maxWithoutColorSwap);
         }
-        if (m_circlesHint) {
-            m_circlesHint->setText(
+        if (m_options.circlesHint) {
+            m_options.circlesHint->setText(
                 QStringLiteral("Без чередования цветов доступно до %1 кругов (для %2 игроков)")
                     .arg(maxWithoutColorSwap)
                     .arg(players));
         }
     } else {
-        m_circlesCount->setRange(1, 10);
-        if (m_circlesHint) {
-            m_circlesHint->setText(
+        m_options.circlesCount->setRange(1, 10);
+        if (m_options.circlesHint) {
+            m_options.circlesHint->setText(
                 QStringLiteral("Чередование цветов включено для %1 игроков — лимита кругов нет")
                     .arg(players));
         }
@@ -358,14 +358,14 @@ void AddTournamentDialog::syncRoundRobinConstraints()
 
 void AddTournamentDialog::updateSystemOptionsVisibility(int systemIndex)
 {
-    if (m_roundRobinOptions) {
-        m_roundRobinOptions->setVisible(systemIndex == 0);
+    if (m_options.roundRobinPanel) {
+        m_options.roundRobinPanel->setVisible(systemIndex == 0);
     }
-    if (m_swissOptions) {
-        m_swissOptions->setVisible(systemIndex == 1);
+    if (m_options.swissPanel) {
+        m_options.swissPanel->setVisible(systemIndex == 1);
     }
-    if (m_knockoutOptions) {
-        m_knockoutOptions->setVisible(systemIndex == 2);
+    if (m_options.knockoutPanel) {
+        m_options.knockoutPanel->setVisible(systemIndex == 2);
     }
 }
 
@@ -376,16 +376,16 @@ void AddTournamentDialog::accept()
         return;
     }
 
-    m_titleVal = m_title->text().trimmed();
-    m_timeControlVal = m_timeControl->currentIndex();
-    m_systemVal = m_system->currentIndex();
-    m_maxPlayersVal = m_maxPlayers->value();
+    m_values.title = m_title->text().trimmed();
+    m_values.timeControl = m_timeControl->currentIndex();
+    m_values.system = m_system->currentIndex();
+    m_values.maxPlayers = m_maxPlayers->value();
 
-    m_circlesCountVal = m_circlesCount ? m_circlesCount->value() : 1;
-    m_alternateColorsVal = m_alternateColors ? m_alternateColors->isChecked() : true;
-    m_swissRoundsVal = m_swissRounds ? m_swissRounds->value() : 5;
-    m_avoidRematchesVal = m_avoidRematches ? m_avoidRematches->isChecked() : true;
-    m_hasThirdPlaceMatchVal = m_thirdPlaceMatch ? m_thirdPlaceMatch->isChecked() : false;
+    m_values.circlesCount = m_options.circlesCount ? m_options.circlesCount->value() : 1;
+    m_values.alternateColors = m_options.alternateColors ? m_options.alternateColors->isChecked() : true;
+    m_values.swissRounds = m_options.swissRounds ? m_options.swissRounds->value() : 5;
+    m_values.avoidRematches = m_options.avoidRematches ? m_options.avoidRematches->isChecked() : true;
+    m_values.hasThirdPlaceMatch = m_options.thirdPlaceMatch ? m_options.thirdPlaceMatch->isChecked() : false;
 
     QDialog::accept();
 }
