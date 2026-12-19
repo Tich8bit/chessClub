@@ -341,8 +341,6 @@ bool isSlotCandidateAvailable(const chessClub &club,
 {
     const QDate d = cursor.date();
     const QTime t = cursor.time();
-    const auto startMin = t.hour() * 60 + t.minute();
-
 
     const auto startEpoch = ScheduleValidator::toLocalEpoch(
         d.year(), d.month(), d.day(), t.hour(), t.minute(), 0);
@@ -921,29 +919,35 @@ QString classifyKnockoutRole(const std::shared_ptr<Tournament> &tournament,
     return {};
 }
 
+struct BracketStageArgs {
+    int tournamentId = -1;
+    int roundIndex = 0;
+    bool isCurrentStage = false;
+    int initialSlots = 0;
+    bool hasThirdPlace = false;
+};
+
 QWidget *buildBracketStageColumn(MainWindow &window,
                                  QDialog &dialog,
                                  QWidget *canvas,
                                  const std::shared_ptr<Tournament> &tournament,
-                                 int tournamentId,
                                  const QVector<std::shared_ptr<Match>> &stageMatches,
-                                 int rIdx,
-                                 bool isCurrentStage,
-                                 int initialSlots,
-                                 bool hasThirdPlace)
+                                 const BracketStageArgs &args)
 {
-    int slotsForRound = initialSlots;
-    for (int i = 0; i < std::max(0, rIdx) && slotsForRound > 1; ++i) {
+    int slotsForRound = args.initialSlots;
+    int remainingSteps = std::max(0, args.roundIndex);
+    while (remainingSteps > 0 && slotsForRound > 1) {
         slotsForRound = std::max(1, slotsForRound / 2);
+        --remainingSteps;
     }
 
     const bool isKnockout = isKnockoutTournamentObj(tournament);
-    const bool isFinalSlotStage = isKnockout && hasThirdPlace && (slotsForRound == 1);
+    const bool isFinalSlotStage = isKnockout && args.hasThirdPlace && (slotsForRound == 1);
     const bool isFinalStageWithBronze = isFinalSlotStage && (stageMatches.size() >= 2);
 
     const QString stageName = isFinalStageWithBronze
         ? QStringLiteral("Финал и матч за 3-е место")
-        : resolveStageTitle(tournament, rIdx, static_cast<int>(stageMatches.size()));
+        : resolveStageTitle(tournament, args.roundIndex, static_cast<int>(stageMatches.size()));
 
     auto *colWidget = makeOwned<QWidget>(canvas);
     colWidget->setFixedWidth(316);
@@ -955,13 +959,13 @@ QWidget *buildBracketStageColumn(MainWindow &window,
     colLayout->addWidget(makeOwned<QLabel>(colWidget,
         QStringLiteral("<span style='font-size:15px; font-weight:700; color:#f2f1f7;'>%1%2</span>")
             .arg(stageName)
-            .arg(isCurrentStage ? QStringLiteral(" · текущий") : QString())));
+            .arg(args.isCurrentStage ? QStringLiteral(" · текущий") : QString())));
 
     for (qsizetype mIdx = 0; mIdx < stageMatches.size(); ++mIdx) {
         const QString roleLabel = classifyKnockoutRole(
-            tournament, stageMatches, mIdx, hasThirdPlace, isFinalSlotStage);
+            tournament, stageMatches, mIdx, args.hasThirdPlace, isFinalSlotStage);
         colLayout->addWidget(makeOwned<MatchBracketCard>(
-            colWidget, window, dialog, tournamentId, stageMatches[mIdx], stageName, roleLabel));
+            colWidget, window, dialog, args.tournamentId, stageMatches[mIdx], stageName, roleLabel));
     }
 
     colLayout->addStretch();
@@ -1003,9 +1007,11 @@ void populateBracketView(MainWindow &window,
 
     for (auto rIdx = 0; rIdx < totalStages; ++rIdx) {
         const bool isCurrentStage = !completed && (rIdx == totalStages - 1);
+        const BracketStageArgs stageArgs{
+            tournamentId, rIdx, isCurrentStage, initialSlots, hasThirdPlace
+        };
         columnsLayout->addWidget(buildBracketStageColumn(
-            window, dialog, canvas, tournament, tournamentId,
-            stages[rIdx], rIdx, isCurrentStage, initialSlots, hasThirdPlace));
+            window, dialog, canvas, tournament, stages[rIdx], stageArgs));
     }
     columnsLayout->addStretch();
     syncBracketCanvasSize(canvas, columnsLayout);
@@ -1250,8 +1256,7 @@ bool isTimeSlotAvailableForMatchReschedule(const chessClub &club,
     }
 
     const int durationMin = ScheduleValidator::estimatedMatchDurationMin(control);
-    const QDateTime chosenDt(date, time);
-    if (chosenDt < QDateTime::currentDateTime().addSecs(-60)) {
+    if (const QDateTime chosenDt(date, time); chosenDt < QDateTime::currentDateTime().addSecs(-60)) {
         outError = QStringLiteral("Нельзя перенести партию на прошедшее время.");
         return false;
     }
@@ -1272,16 +1277,16 @@ bool isTimeSlotAvailableForMatchReschedule(const chessClub &club,
 
     const auto allSlots = ScheduleValidator::collectActiveSlots(club);
     for (const auto &slot : allSlots) {
-        const bool isSelfMatchSlot = hasOld
+        if (const bool isSelfMatchSlot = hasOld
             && slot.kind == ScheduleEventKind::Match
             && slot.start == oldStart
             && slot.end == oldEnd;
-        if (isSelfMatchSlot) {
+            isSelfMatchSlot) {
             continue;
         }
 
-        const bool overlapsTime = (startEpoch < slot.end) && (endEpoch > slot.start);
-        if (!overlapsTime) {
+        if (const bool overlapsTime = (startEpoch < slot.end) && (endEpoch > slot.start);
+            !overlapsTime) {
             continue;
         }
 
@@ -1303,7 +1308,7 @@ bool isTimeSlotAvailableForMatchReschedule(const chessClub &club,
 }
 
 void changeMatchTimeAction(MainWindow &window,
-                           chessClub &club,
+                           const chessClub &club,
                            QDialog *dialog,
                            int tournamentId,
                            const std::shared_ptr<Tournament> &tournament,
@@ -1332,8 +1337,8 @@ void changeMatchTimeAction(MainWindow &window,
     QTime initialTime = alignToNextHalfHour(QDateTime::currentDateTime()).time();
     std::time_t parsedEpoch = 0;
     QDate parsedD;
-    QTime parsedT;
-    if (ScheduleValidator::parseDateTimeString(match->getDate().toString(), parsedEpoch, parsedD, parsedT)
+    if (QTime parsedT;
+        ScheduleValidator::parseDateTimeString(match->getDate().toString(), parsedEpoch, parsedD, parsedT)
         && parsedD.isValid() && parsedT.isValid()) {
         initialDate = parsedD;
         initialTime = parsedT;
@@ -1399,8 +1404,7 @@ void changeMatchTimeAction(MainWindow &window,
     });
     QObject::connect(cancelBtn, &QPushButton::clicked, &timeDlg, &QDialog::reject);
     QObject::connect(okBtn, &QPushButton::clicked, &timeDlg, [&timeDlg, &club, match, tournament, dateEdit, timeEdit]() {
-        QString err;
-        if (!isTimeSlotAvailableForMatchReschedule(
+        if (QString err; !isTimeSlotAvailableForMatchReschedule(
                 club, match, tournament->getTimeControl(), dateEdit->date(), timeEdit->time(), err)) {
             QMessageBox::warning(&timeDlg, QStringLiteral("Проверка времени"), err);
             return;
@@ -1926,7 +1930,7 @@ void enrollPlayer(MainWindow &window, chessClub &club, const QSet<int> &finished
 }
 
 void setManualTournamentMatchResult(MainWindow &window,
-                                    chessClub &club,
+                                    const chessClub &club,
                                     QWidget *parent,
                                     int tournamentId,
                                     int matchId)
