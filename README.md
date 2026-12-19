@@ -7,32 +7,44 @@
 
 Сборка GUI (PowerShell, из корня проекта):
 
-```
-& 'C:\Qt\Tools\CMake_64\bin\cmake.exe' --build build
+```powershell
+C:\Qt\Tools\CMake_64\bin\cmake.exe --build .\build --config Release --parallel
 ```
 
 Запуск:
 
-```
-.\build\gui\chessClubGui.exe
+```powershell
+.\build\Release\chessClubGui.exe
 ```
 
-Или двойным кликом по `build\gui\chessClubGui.exe` — библиотеки Qt уже разложены рядом.
-
-Если папки `build` ещё нет, сначала выполни конфигурацию из раздела «GUI на Qt 6».
+Если каталога `build` ещё нет, сначала выполните конфигурацию из раздела «GUI на Qt 6».
 
 ## Структура
 
-```
+```text
 chessClub/
-├─ CMakeLists.txt          сборка: chessCore + chessClub + gui
-├─ cppFolder/              ядро, реализация (main.cpp — точка входа консоли)
-├─ hFolder/                ядро, заголовки
-│   └─ exceptions/         иерархия исключений
-├─ gui/
-│   ├─ CMakeLists.txt
-│   ├─ cppFolder/          реализация GUI: main, mainwindow, chestablemodel, dialogs
-│   └─ hFolder/            заголовки GUI
+├─ CMakeLists.txt
+├─ include/
+│  ├─ common/
+│  ├─ exceptions/
+│  ├─ models/
+│  ├─ services/
+│  └─ gui/
+│     ├─ app/
+│     ├─ dialogs/
+│     ├─ helpers/
+│     ├─ pages/
+│     └─ widgets/
+├─ src/
+│  ├─ common/
+│  ├─ models/
+│  ├─ services/
+│  └─ gui/
+│     ├─ app/
+│     ├─ dialogs/
+│     ├─ helpers/
+│     ├─ pages/
+│     └─ widgets/
 ├─ build/                  каталог сборки (в .gitignore)
 ├─ club.txt                состояние клуба (машиночитаемое)
 ├─ journal.log             журнал действий
@@ -40,19 +52,21 @@ chessClub/
 └─ README.md
 ```
 
-Правило проекта: реализация — в `cppFolder`, заголовки — в `hFolder`, на любом уровне.
-Ядро (`cppFolder` + `hFolder`) не содержит Qt и собирается отдельно.
+Основные диалоговые модули GUI:
+- `include/gui/dialogs/dialogUiHelpers.h` и `src/gui/dialogs/dialogUiHelpers.cpp` — общие хелперы виджетов, компоновки, стилей кнопок/чекбоксов и кросс-платформенный `toUnderlying`;
+- `include/gui/dialogs/addTournamentDialog.h` и `src/gui/dialogs/addTournamentDialog.cpp` — диалог создания турнира (параметры сгруппированы в `TournamentValues` и `SystemOptionWidgets`);
+- `src/gui/pages/mainWindowUiHelpers.cpp` — отрисовка иконок заголовков таблиц через композицию (`CenteredIconHeaderPainter`).
 
 ## Сборка одной командой
 
-Конфигурация + сборка, PowerShell, из корня проекта:
+Конфигурация + сборка (PowerShell, из корня проекта, C++20 / MSVC / Qt 6):
 
-```
-& 'C:\Qt\Tools\CMake_64\bin\cmake.exe' -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/mingw_64 -DCMAKE_CXX_COMPILER=C:/Qt/Tools/mingw1310_64/bin/g++.exe -DCMAKE_MAKE_PROGRAM=C:/Qt/Tools/Ninja/ninja.exe -DCMAKE_BUILD_TYPE=Debug
-& 'C:\Qt\Tools\CMake_64\bin\cmake.exe' --build build
+```powershell
+C:\Qt\Tools\CMake_64\bin\cmake.exe -S . -B .\build
+C:\Qt\Tools\CMake_64\bin\cmake.exe --build .\build --config Release --parallel
 ```
 
-Первая строка нужна один раз (или после изменения `CMakeLists.txt`), вторая — при каждой правке кода.
+Первая команда нужна один раз (или после изменения `CMakeLists.txt`), вторая — при каждой правке кода.
 
 ## Файлы данных
 
@@ -75,57 +89,32 @@ chessClub/
 Партия вне турнира считается классической. Повторно записать результат нельзя —
 защита от двойного начисления. Вместе с рейтингом обновляются счётчики побед/ничьих/поражений.
 
-## Консольная версия
-
-Из корня проекта:
-
-```
-g++ -std=c++20 cppFolder\*.cpp -IhFolder -o chessClub.exe
-chessClub.exe
-```
-
-Стартовое меню: `1` — тестовые данные, `2` — загрузка из `club.txt`, `0` — выход.
-
-Рабочее меню:
-1. Игрок · 2. Тренер · 3. Турнир · 4. Тренировка · 5. Матч · 6. Таблица ·
-7. Сохранить · 8. Показать · 9. Удалить · 10. Запись на турнир · 11. Результат · 12. Отчёт · 0. Выход
-
-Удаление каскадное: игрок убирается из турниров, его партии удаляются.
-Снятие с турнира также удаляет партии этого игрока, чтобы он не «возвращался» в таблицу.
-
 ## GUI на Qt 6
 
-Требуется Qt 6.12 с китом MinGW 13.1, CMake и Ninja (всё есть в `C:\Qt\Tools`).
+Требуется Qt 6 (компонент `Widgets`), C++20 и CMake 3.16+.
 
 Полная последовательность с нуля:
 
+```powershell
+C:\Qt\Tools\CMake_64\bin\cmake.exe -S . -B .\build
+C:\Qt\Tools\CMake_64\bin\cmake.exe --build .\build --config Release --parallel
+.\build\Release\chessClubGui.exe
 ```
-& 'C:\Qt\Tools\CMake_64\bin\cmake.exe' -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/mingw_64 -DCMAKE_CXX_COMPILER=C:/Qt/Tools/mingw1310_64/bin/g++.exe -DCMAKE_MAKE_PROGRAM=C:/Qt/Tools/Ninja/ninja.exe -DCMAKE_BUILD_TYPE=Debug
-& 'C:\Qt\Tools\CMake_64\bin\cmake.exe' --build build
-& 'C:\Qt\6.12.0\mingw_64\bin\windeployqt.exe' '.\build\gui\chessClubGui.exe'
-.\build\gui\chessClubGui.exe
-```
-
-`windeployqt` достаточно выполнить один раз (и после смены версии Qt) — он копирует
-библиотеки рядом с `.exe`, чтобы программа запускалась двойным кликом.
-
-В Qt Creator: открыть `CMakeLists.txt`, выбрать кит «Desktop Qt 6.12.0 MinGW 64-bit», `Ctrl+R`.
 
 Возможности интерфейса:
 
-- четыре вкладки — «Игроки», «Тренеры», «Турниры», «Матчи»;
+- вкладки «Игроки», «Тренеры», «Турниры», «Матчи» и календарь;
 - сортировка кликом по заголовку столбца и фильтр по таблице;
 - добавление и удаление участников, турниров, партий (удаление каскадное);
 - запись игрока на турнир и снятие с него;
 - ввод результата партии с пересчётом Эло;
-- турнирная таблица по кнопке «Таблица»;
-- меню «Файл»: загрузить, сохранить, отчёт.
+- турнирная таблица и меню «Файл»: загрузить, сохранить, отчёт.
 
-`club.txt`, `journal.log` и `report.txt` ищутся в текущем каталоге и двумя уровнями выше,
-поэтому GUI корректно работает при запуске из `build\gui`.
+`club.txt`, `journal.log` и `report.txt` ищутся в текущем каталоге и родительских каталогах,
+поэтому GUI корректно работает при запуске из каталога сборки.
 
-## Заметки
+## Качество кода и статический анализ
 
-- Исходники в UTF-8 без BOM; консольная версия выставляет `CP_UTF8`.
-- В коде есть `#include "basefunction.h"`, а файл называется `baseFunction.h`.
-  На Windows работает, на Linux/case-sensitive ФС — нет.
+- Исходники в UTF-8 без BOM.
+- В проекте используется CMake с `AUTOMOC`, `AUTORCC` и `AUTOUIC` (`chessClubGui`).
+- При рефакторинге GUI общие элементы диалогов выносятся в `dialogUiHelpers`, а дублирование и замечания Sonar контролируются перед коммитом.
