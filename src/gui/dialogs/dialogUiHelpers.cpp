@@ -9,6 +9,63 @@
 
 #include <algorithm>
 
+namespace {
+
+constexpr const char *kAcceptButtonStyle =
+    "QPushButton {"
+    "  background-color: #7c5295;"
+    "  color: #ffffff;"
+    "  border: 1px solid #9d72b8;"
+    "  border-radius: 8px;"
+    "  padding: 0px;"
+    "  font-weight: 600;"
+    "}"
+    "QPushButton:hover {"
+    "  background-color: #8f62ab;"
+    "}"
+    "QPushButton:pressed {"
+    "  background-color: #65407b;"
+    "}";
+
+constexpr const char *kCancelButtonStyle =
+    "QPushButton {"
+    "  background-color: #3c3a4a;"
+    "  color: #e6e3f0;"
+    "  border: 1px solid #59556e;"
+    "  border-radius: 8px;"
+    "  padding: 0px;"
+    "  font-weight: 500;"
+    "}"
+    "QPushButton:hover {"
+    "  background-color: #4b485c;"
+    "}"
+    "QPushButton:pressed {"
+    "  background-color: #312f3d;"
+    "}";
+
+constexpr const char *kStyledCheckBoxStyle =
+    "QCheckBox {"
+    "  color: #f0edf7;"
+    "  spacing: 10px;"
+    "  font-size: 13px;"
+    "}"
+    "QCheckBox::indicator {"
+    "  width: 20px;"
+    "  height: 20px;"
+    "  border-radius: 5px;"
+    "  border: 2px solid #8a84a3;"
+    "  background-color: #2b2938;"
+    "}"
+    "QCheckBox::indicator:hover {"
+    "  border-color: #b58fd1;"
+    "}"
+    "QCheckBox::indicator:checked {"
+    "  border: 2px solid #c49ce0;"
+    "  background-color: #8b5cf6;"
+    "}";
+
+} // namespace
+
 namespace dialog_ui_helpers {
 
 int maxNonRepeatingSwissRounds(int playerCount)
@@ -32,40 +89,7 @@ void styleDialogButton(QPushButton *pushBtn, bool isAccept)
     pushBtn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     pushBtn->setFixedSize(btnWidth, btnHeight);
     pushBtn->setCursor(Qt::PointingHandCursor);
-
-    if (isAccept) {
-        pushBtn->setStyleSheet(
-            "QPushButton {"
-            "  background-color: #7c5295;"
-            "  color: #ffffff;"
-            "  border: 1px solid #9d72b8;"
-            "  border-radius: 8px;"
-            "  padding: 0px;"
-            "  font-weight: 600;"
-            "}"
-            "QPushButton:hover {"
-            "  background-color: #8f62ab;"
-            "}"
-            "QPushButton:pressed {"
-            "  background-color: #65407b;"
-            "}");
-    } else {
-        pushBtn->setStyleSheet(
-            "QPushButton {"
-            "  background-color: #3c3a4a;"
-            "  color: #e6e3f0;"
-            "  border: 1px solid #59556e;"
-            "  border-radius: 8px;"
-            "  padding: 0px;"
-            "  font-weight: 500;"
-            "}"
-            "QPushButton:hover {"
-            "  background-color: #4b485c;"
-            "}"
-            "QPushButton:pressed {"
-            "  background-color: #312f3d;"
-            "}");
-    }
+    pushBtn->setStyleSheet(isAccept ? kAcceptButtonStyle : kCancelButtonStyle);
 }
 
 QWidget *makeButtons(QDialog *dialog, const QString &acceptText)
@@ -115,26 +139,7 @@ QCheckBox *makeStyledCheckBox(QWidget *parent, const QString &text, bool checked
     box->setChecked(checked);
     box->setMinimumHeight(30);
     box->setCursor(Qt::PointingHandCursor);
-    box->setStyleSheet(
-        "QCheckBox {"
-        "  color: #f0edf7;"
-        "  spacing: 10px;"
-        "  font-size: 13px;"
-        "}"
-        "QCheckBox::indicator {"
-        "  width: 20px;"
-        "  height: 20px;"
-        "  border-radius: 5px;"
-        "  border: 2px solid #8a84a3;"
-        "  background-color: #2b2938;"
-        "}"
-        "QCheckBox::indicator:hover {"
-        "  border-color: #b58fd1;"
-        "}"
-        "QCheckBox::indicator:checked {"
-        "  border: 2px solid #c49ce0;"
-        "  background-color: #8b5cf6;"
-        "}");
+    box->setStyleSheet(kStyledCheckBoxStyle);
     return box;
 }
 
