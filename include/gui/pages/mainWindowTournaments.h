@@ -17,7 +17,7 @@ QStringList tournamentHeaders();
 QString tournamentStatusLabel(const chessClub *club, const QSet<int> &finishedTournaments, int tournamentId);
 void refreshTournaments(MainWindow &window, const chessClub &club, MainWindowTab &tournamentsTab, const QSet<int> &finishedTournaments);
 void addTournament(MainWindow &window, chessClub &club);
-void editTournamentTitle(MainWindow &window, chessClub &club, int tournamentId);
+void editTournamentTitle(MainWindow &window, const chessClub &club, int tournamentId);
 void finishTournament(MainWindow &window, const chessClub &club, QSet<int> &finishedTournaments, int tournamentId);
 void deleteTournament(MainWindow &window, chessClub &club, QSet<int> &finishedTournaments, int tournamentId);
 void enrollPlayer(MainWindow &window, chessClub &club, const QSet<int> &finishedTournaments, int tournamentId);

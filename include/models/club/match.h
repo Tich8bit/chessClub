@@ -18,6 +18,7 @@ public:
     std::shared_ptr<Player> getWhitePlayer() const;
     std::shared_ptr<Player> getBlackPlayer() const;
     const DateTime& getDate() const;
+    void setDate(const DateTime& date);
     MatchResult getResult() const;
     void setResult(MatchResult::Result newResult, MatchResult::Reason newReason = MatchResult::Reason::None);
 

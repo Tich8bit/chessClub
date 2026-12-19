@@ -14,6 +14,7 @@ int Match::getId() const { return _id; }
 std::shared_ptr<Player> Match::getWhitePlayer() const { return _whitePlayer; }
 std::shared_ptr<Player> Match::getBlackPlayer() const { return _blackPlayer; }
 const DateTime& Match::getDate() const { return _date; }
+void Match::setDate(const DateTime& date) { _date = date; }
 MatchResult Match::getResult() const { return _result; }
 void Match::setResult(MatchResult::Result newResult, MatchResult::Reason newReason) {
     _result.setResult(newResult, newReason);

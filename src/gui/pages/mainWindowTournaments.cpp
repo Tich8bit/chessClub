@@ -890,7 +890,6 @@ QString classifyKnockoutRole(const std::shared_ptr<Tournament> &tournament,
     const int wId = (currentMatch && currentMatch->getWhitePlayer()) ? currentMatch->getWhitePlayer()->getId() : -1;
     const int bId = (currentMatch && currentMatch->getBlackPlayer()) ? currentMatch->getBlackPlayer()->getId() : -1;
 
-    // Collect distinct unordered player pairs in order of appearance on the final stage.
     QVector<QPair<int, int>> distinctPairs;
     for (const auto &m : stageMatches) {
         const int a = (m && m->getWhitePlayer()) ? m->getWhitePlayer()->getId() : -1;
@@ -911,7 +910,6 @@ QString classifyKnockoutRole(const std::shared_ptr<Tournament> &tournament,
         return QStringLiteral("За 3-е место");
     }
 
-    // Fallback when there are only two matches and one has missing player data
     if (stageMatches.size() == 2) {
         return (mIdx == 0) ? QStringLiteral("Финал") : QStringLiteral("За 3-е место");
     }
@@ -1419,7 +1417,7 @@ void changeMatchTimeAction(MainWindow &window,
 
     const QDate d = dateEdit->date();
     const QTime t = timeEdit->time();
-    const_cast<DateTime &>(match->getDate()) = DateTime(d.day(), d.month(), d.year(), t.hour(), t.minute(), 0);
+    match->setDate(DateTime(d.day(), d.month(), d.year(), t.hour(), t.minute(), 0));
 
     window.logAction(QStringLiteral("изменено время партии ID=%1 в турнире ID=%2 на %3 %4")
                          .arg(matchId)
@@ -1703,7 +1701,7 @@ void addTournament(MainWindow &window, chessClub &club)
     }
 }
 
-void editTournamentTitle(MainWindow &window, chessClub &club, int tournamentId)
+void editTournamentTitle(MainWindow &window, const chessClub &club, int tournamentId)
 {
     if (tournamentId < 0) {
         QMessageBox::information(&window, QStringLiteral("chessClub"), QStringLiteral("Выберите турнир в таблице."));

@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -191,8 +192,8 @@ PlayerImpactSummary collectPlayerImpact(const chessClub &club,
         if (!matchInvolvesPlayer(match, playerId)) {
             continue;
         }
-        const bool alreadyListed = std::any_of(
-            impact.forfeitMatches.begin(), impact.forfeitMatches.end(),
+        const bool alreadyListed = std::ranges::any_of(
+            impact.forfeitMatches,
             [&match](const auto &entry) { return entry.first == match->getId(); });
         if (!alreadyListed) {
             impact.forfeitMatches.emplace_back(match->getId(), playerId);
@@ -218,7 +219,7 @@ bool askPlayerDeleteConfirm(QWidget *parent, int id, const PlayerImpactSummary &
     }
     box.setText(text);
 
-    auto *yesBtn = box.addButton(
+    const auto *yesBtn = box.addButton(
         impact.items.isEmpty() ? QStringLiteral("Да") : QStringLiteral("Всё равно удалить"),
         QMessageBox::AcceptRole);
     auto *noBtn = box.addButton(
@@ -418,7 +419,7 @@ void addPlayer(MainWindow &window, chessClub &club)
     }
 }
 
-void editPlayer(MainWindow &window, chessClub &club, int id)
+void editPlayer(MainWindow &window, const chessClub &club, int id)
 {
     if (id < 0) {
         QMessageBox::information(&window, QStringLiteral("chessClub"), QStringLiteral("Выберите игрока в таблице."));
@@ -473,8 +474,13 @@ void editPlayer(MainWindow &window, chessClub &club, int id)
     QObject::connect(cancelBtn, &QPushButton::clicked, &dialog, &QDialog::reject);
     QObject::connect(saveBtn, &QPushButton::clicked, &dialog, [&dialog, lastNameEdit, firstNameEdit]() {
         const QString last = lastNameEdit->text().trimmed();
-        const QString first = firstNameEdit->text().trimmed();
-        if (last.isEmpty() || first.isEmpty()) {
+        if (last.isEmpty()) {
+            QMessageBox::warning(&dialog,
+                                 QStringLiteral("Проверка данных"),
+                                 QStringLiteral("Фамилия и имя не должны быть пустыми."));
+            return;
+        }
+        if (const QString first = firstNameEdit->text().trimmed(); first.isEmpty()) {
             QMessageBox::warning(&dialog,
                                  QStringLiteral("Проверка данных"),
                                  QStringLiteral("Фамилия и имя не должны быть пустыми."));
