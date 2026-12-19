@@ -1,4 +1,4 @@
-﻿#include "mainWindowUiHelpers.h"
+#include "mainWindowUiHelpers.h"
 
 #include <QAbstractSpinBox>
 #include <QApplication>
@@ -75,7 +75,7 @@ public:
 protected:
     void paintSection(QPainter *painter, const QRect &rect, int logicalIndex) const override
     {
-        auto *m = model();
+        const auto *m = model();
         if (!painter || !rect.isValid() || !m) {
             return;
         }
@@ -88,7 +88,7 @@ protected:
         const QString text = textVal.toString();
         const QIcon icon = deco.canConvert<QIcon>() ? deco.value<QIcon>() : QIcon();
 
-        const QIcon headerIcon = deco.value<QIcon>(); if (headerIcon.isNull() || !text.isEmpty()) {
+        if (const QIcon headerIcon = deco.value<QIcon>(); headerIcon.isNull() || !text.isEmpty()) {
             QHeaderView::paintSection(painter, rect, logicalIndex);
             return;
         }
@@ -100,8 +100,8 @@ protected:
         opt.text.clear();
         opt.icon = QIcon();
 
-        const int sortSection = sortIndicatorSection();
-        if (isSortIndicatorShown() && sortSection == logicalIndex && visualIndex(sortSection) >= 0) {
+        if (const int sortSection = sortIndicatorSection();
+            isSortIndicatorShown() && sortSection == logicalIndex && visualIndex(sortSection) >= 0) {
             opt.sortIndicator = (sortIndicatorOrder() == Qt::AscendingOrder)
                 ? QStyleOptionHeader::SortUp
                 : QStyleOptionHeader::SortDown;
@@ -216,7 +216,6 @@ void useCenteredHeaderIcons(QHeaderView *header, const QSize &iconSize)
     customHeader->setSectionsClickable(header->sectionsClickable());
     customHeader->setSortIndicatorShown(header->isSortIndicatorShown());
     customHeader->setHighlightSections(header->highlightSections());
-    // tableView->setHorizontalHeader(customHeader);
 }
 
 void applyBlueTheme()
@@ -377,4 +376,4 @@ QStatusBar {
     }
 }
 
-} 
+}

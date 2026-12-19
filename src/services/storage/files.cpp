@@ -30,7 +30,11 @@ namespace {
 template <typename Enum>
 constexpr auto toUnderlying(Enum value) noexcept
 {
+#if defined(__cpp_lib_to_underlying) && __cpp_lib_to_underlying >= 202102L
+    return std::to_underlying(value);
+#else
     return static_cast<std::underlying_type_t<Enum>>(value);
+#endif
 }
 
 std::string formatMatchContext(int prevMatchId)
@@ -376,8 +380,7 @@ void StorageManager::loadEloSection(std::ifstream& ifs, const std::string& filen
 {
     tournament_draw::clearEloHistory();
 
-    std::string eloMarker;
-    if (!(ifs >> eloMarker) || eloMarker != ELO_HEADER) {
+    if (std::string eloMarker; !(ifs >> eloMarker) || eloMarker != ELO_HEADER) {
         loadEloHistory(filename);
         return;
     }

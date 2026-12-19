@@ -30,6 +30,7 @@
 #include <ctime>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 #include "chesTableModel.h"
@@ -48,6 +49,16 @@
 #include "tournamentDraw.h"
 
 namespace {
+
+template <typename Enum>
+constexpr auto toUnderlying(Enum value) noexcept
+{
+#if defined(__cpp_lib_to_underlying) && __cpp_lib_to_underlying >= 202102L
+    return std::to_underlying(value);
+#else
+    return static_cast<std::underlying_type_t<Enum>>(value);
+#endif
+}
 
 using main_window_ui::configureFixedTable;
 using main_window_ui::isMatchInPast;
@@ -520,9 +531,9 @@ void addMatch(MainWindow &win,
     auto *form = makeManaged<QFormLayout>();
 
     auto *controlCombo = makeOwned<QComboBox>(&dialog);
-    controlCombo->addItem(QStringLiteral("Блиц (3:00)"), static_cast<int>(Tournament::TimeControl::Blitz));
-    controlCombo->addItem(QStringLiteral("Рапид (10:00)"), static_cast<int>(Tournament::TimeControl::Rapid));
-    controlCombo->addItem(QStringLiteral("Классика (30:00)"), static_cast<int>(Tournament::TimeControl::Classic));
+    controlCombo->addItem(QStringLiteral("Блиц (3:00)"), toUnderlying(Tournament::TimeControl::Blitz));
+    controlCombo->addItem(QStringLiteral("Рапид (10:00)"), toUnderlying(Tournament::TimeControl::Rapid));
+    controlCombo->addItem(QStringLiteral("Классика (30:00)"), toUnderlying(Tournament::TimeControl::Classic));
     controlCombo->setCurrentIndex(1);
     const QDateTime initialDt = defaultUpcomingMatchDateTime();
     const QDate today = QDate::currentDate();

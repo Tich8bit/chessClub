@@ -10,8 +10,7 @@ class ResultDialog : public QDialog
 public:
     explicit ResultDialog(QWidget *parent = nullptr);
 
-    int result() const noexcept;
-    int resultCode() const noexcept { return result(); }
+    int resultCode() const noexcept;
     int reason() const noexcept;
 
     void accept() override;

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <format>
 #include <type_traits>
+#include <utility>
 
 #include "chessClub.h"
 #include "chessGame.h"
@@ -17,8 +18,11 @@ namespace {
 template <typename Enum>
 constexpr auto toUnderlying(Enum value) noexcept
 {
-    using Underlying = typename std::underlying_type<Enum>::type;
-    return static_cast<Underlying>(value);
+#if defined(__cpp_lib_to_underlying) && __cpp_lib_to_underlying >= 202102L
+    return std::to_underlying(value);
+#else
+    return static_cast<std::underlying_type_t<Enum>>(value);
+#endif
 }
 
 std::time_t makeLocalTimeT(int year, int month, int day, int hour, int minute, int second)

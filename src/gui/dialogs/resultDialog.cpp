@@ -262,7 +262,7 @@ void ResultDialog::syncFromWidgets()
     }
 }
 
-int ResultDialog::result() const noexcept
+int ResultDialog::resultCode() const noexcept
 {
     if (m_result && m_result->currentData().isValid()) {
         return m_result->currentData().toInt();
