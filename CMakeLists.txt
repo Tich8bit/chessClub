@@ -53,6 +53,7 @@ set(GUI_SOURCES
     ${SRC_DIR}/gui/dialogs/addPlayerDialog.cpp
     ${SRC_DIR}/gui/dialogs/addTournamentDialog.cpp
     ${SRC_DIR}/gui/dialogs/createMatchDialog.cpp
+    ${SRC_DIR}/gui/dialogs/dialogUiHelpers.cpp
     ${SRC_DIR}/gui/dialogs/gamedialog.cpp
     ${SRC_DIR}/gui/dialogs/gameDialogHelpers.cpp
     ${SRC_DIR}/gui/dialogs/gameDialogReplay.cpp
@@ -79,6 +80,7 @@ set(GUI_HEADERS
     ${INC_DIR}/gui/dialogs/addPlayerDialog.h
     ${INC_DIR}/gui/dialogs/addTournamentDialog.h
     ${INC_DIR}/gui/dialogs/createMatchDialog.h
+    ${INC_DIR}/gui/dialogs/dialogUiHelpers.h
     ${INC_DIR}/gui/dialogs/gamedialog.h
     ${INC_DIR}/gui/dialogs/gameDialogHelpers.h
     ${INC_DIR}/gui/dialogs/gameDialogReplay.h
