@@ -1929,7 +1929,7 @@ void setManualTournamentMatchResult(MainWindow &window,
         return;
     }
 
-    const auto res = static_cast<MatchResult::Result>(resDlg.result());
+    const auto res = static_cast<MatchResult::Result>(resDlg.resultCode());
     const auto reason = static_cast<MatchResult::Reason>(resDlg.reason());
     if (res == MatchResult::Result::NotPlayed) {
         return;
