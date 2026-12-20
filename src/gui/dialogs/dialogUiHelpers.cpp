@@ -4,6 +4,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSpinBox>
 
@@ -175,6 +176,39 @@ void addFormRow(QFormLayout *form, QWidget *parent, const QString &labelText, QW
     }
 
     form->addRow(label, field);
+}
+
+bool askRuConfirm(QWidget *parent,
+                  const QString &title,
+                  const QString &text,
+                  const QString &yesText,
+                  const QString &noText,
+                  bool defaultToNo)
+{
+    QMessageBox box(parent);
+    box.setWindowTitle(title);
+    box.setText(text);
+    box.setIcon(QMessageBox::Question);
+    auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
+    auto *noBtn = box.addButton(noText, QMessageBox::RejectRole);
+    box.setDefaultButton(defaultToNo ? noBtn : yesBtn);
+    box.exec();
+    return box.clickedButton() == yesBtn;
+}
+
+QString extractReasonText(const QString &reasonRaw, const QString &detailed)
+{
+    QString reason = reasonRaw.trimmed();
+    if (!reason.isEmpty()) {
+        return reason;
+    }
+    const QString trimmedDetailed = detailed.trimmed();
+    if (const int openIdx = trimmedDetailed.indexOf('('); openIdx >= 0) {
+        if (const int closeIdx = trimmedDetailed.lastIndexOf(')'); closeIdx > openIdx + 1) {
+            reason = trimmedDetailed.mid(openIdx + 1, closeIdx - openIdx - 1).trimmed();
+        }
+    }
+    return reason.isEmpty() ? QStringLiteral("мат") : reason;
 }
 
 } // namespace dialog_ui_helpers

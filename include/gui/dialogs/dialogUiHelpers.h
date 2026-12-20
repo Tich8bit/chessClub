@@ -30,15 +30,13 @@ constexpr std::underlying_type_t<Enum> toUnderlying(Enum value) noexcept
 template <typename T, typename Parent, typename... Args>
 T *makeOwned(Parent *parent, Args &&...args)
 {
-    auto ptr = std::make_unique<T>(std::forward<Args>(args)..., parent);
-    return ptr.release();
+    return std::make_unique<T>(std::forward<Args>(args)..., parent).release();
 }
 
 template <typename T, typename... Args>
 T *makeLayout(Args &&...args)
 {
-    auto ptr = std::make_unique<T>(std::forward<Args>(args)...);
-    return ptr.release();
+    return std::make_unique<T>(std::forward<Args>(args)...).release();
 }
 
 int maxNonRepeatingSwissRounds(int playerCount);
@@ -48,5 +46,15 @@ QSpinBox *makeEditableIntSpin(QWidget *parent, int minVal, int maxVal, int value
 QCheckBox *makeStyledCheckBox(QWidget *parent, const QString &text, bool checked);
 void configureAlignedForm(QFormLayout *form);
 void addFormRow(QFormLayout *form, QWidget *parent, const QString &labelText, QWidget *field);
+
+// Common UI helpers extracted to eliminate duplication across pages and dialogs
+bool askRuConfirm(QWidget *parent,
+                  const QString &title,
+                  const QString &text,
+                  const QString &yesText = QStringLiteral("Да"),
+                  const QString &noText = QStringLiteral("Нет"),
+                  bool defaultToNo = false);
+
+QString extractReasonText(const QString &reasonRaw, const QString &detailed);
 
 } // namespace dialog_ui_helpers

@@ -30,12 +30,12 @@
 #include <ctime>
 #include <memory>
 #include <string>
-#include <type_traits>
 #include <utility>
 
 #include "chesTableModel.h"
 #include "chessClub.h"
 #include "clubMatchService.h"
+#include "dialogUiHelpers.h"
 #include "exceptions/exception.h"
 #include "gameDialog.h"
 #include "mainWindowUiHelpers.h"
@@ -50,16 +50,9 @@
 
 namespace {
 
-template <typename Enum>
-constexpr auto toUnderlying(Enum value) noexcept
-{
-#if defined(__cpp_lib_to_underlying) && __cpp_lib_to_underlying >= 202102L
-    return std::to_underlying(value);
-#else
-    return static_cast<std::underlying_type_t<Enum>>(value);
-#endif
-}
-
+using dialog_ui_helpers::askRuConfirm;
+using dialog_ui_helpers::extractReasonText;
+using dialog_ui_helpers::toUnderlying;
 using main_window_ui::configureFixedTable;
 using main_window_ui::isMatchInPast;
 using main_window_ui::makeManaged;
@@ -112,23 +105,6 @@ bool isDateTimeInPast(const QDate &dateVal, const QTime &timeVal)
     }
     const QDateTime chosen(dateVal, QTime(timeVal.hour(), timeVal.minute(), 0));
     return chosen < normalizedCurrentMinute();
-}
-
-bool askRuConfirm(QWidget *parent,
-                  const QString &title,
-                  const QString &text,
-                  const QString &yesText = QStringLiteral("Да"),
-                  const QString &noText = QStringLiteral("Нет"))
-{
-    QMessageBox box(parent);
-    box.setWindowTitle(title);
-    box.setText(text);
-    box.setIcon(QMessageBox::Question);
-    auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
-    box.addButton(noText, QMessageBox::RejectRole);
-    box.setDefaultButton(yesBtn);
-    box.exec();
-    return box.clickedButton() == yesBtn;
 }
 
 int selectedMatchId(const MainWindowTab &tab)
@@ -273,22 +249,15 @@ void applyEloIfTournamentFinished(const MainWindow &win,
     }
 }
 
-QString extractReasonText(const MatchResult &res)
+QString matchReasonLabel(const Match &match)
 {
+    const MatchResult &res = match.getResult();
     if (!res.isPlayed()) {
         return QStringLiteral("—");
     }
-    QString reason = QString::fromStdString(res.reasonToString()).trimmed();
-    if (!reason.isEmpty()) {
-        return reason;
-    }
-    const QString detailed = QString::fromStdString(res.toDetailedString()).trimmed();
-    if (const int openIdx = detailed.indexOf('('); openIdx >= 0) {
-        if (const int closeIdx = detailed.lastIndexOf(')'); closeIdx > openIdx + 1) {
-            reason = detailed.mid(openIdx + 1, closeIdx - openIdx - 1).trimmed();
-        }
-    }
-    return reason.isEmpty() ? QStringLiteral("мат") : reason;
+    return extractReasonText(
+        QString::fromStdString(res.reasonToString()),
+        QString::fromStdString(res.toDetailedString()));
 }
 
 QString matchResultLabel(const Match &match)
@@ -307,11 +276,6 @@ QString matchResultLabel(const Match &match)
         return detailed.isEmpty() ? QStringLiteral("завершена") : detailed;
     }
     }
-}
-
-QString matchReasonLabel(const Match &match)
-{
-    return match.getResult().isPlayed() ? extractReasonText(match.getResult()) : QStringLiteral("—");
 }
 
 QString matchStatusLabel(const Match &match)

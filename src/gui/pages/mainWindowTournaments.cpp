@@ -50,6 +50,7 @@
 #include "addPlayerDialog.h"
 #include "addTournamentDialog.h"
 #include "createMatchDialog.h"
+#include "dialogUiHelpers.h"
 #include "resultDialog.h"
 #include "exceptions/exception.h"
 #include "gameDialog.h"
@@ -65,6 +66,8 @@
 
 namespace {
 
+using dialog_ui_helpers::askRuConfirm;
+using dialog_ui_helpers::extractReasonText;
 using main_window_ui::configureFixedTable;
 using main_window_ui::isMatchInPast;
 using main_window_ui::makeCenteredTableItem;
@@ -112,23 +115,6 @@ std::time_t currentEpochSeconds()
     return system_clock::to_time_t(system_clock::now());
 }
 
-bool askRuConfirm(QWidget *parent,
-                  const QString &title,
-                  const QString &text,
-                  const QString &yesText = QStringLiteral("Да"),
-                  const QString &noText = QStringLiteral("Нет"))
-{
-    QMessageBox box(parent);
-    box.setWindowTitle(title);
-    box.setText(text);
-    box.setIcon(QMessageBox::Question);
-    auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
-    box.addButton(noText, QMessageBox::RejectRole);
-    box.setDefaultButton(yesBtn);
-    box.exec();
-    return box.clickedButton() == yesBtn;
-}
-
 QString timeControlName(Tournament::TimeControl control)
 {
     using enum Tournament::TimeControl;
@@ -155,22 +141,14 @@ int ratingForTournamentControl(const std::shared_ptr<Player> &player, Tournament
     return ratings.getClassical();
 }
 
-QString extractReasonText(const MatchResult &res)
+QString reasonTextForResult(const MatchResult &res)
 {
     if (!res.isPlayed()) {
         return QStringLiteral("—");
     }
-    QString reason = QString::fromStdString(res.reasonToString()).trimmed();
-    if (!reason.isEmpty()) {
-        return reason;
-    }
-    const QString detailed = QString::fromStdString(res.toDetailedString()).trimmed();
-    if (const auto openIdx = detailed.indexOf('('); openIdx >= 0) {
-        if (const auto closeIdx = detailed.lastIndexOf(')'); closeIdx > openIdx + 1) {
-            reason = detailed.mid(openIdx + 1, closeIdx - openIdx - 1).trimmed();
-        }
-    }
-    return reason.isEmpty() ? QStringLiteral("мат") : reason;
+    return extractReasonText(
+        QString::fromStdString(res.reasonToString()),
+        QString::fromStdString(res.toDetailedString()));
 }
 
 QString outcomeOnlyLabel(const MatchResult &res)
@@ -626,7 +604,7 @@ void populateTournamentMatchesTable(QTableWidget *table,
         table->setItem(row, 3, blackItem);
         table->setItem(row, 4, makeCenteredTableItem(matchStatusLabel(*m)));
         table->setItem(row, 5, makeCenteredTableItem(outcomeOnlyLabel(m->getResult())));
-        table->setItem(row, 6, makeCenteredTableItem(extractReasonText(m->getResult())));
+        table->setItem(row, 6, makeCenteredTableItem(reasonTextForResult(m->getResult())));
         ++row;
     }
 
@@ -757,7 +735,7 @@ private:
         auto statusText = QStringLiteral("Не сыграна");
         auto statusColor = QStringLiteral("#e3b874");
         if (played && m_match) {
-            statusText = extractReasonText(m_match->getResult());
+            statusText = reasonTextForResult(m_match->getResult());
             statusColor = QStringLiteral("#b4d8be");
         } else if (past) {
             statusText = QStringLiteral("Прошло");

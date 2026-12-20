@@ -23,6 +23,7 @@
 #include "scheduleValidator.h"
 #include "chessGame.h"
 #include "clubMatchService.h"
+#include "dialogUiHelpers.h"
 #include "exceptions/exception.h"
 #include "gameDialogHelpers.h"
 #include "gameDialogReplay.h"
@@ -31,6 +32,9 @@
 
 namespace {
 
+using dialog_ui_helpers::askRuConfirm;
+using dialog_ui_helpers::makeLayout;
+using dialog_ui_helpers::makeOwned;
 using game_dialog_helpers::buildReplayGame;
 using game_dialog_helpers::controlLabel;
 using game_dialog_helpers::formatSeconds;
@@ -38,37 +42,6 @@ using game_dialog_helpers::initialSecondsForControl;
 using game_dialog_helpers::lastMoveSquares;
 using game_dialog_helpers::squareIndex;
 using game_dialog_helpers::squareName;
-
-template <typename T, typename Parent, typename... Args>
-T *makeOwned(Parent *parent, Args &&...args)
-{
-    auto ptr = std::make_unique<T>(std::forward<Args>(args)..., parent);
-    return ptr.release();
-}
-
-template <typename T, typename... Args>
-T *makeLayout(Args &&...args)
-{
-    auto ptr = std::make_unique<T>(std::forward<Args>(args)...);
-    return ptr.release();
-}
-
-bool askRuConfirm(QWidget *parent,
-                  const QString &title,
-                  const QString &text,
-                  const QString &yesText = QStringLiteral("Да"),
-                  const QString &noText = QStringLiteral("Нет"))
-{
-    QMessageBox box(parent);
-    box.setWindowTitle(title);
-    box.setText(text);
-    box.setIcon(QMessageBox::Question);
-    const auto *yesBtn = box.addButton(yesText, QMessageBox::AcceptRole);
-    auto *noBtn = box.addButton(noText, QMessageBox::RejectRole);
-    box.setDefaultButton(noBtn);
-    box.exec();
-    return box.clickedButton() == yesBtn;
-}
 
 QString promotionCodeForChoice(const QString &choice)
 {
@@ -318,7 +291,10 @@ bool GameDialog::confirmDiscardProgress()
     if (!askRuConfirm(
             this,
             QStringLiteral("Незавершённая партия"),
-            QStringLiteral("Партия не завершена. При выходе текущий прогресс будет сброшен.\nВыйти из партии?"))) {
+            QStringLiteral("Партия не завершена. При выходе текущий прогресс будет сброшен.\nВыйти из партии?"),
+            QStringLiteral("Да"),
+            QStringLiteral("Нет"),
+            true)) {
         if (wasRunning && _clock.clockTimer) {
             _clock.clockTimer->start();
         }
@@ -695,7 +671,10 @@ void GameDialog::resign()
         !askRuConfirm(
             this,
             QStringLiteral("Сдача"),
-            QStringLiteral("Сдать партию (%1)?\nЭто зачтётся как поражение.").arg(who))) {
+            QStringLiteral("Сдать партию (%1)?\nЭто зачтётся как поражение.").arg(who),
+            QStringLiteral("Да"),
+            QStringLiteral("Нет"),
+            true)) {
         if (wasRunning && _clock.clockTimer) {
             _clock.clockTimer->start();
         }
@@ -719,7 +698,10 @@ void GameDialog::drawAgree()
     if (!askRuConfirm(
             this,
             QStringLiteral("Ничья"),
-            QStringLiteral("Зафиксировать ничью по согласию?"))) {
+            QStringLiteral("Зафиксировать ничью по согласию?"),
+            QStringLiteral("Да"),
+            QStringLiteral("Нет"),
+            true)) {
         if (wasRunning && _clock.clockTimer) {
             _clock.clockTimer->start();
         }

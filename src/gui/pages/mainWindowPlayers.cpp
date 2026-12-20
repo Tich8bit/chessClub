@@ -35,6 +35,7 @@
 #include "addPlayerDialog.h"
 #include "addTournamentDialog.h"
 #include "createMatchDialog.h"
+#include "dialogUiHelpers.h"
 #include "resultDialog.h"
 #include "exceptions/exception.h"
 #include "mainWindowUiHelpers.h"
@@ -48,6 +49,7 @@
 
 namespace {
 
+using dialog_ui_helpers::extractReasonText;
 using main_window_ui::configureFixedTable;
 using main_window_ui::drawBadgeIcon;
 using main_window_ui::lossBadgeIcon;
@@ -85,24 +87,6 @@ void styleArchivedItem(QTableWidgetItem *item, bool archived)
     QFont f = item->font();
     f.setItalic(true);
     item->setFont(f);
-}
-
-QString extractReasonText(const MatchResult &res)
-{
-    if (!res.isPlayed()) {
-        return QStringLiteral("—");
-    }
-    QString reason = QString::fromStdString(res.reasonToString()).trimmed();
-    if (!reason.isEmpty()) {
-        return reason;
-    }
-    const QString detailed = QString::fromStdString(res.toDetailedString()).trimmed();
-    if (const int openIdx = detailed.indexOf('('); openIdx >= 0) {
-        if (const int closeIdx = detailed.lastIndexOf(')'); closeIdx > openIdx + 1) {
-            reason = detailed.mid(openIdx + 1, closeIdx - openIdx - 1).trimmed();
-        }
-    }
-    return reason.isEmpty() ? QStringLiteral("мат") : reason;
 }
 
 bool matchInvolvesPlayer(const std::shared_ptr<Match> &match, int playerId)
@@ -293,7 +277,10 @@ void populatePlayerHistoryTable(QTableWidget *matchesTable,
         const bool oppArchived = isArchivedPlayer(opponent);
         const auto result = match->getResult();
         const QString outcome = resolveMatchOutcome(result, isWhite);
-        const QString reason = result.isPlayed() ? extractReasonText(result) : QStringLiteral("—");
+        const QString reason = result.isPlayed()
+            ? extractReasonText(QString::fromStdString(result.reasonToString()),
+                                QString::fromStdString(result.toDetailedString()))
+            : QStringLiteral("—");
         const auto tournamentLabel = resolveTournamentLabel(club, match->getTournamentId());
 
         auto *oppItem = makeTableItem(playerNameOrDash(opponent));
@@ -473,13 +460,7 @@ void editPlayer(MainWindow &window, const chessClub &club, int id)
 
     QObject::connect(cancelBtn, &QPushButton::clicked, &dialog, &QDialog::reject);
     QObject::connect(saveBtn, &QPushButton::clicked, &dialog, [&dialog, lastNameEdit, firstNameEdit]() {
-        if (const QString last = lastNameEdit->text().trimmed(); last.isEmpty()) {
-            QMessageBox::warning(&dialog,
-                                 QStringLiteral("Проверка данных"),
-                                 QStringLiteral("Фамилия и имя не должны быть пустыми."));
-            return;
-        }
-        if (const QString first = firstNameEdit->text().trimmed(); first.isEmpty()) {
+        if (lastNameEdit->text().trimmed().isEmpty() || firstNameEdit->text().trimmed().isEmpty()) {
             QMessageBox::warning(&dialog,
                                  QStringLiteral("Проверка данных"),
                                  QStringLiteral("Фамилия и имя не должны быть пустыми."));
