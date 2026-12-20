@@ -1,8 +1,8 @@
 # chessClub — система шахматного клуба
 
-Учёт игроков, турниры, матчи, рейтинги Эло и аналитика. Одно ядро и две сборки: консольная и графическая на Qt 6 Widgets.
+Настольное и консольное приложение на C++20 для управления шахматным клубом: участники, турнирные сетки, партии и пересчёт рейтингов Эло.
 
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=Tich8bit_chessClub&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=Tich8bit_chessClub)
+Учёт игроков, турниры, матчи, рейтинги Эло и аналитика. Одно ядро и две сборки: консольная и графическая на Qt 6 Widgets.
 
 ## Быстрый старт
 
@@ -117,6 +117,4 @@ C:\Qt\Tools\CMake_64\bin\cmake.exe --build .\build --config Release --parallel
 
 ## Качество кода и статический анализ
 
-* Исходники в UTF-8 без BOM.
-* В проекте используется CMake с `AUTOMOC`, `AUTORCC` и `AUTOUIC` (`chessClubGui`).
 * Проверка качества кода и статический анализ выполняются в **SonarCloud**: [Tich8bit / chessClub](https://sonarcloud.io/summary/new_code?id=Tich8bit_chessClub).
