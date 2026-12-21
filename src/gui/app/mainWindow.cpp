@@ -201,7 +201,7 @@ int MainWindow::startupChoice()
                        "QPushButton:default:hover { background-color: #ab86aa; }"));
 
     auto *loadButton = box.addButton(QStringLiteral("Загрузить club.txt"), QMessageBox::AcceptRole);
-    auto *newButton = box.addButton(QStringLiteral("Новый клуб"), QMessageBox::ActionRole);
+    const auto *newButton = box.addButton(QStringLiteral("Новый клуб"), QMessageBox::ActionRole);
     auto *exitButton = box.addButton(QStringLiteral("Выход"), QMessageBox::RejectRole);
     box.setEscapeButton(exitButton);
     box.setDefaultButton(loadButton);
